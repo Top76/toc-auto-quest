@@ -7,6 +7,15 @@ if _prevSt and _prevSt.activeTrial and _curIbt ~= nil and _curIbt ~= false and _
 else
     getgenv().__TocSavedTrial = nil
 end
+if _prevSt and _prevSt._travelCleanup then
+    pcall(_prevSt._travelCleanup)
+end
+if getgenv().__TocActiveTravelCleanups then
+    for fn in pairs(getgenv().__TocActiveTravelCleanups) do
+        pcall(fn)
+    end
+end
+getgenv().__TocActiveTravelCleanups = {}
 if getgenv().__TocAutoQuestStop then
     pcall(getgenv().__TocAutoQuestStop)
 end
@@ -53,6 +62,7 @@ local R = {
     AptitudeRevealFinished = Remotes:WaitForChild("AptitudeRevealFinished"),
     GetRootState = Remotes:WaitForChild("GetRootState"),
     EquipRoot = Remotes:WaitForChild("EquipRoot"),
+    RootAltarInfo = Remotes:FindFirstChild("RootAltarInfo"),
     RootAltarAwaken = Remotes:WaitForChild("RootAltarAwaken"),
     RootAltarLeave = Remotes:WaitForChild("RootAltarLeave"),
     EquipTitle = Remotes:FindFirstChild("EquipTitle"),
@@ -63,6 +73,7 @@ local R = {
     BlockFX = Remotes:FindFirstChild("BlockFX"),
     ShowTribulationDialogue = Remotes:FindFirstChild("ShowTribulationDialogue"),
     FaceHeartDemon = Remotes:FindFirstChild("FaceHeartDemon"),
+    ShrineAction = Remotes:FindFirstChild("ShrineAction"),
 }
 
 local RARITY_RANK = {Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Secret = 6}
@@ -76,6 +87,8 @@ local state = {
     autoBreakthrough = true,
     autoUpgrade = true, -- Aptitude, Roots, Meridians, Titles, Bloodlines, Rewards
     autoSaveShrine = true,
+    autoRespawnReturn = true,
+    autoFastTravel = true,
     autoFlight = true,
     autoCaveFlight = true,
     autoCaveFlightSword = true,
@@ -93,7 +106,7 @@ local state = {
     bossHuntCooldowns = _prevSt and _prevSt.bossHuntCooldowns or {},
     bossRecovery = (_prevSt and _prevSt.bossRecovery and not _prevSt.bossRecovery.targetQi) and _prevSt.bossRecovery or nil,
     combatRetryAfter = 0,
-    savedShrineId = nil,
+    savedShrineId = _curLp and _curLp:GetAttribute("SpawnShrine") or nil,
     savedShrinePos = nil,
     statusText = "Starting...",
     questText = "-",
@@ -123,6 +136,9 @@ local state = {
     lastRecoverMaint = 0,
     lastRecoverChest = 0,
     lastCharSpawnAt = os.clock(),
+    lastHurtAt = 0,
+    lastShrineTravelAt = 0,
+    comboShrineTargetId = nil,
     lastSteleAttempt = 0,
     lastBossHunt = 0,
     flightCheckedAt = 0,
@@ -132,7 +148,9 @@ local state = {
     lastSkillUse = {},
     skippedQuests = {},
     stationLockCooldown = {},
+    stationSkipUntil = {},
     conns = {},
+    hurtConn = nil,
     lastAptRoll = nil,
     activeTrial = nil,
     circuitTrialActive = false,
@@ -143,6 +161,10 @@ local state = {
     skillMeta = nil,
     routeGraph = _prevSt and _prevSt.routeGraph or nil,
     routeLastSave = 0,
+    rootAnywhereUnlocked = nil,
+    rootAnywhereCheckedAt = 0,
+    lastSmartRespawnAt = 0,
+    respawnTeleporting = false,
     loopGen = 0,
     lastLoopBeat = 0,
 }
@@ -164,9 +186,31 @@ table.insert(state.conns, R.TalentRollResult.OnClientEvent:Connect(function(payl
         R.AptitudeRevealFinished:FireServer(payload.rollId)
     end
 end))
-table.insert(state.conns, lp.CharacterAdded:Connect(function()
+local function bindCharHurtTracker(char)
+    if state.hurtConn then
+        pcall(function() state.hurtConn:Disconnect() end)
+        state.hurtConn = nil
+    end
+    if not char then return end
+    task.spawn(function()
+        local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 6)
+        if not hum or not state.running then return end
+        local prevHp = hum.Health
+        state.hurtConn = hum.HealthChanged:Connect(function(newHp)
+            if newHp < prevHp - 0.5 and newHp > 0 then
+                state.lastHurtAt = os.clock()
+            end
+            prevHp = newHp
+        end)
+    end)
+end
+table.insert(state.conns, lp.CharacterAdded:Connect(function(char)
     state.lastCharSpawnAt = os.clock()
+    bindCharHurtTracker(char)
 end))
+if lp.Character then
+    bindCharHurtTracker(lp.Character)
+end
 
 if R.MobActionFX then
     table.insert(state.conns, R.MobActionFX.OnClientEvent:Connect(function(mob, actionKind, info)
@@ -2267,6 +2311,7 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
         or isInTrialOrBreakthrough()
     if dismountOnly then
         clearFlightAttrs()
+        flyCtx.landingMode = false
         hm:MoveTo(cur)
         if not flyCtx.dismountPending and now - flyCtx.lastFlightToggle > 0.85 then
             flyCtx.lastFlightToggle = now
@@ -2280,38 +2325,79 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
     end
 
     local rushing = state.rushMountUntil and now < state.rushMountUntil
-    local landTrigger = inCave and (isFinalLeg and finalFlatDist <= 12) or (not inCave and finalFlatDist <= (rushing and 9 or 14))
-    if landTrigger and not inCave and cur.Y < landDest.Y - 10 then
+    local enterRadius = inCave and 14 or (rushing and 24 or 30)
+    local exitRadius = inCave and 32 or (rushing and 65 or 85)
+    local canStartLand = (isFinalLeg or not inCave) and finalFlatDist <= enterRadius
+    if canStartLand and not inCave and cur.Y < landDest.Y - 10 then
         local roofBlock = rayCeiling(cur, math.min(90, (landDest.Y - cur.Y) + 4), groundExclude)
         if roofBlock then
-            landTrigger = false
+            canStartLand = false
         end
     end
-    if not landTrigger then
+    if flyCtx.landingMode then
+        if finalFlatDist > exitRadius then
+            flyCtx.landingMode = false
+            flyCtx.hoverDescendSince = 0
+            flyCtx.landingStallSince = 0
+            flyCtx.landingMinY = nil
+        elseif not inCave and cur.Y < landDest.Y - 12 then
+            local roofBlock = rayCeiling(cur, math.min(90, (landDest.Y - cur.Y) + 4), groundExclude)
+            if roofBlock then
+                flyCtx.landingMode = false
+                flyCtx.hoverDescendSince = 0
+                flyCtx.landingStallSince = 0
+                flyCtx.landingMinY = nil
+            end
+        end
+    elseif canStartLand then
+        flyCtx.landingMode = true
+    end
+    if not flyCtx.landingMode then
         return false, nil
     end
 
     lp:SetAttribute("FlightBoostHeld", nil)
-    if finalFlatDist > 5.5 then
+    lp:SetAttribute("FlightUpHeld", nil)
+    setFlightBKey(false)
+    local vFlat = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+    local toDir = finalFlatDist > 0.2 and toFinal.Unit or Vector3.zero
+    local fwdVel = vFlat:Dot(toDir)
+    local maxClosing = math.clamp(finalFlatDist * 2.0, 20, 75)
+    if finalFlatDist > 11 and horizSpd < maxClosing and fwdVel < maxClosing * 0.85 then
         setFlightWKey(true)
+        hm:MoveTo(Vector3.new(landDest.X, cur.Y, landDest.Z))
+    elseif finalFlatDist > 5.5 and horizSpd < 28 then
+        setFlightWKey(false)
         hm:MoveTo(Vector3.new(landDest.X, cur.Y, landDest.Z))
     else
         setFlightWKey(false)
         hm:MoveTo(cur)
     end
-    local hoverTol = inCave and 5.5 or (rushing and 9.5 or 15)
-    local maxWait = inCave and 1.1 or (rushing and 0.85 or 1.9)
-    local needDismount = (cur.Y <= landDest.Y + hoverTol) and (horizSpd <= 72 or finalFlatDist <= 8)
+
+    local hoverTol = inCave and 5.5 or 14
+    local below = rayFloor(cur + Vector3.new(0, 2, 0), -18, groundExclude)
+    local floorUnder = below and below.Position.Y or nil
+    local needDismount = (cur.Y <= landDest.Y + hoverTol) and (horizSpd <= 75 or finalFlatDist <= 10)
     if cur.Y > landDest.Y + hoverTol then
         if flyCtx.hoverDescendSince == 0 then flyCtx.hoverDescendSince = now end
-        lp:SetAttribute("FlightUpHeld", nil)
         lp:SetAttribute("FlightDownHeld", true)
-        local below = rayFloor(cur, -9, groundExclude)
-        if (not inCave and below and below.Position.Y > landDest.Y + 6) or (now - flyCtx.hoverDescendSince > maxWait) then
+        -- Track actual vertical position drop rather than constraint velocity, since LinearVelocity stays non-zero against blocked foliage/colliders.
+        if not flyCtx.landingMinY or cur.Y <= flyCtx.landingMinY - 2.0 then
+            flyCtx.landingMinY = cur.Y
+            flyCtx.landingStallSince = now
+        end
+        local closeToGround = not inCave and floorUnder ~= nil and (
+            cur.Y <= floorUnder + 9.5 and (floorUnder > landDest.Y + 6 or cur.Y <= landDest.Y + 22)
+        )
+        local nearHeightStalled = (cur.Y <= landDest.Y + 28) and (now - flyCtx.hoverDescendSince > 2.0)
+        local vertStalled = flyCtx.landingStallSince > 0 and (now - flyCtx.landingStallSince > (horizSpd > 75 and 1.10 or (inCave and 0.70 or 0.85)))
+        local hardTimeout = (now - flyCtx.hoverDescendSince) > (inCave and 2.5 or 4.8)
+        if closeToGround or nearHeightStalled or vertStalled or hardTimeout then
             needDismount = true
         end
     else
-        lp:SetAttribute("FlightUpHeld", nil)
+        flyCtx.landingStallSince = 0
+        flyCtx.landingMinY = nil
         lp:SetAttribute("FlightDownHeld", nil)
     end
     if needDismount and not flyCtx.dismountPending and now - flyCtx.lastFlightToggle > 0.85 then
@@ -2323,7 +2409,7 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
             flyCtx.dismountPending = false
         end)
     end
-    return true, (finalFlatDist > 5.5 and toFinal.Unit or nil)
+    return true, (finalFlatDist > 8 and toDir or nil)
 end
 
 local function evalFlightVertical(cur, rawDir, probeAhead, activeTarget, landDest, finalFlatDist, inCave, wallHit, wallExclude, groundExclude, flyCtx, now)
@@ -2398,37 +2484,40 @@ local function evalFlightVertical(cur, rawDir, probeAhead, activeTarget, landDes
         if underCeiling and surfCeilMin < 9999 then
             headroom = surfCeilMin - cur.Y
             maxSafeY = surfCeilMin - 4.0
-            local capMax = math.max(floorHere + 4.6, maxSafeY)
-            cruiseY = math.clamp(math.max(floorHere + 5.5, math.min(landDest.Y + 8, maxSafeY)), floorHere + 4.5, capMax)
+            local minHover = (surfCeilMin - floorHere >= 11.5) and (floorHere + 7.2) or (floorHere + 5.6)
+            local capMax = math.max(minHover, maxSafeY)
+            local desiredSurfY = (finalFlatDist > 95) and math.min(maxSafeY, math.max(cur.Y, floorHere + 14)) or math.min(landDest.Y + 8, maxSafeY)
+            cruiseY = math.clamp(math.max(minHover, desiredSurfY), minHover, capMax)
         else
             if surfCeilMin < 9999 then
                 headroom = math.min(headroom, surfCeilMin - cur.Y)
                 maxSafeY = math.min(maxSafeY, surfCeilMin - 4.0)
             end
             local rushing = state.rushMountUntil and now < state.rushMountUntil
-            local approachBand = rushing and 110 or 54
-            if finalFlatDist > approachBand then
-                cruiseY = math.max(landDest.Y + 90, safeFloor + 65, 380)
-                for _, dg in ipairs(getDangerMobs(nil)) do
-                    if dg.rank == "SuperBoss" then
-                        local dCur = Vector2.new(cur.X - dg.pos.X, cur.Z - dg.pos.Z).Magnitude
-                        local midX, midZ = (cur.X + landDest.X) * 0.5, (cur.Z + landDest.Z) * 0.5
-                        local dMid = Vector2.new(midX - dg.pos.X, midZ - dg.pos.Z).Magnitude
-                        if dCur < dg.avoidRad or dMid < dg.avoidRad then
-                            cruiseY = math.max(cruiseY, dg.pos.Y + 195)
-                        end
+            local approachBand = rushing and 145 or 135
+            local highCruise = math.max(landDest.Y + 90, safeFloor + 65, 380)
+            for _, dg in ipairs(getDangerMobs(nil)) do
+                if dg.rank == "SuperBoss" then
+                    local dCur = Vector2.new(cur.X - dg.pos.X, cur.Z - dg.pos.Z).Magnitude
+                    local midX, midZ = (cur.X + landDest.X) * 0.5, (cur.Z + landDest.Z) * 0.5
+                    local dMid = Vector2.new(midX - dg.pos.X, midZ - dg.pos.Z).Magnitude
+                    if dCur < dg.avoidRad or dMid < dg.avoidRad then
+                        highCruise = math.max(highCruise, dg.pos.Y + 195)
                     end
                 end
+            end
+            if surfCeilMin < 9999 then
+                highCruise = math.min(highCruise, maxSafeY)
+            end
+            if finalFlatDist > approachBand then
+                cruiseY = highCruise
+            else
+                local lowStart = rushing and 16 or 20
+                local t = math.clamp((finalFlatDist - lowStart) / math.max(1, approachBand - lowStart), 0, 1)
+                local lowTarget = math.max(landDest.Y + 5.5, floorHere + 5.5, SEA_Y + 5)
+                cruiseY = lowTarget + math.max(0, highCruise - lowTarget) * (t ^ 1.25)
                 if surfCeilMin < 9999 then
                     cruiseY = math.min(cruiseY, maxSafeY)
-                end
-            else
-                if rushing then
-                    local t = math.clamp((finalFlatDist - 10) / 100, 0, 1)
-                    cruiseY = math.max(landDest.Y + 5 + t * 120, floorHere + 4.5 + t * 90, SEA_Y + 5)
-                else
-                    local t = math.clamp((finalFlatDist - 14) / 40, 0, 1)
-                    cruiseY = math.max(landDest.Y + 6 + t * 60, floorHere + 5 + t * 44, SEA_Y + 5)
                 end
             end
         end
@@ -2531,13 +2620,17 @@ local function stepFlightControl(cur, root, hm, activeTarget, landDest, isFinalL
     local usingFlight = (lp:GetAttribute("Skill_Flight_Active") == true)
     local canSafeDescend = (not usingFlight) or (inCave and (cur.Y - math.max(floorHere, floorMid, floorAhead)) >= 8.2 or (not inCave and (cur.Y - floorHere) >= 6.8))
     local canRiseSurf = headroom >= 9.5 and cur.Y < maxSafeY - 3.5
-    local climbingOver = (not inCave) and canRiseSurf and ((now < flyCtx.forceClimbUntil)
+    local nearLanding = (not inCave) and isFinalLeg and finalFlatDist <= 42
+    local climbingOver = (not inCave) and canRiseSurf and (
+        (now < flyCtx.forceClimbUntil)
         or (wallHit ~= nil and pauseForward)
-        or (finalFlatDist > 54 and cur.Y < math.min(cruiseY - 10, safeFloor + 28) and math.max(floorAhead, floorMid) > cur.Y - 4))
+        or ((not nearLanding) and finalFlatDist > 54 and cur.Y < math.min(cruiseY - 10, safeFloor + 28) and math.max(floorAhead, floorMid) > cur.Y - 4)
+    )
+    local blockUpNearLand = nearLanding and wallHit == nil and cur.Y > math.max(floorHere + 5.5, landDest.Y + 5.5)
     if inCave and cur.Y > maxSafeY - 0.5 then
         lp:SetAttribute("FlightUpHeld", nil)
         lp:SetAttribute("FlightDownHeld", canSafeDescend and true or nil)
-    elseif (climbingOver or (inCave and (pauseForward or canFlyOver)) or errY > 2.3) and (not inCave or cur.Y < maxSafeY - 1.1) then
+    elseif (not blockUpNearLand) and (climbingOver or (inCave and (pauseForward or canFlyOver)) or errY > 2.3) and (not inCave or cur.Y < maxSafeY - 1.1) then
         lp:SetAttribute("FlightUpHeld", true)
         lp:SetAttribute("FlightDownHeld", nil)
     elseif errY < -2.3 and canSafeDescend then
@@ -2563,15 +2656,17 @@ local function stepFlightControl(cur, root, hm, activeTarget, landDest, isFinalL
 
     local alignDot = flyDir:Dot(rawDir)
     local wantBoost = false
-    if lp:GetAttribute("DangerNoBoost") ~= true and not wallHit and alignDot >= 0.88 and not state.evadingDanger then
+    if lp:GetAttribute("DangerNoBoost") ~= true and not wallHit and alignDot >= 0.88 and not state.evadingDanger and not flyCtx.landingMode then
         if inCave then
             wantBoost = (activeFlatDist > 26) and (finalFlatDist > 32) and (headroom >= 9.5) and ((flyCtx.lastFwdClr or 34) >= 24) and (math.abs(flyCtx.lastScanAng or 0) <= 22)
         else
-            wantBoost = (finalFlatDist > 260) and (cur.Y >= safeFloor + 18) and (horizSpd < 220 or finalFlatDist > 450)
+            wantBoost = (finalFlatDist > 300) and (cur.Y >= safeFloor + 18) and (horizSpd < 220 or finalFlatDist > 450)
         end
     end
     lp:SetAttribute("FlightBoostHeld", wantBoost and true or nil)
     if wantBoost and lp:GetAttribute("IsFlightBoosting") == true then
+        setFlightWKey(false)
+    elseif nearLanding and horizSpd > math.clamp(finalFlatDist * 2.2, 32, 95) then
         setFlightWKey(false)
     else
         setFlightWKey(true)
@@ -2581,8 +2676,6 @@ local function stepFlightControl(cur, root, hm, activeTarget, landDest, isFinalL
     local pitchY = math.clamp(errY / math.max(activeFlatDist, 10), -0.45, 0.45)
     return Vector3.new(flyDir.X, pitchY, flyDir.Z).Unit
 end
-
-local ensureCaveState
 
 local function maybeAutoCaveFlightFloatingSword()
     if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword == false then return end
@@ -2669,7 +2762,477 @@ local function maybeAutoCaveFlightFloatingSword()
     end)
 end
 
-local function travelTo(dest, stopCond, _skipCaveCheck)
+local SHRINE_FALLBACK_POS = {
+    MortalOrigin = Vector3.new(-162, 115, 131),
+    SpiritRoot = Vector3.new(-1135, 152, 632),
+    SectIsle = Vector3.new(1269, 78, -12),
+}
+
+local function closeShrinePanel()
+    local pg = lp:FindFirstChild("PlayerGui")
+    local sp = pg and pg:FindFirstChild("ShrinePanel")
+    if sp and sp.Enabled then
+        local ex = sp:FindFirstChild("ExitButton", true)
+        if ex and firesignal then
+            pcall(function() firesignal(ex.Activated) end)
+            task.wait(0.03)
+        end
+        if lp:GetAttribute("ShrinePanelOpen") ~= nil then
+            local uiEv = ReplicatedStorage:FindFirstChild("UIEvents")
+            local closeAll = uiEv and uiEv:FindFirstChild("CloseAllMenus")
+            if closeAll and closeAll:IsA("BindableEvent") then
+                pcall(function() closeAll:Fire("__CloseShrine__") end)
+            end
+        end
+        local tw = os.clock()
+        while sp.Parent and sp.Enabled and os.clock() - tw < 0.45 do
+            task.wait(0.05)
+        end
+        if sp.Parent and sp.Enabled then
+            sp.Enabled = false
+            local mainF = sp:FindFirstChild("Main")
+            if mainF and mainF:IsA("GuiObject") then mainF.Visible = false end
+        end
+        local mb = game:GetService("Lighting"):FindFirstChild("MenuBlur")
+        if mb and mb:GetAttribute("MenuOwner") == "ShrinePanel" then
+            pcall(function()
+                mb:SetAttribute("MenuOwner", nil)
+                mb.Size = 0
+                mb.Enabled = false
+            end)
+        end
+    end
+    if lp:GetAttribute("ShrinePanelOpen") ~= nil then
+        local actR = R.ShrineAction or (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction"))
+        if actR then
+            pcall(function() actR:InvokeServer("Close") end)
+        end
+        pcall(function() lp:SetAttribute("ShrinePanelOpen", nil) end)
+    end
+end
+
+local function getShrineCatalog()
+    local okSc, sc = pcall(function() return require(ReplicatedStorage.Modules.ShrineConfig) end)
+    local unlocked = okSc and type(sc) == "table" and type(sc.unlockedSet) == "function" and sc.unlockedSet(lp) or nil
+    if not unlocked then
+        unlocked = {MortalOrigin = true}
+        local attr = lp:GetAttribute("ShrinesUnlocked")
+        if type(attr) == "string" then
+            for id in string.gmatch(attr, "[^,]+") do
+                unlocked[id] = true
+            end
+        end
+    end
+    local byId = {}
+    if okSc and type(sc) == "table" and type(sc.byId) == "table" then
+        for id, info in pairs(sc.byId) do
+            if typeof(info.position) == "Vector3" then
+                byId[id] = {id = id, pos = info.position, arrivalPos = info.position, unlocked = unlocked[id] == true}
+            end
+        end
+    end
+    for id, fbPos in pairs(SHRINE_FALLBACK_POS) do
+        if not byId[id] then
+            byId[id] = {id = id, pos = fbPos, arrivalPos = fbPos, unlocked = unlocked[id] == true}
+        end
+    end
+    local w1 = workspace:FindFirstChild("World1")
+    local folder = w1 and w1:FindFirstChild("SpawnShrines")
+    if folder then
+        for _, s in ipairs(folder:GetChildren()) do
+            local id = s:GetAttribute("ShrineId") or s.Name
+            local pr = s:FindFirstChild("SetSpawnPrompt", true) or s:FindFirstChildWhichIsA("ProximityPrompt", true)
+            local pPos = (pr and pr.Parent and (pr.Parent:IsA("Attachment") and pr.Parent.WorldPosition or (pr.Parent:IsA("BasePart") and pr.Parent.Position or pr.Parent:GetPivot().Position)))
+                or (s:IsA("BasePart") and s.Position or s:GetPivot().Position)
+            local arr = s:FindFirstChild("Arrival")
+            local arrPos = (arr and arr:IsA("BasePart") and arr.Position) or pPos
+            local item = byId[id] or {id = id, unlocked = unlocked[id] == true}
+            if pPos then item.pos = pPos end
+            if arrPos then item.arrivalPos = arrPos end
+            item.shrine = s
+            item.prompt = pr
+            byId[id] = item
+        end
+    end
+    local list = {}
+    for _, item in pairs(byId) do
+        table.insert(list, item)
+    end
+    return list
+end
+
+local function getSpawnShrineInfo()
+    local spawnId = lp:GetAttribute("SpawnShrine") or "MortalOrigin"
+    for _, item in ipairs(getShrineCatalog()) do
+        if item.id == spawnId then
+            return spawnId, item.arrivalPos or item.pos
+        end
+    end
+    return spawnId, SHRINE_FALLBACK_POS[spawnId]
+end
+
+local function trySmartRespawnReturn(dest, stopCond)
+    if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+    if isInCaveNow() or isCavePos(dest) then return false end
+    if not Players.CharacterAutoLoads then return false end
+    if os.clock() - (state.lastSmartRespawnAt or 0) < 12 then return false end
+    if lp:GetAttribute("IsBreakingThrough") == true
+        or lp:GetAttribute("IsAwakeningRoot") == true
+        or lp:GetAttribute("IsRollingAptitude") == true
+        or lp:GetAttribute("TrainingType") == "RootAwakening" then
+        return false
+    end
+    if lp:GetAttribute("InCombat") == true
+        or lp:GetAttribute("DangerKind") ~= nil
+        or (state.dangerAlert and os.clock() < state.dangerAlert.untilAt) then
+        return false
+    end
+    local char, hum, hrp = getChar()
+    if not char or not hum or not hrp or hum.Health <= 0 or (hrp.Anchored and not isFlyingNow()) then
+        return false
+    end
+    if hum:GetStateEnabled(Enum.HumanoidStateType.Dead) == false then return false end
+    if isInsideSectHall(hrp.Position) then return false end
+    for _, dg in ipairs(getDangerMobs(nil)) do
+        if (dg.pos - hrp.Position).Magnitude <= 140 then
+            return false
+        end
+    end
+    local spawnId, spawnPos = getSpawnShrineInfo()
+    if not spawnPos then return false end
+    local curDist = (hrp.Position - dest).Magnitude
+    local spawnDist = (spawnPos - dest).Magnitude
+    local directOk = curDist >= 3500 and spawnDist <= 1500 and (curDist - spawnDist) >= 2500
+    local comboTargetId = nil
+    if not directOk and state.autoFastTravel and curDist >= 4800
+        and lp:GetAttribute("ShrinesTaught") == true
+        and (R.ShrineAction or (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction")))
+        and (os.clock() - (state.lastHurtAt or 0) >= 4.0) then
+        local spawnSafe = true
+        for _, dg in ipairs(getDangerMobs(nil)) do
+            if (dg.pos - spawnPos).Magnitude <= 140 then
+                spawnSafe = false
+                break
+            end
+        end
+        if spawnSafe then
+            local bestDestDist = math.huge
+            for _, item in ipairs(getShrineCatalog()) do
+                if item.unlocked and item.id ~= spawnId and item.arrivalPos then
+                    local d = (item.arrivalPos - dest).Magnitude
+                    if d < bestDestDist then
+                        bestDestDist = d
+                        comboTargetId = item.id
+                    end
+                end
+            end
+            if not comboTargetId or bestDestDist > 1200 or (curDist - bestDestDist) < 3800 then
+                comboTargetId = nil
+            end
+        end
+    end
+    if not directOk and not comboTargetId then
+        return false
+    end
+    if stopCond and stopCond() then return false end
+
+    clearFlightAttrs()
+    if isFlyingNow() then
+        ensureFlight(false)
+        char, hum, hrp = getChar()
+        if not char or not hum or not hrp or hum.Health <= 0 then return false end
+    end
+    pcall(function() hum:UnequipTools() end)
+    state.isToolTraining = false
+    state.toolTrainingStat = nil
+    if state.autoPausePills then
+        pcall(syncAutoPausePills, true)
+    end
+    if stopCond and stopCond() then return false end
+
+    local prevStatus = state.statusText
+    state.respawnTeleporting = true
+    state.lastSmartRespawnAt = os.clock()
+    state.statusText = comboTargetId
+        and string.format("Smart Respawn -> %s -> %s", tostring(spawnId), tostring(comboTargetId))
+        or string.format("Smart Respawn -> %s (-%.0f studs)", tostring(spawnId), curDist - spawnDist)
+
+    local newChar, newHrp, newHum = nil, nil, nil
+    local conn = lp.CharacterAdded:Connect(function(c)
+        newChar = c
+    end)
+    pcall(function() hum.Health = 0 end)
+
+    local t0 = os.clock()
+    while state.running and os.clock() - t0 < 12 do
+        touchLoopBeat()
+        if newChar and newChar.Parent then
+            newHrp = newChar:FindFirstChild("HumanoidRootPart")
+            newHum = newChar:FindFirstChildOfClass("Humanoid")
+            if newHrp and newHum and newHum.Health > 0 then
+                break
+            end
+        end
+        task.wait(0.05)
+    end
+    if conn then conn:Disconnect() end
+
+    if newChar and newHrp and newHum then
+        local tCov = os.clock()
+        while state.running and lp:GetAttribute("RespawnCovered") == true and os.clock() - tCov < 6 do
+            touchLoopBeat()
+            task.wait(0.05)
+        end
+    end
+    task.wait(0.15)
+    state.lastSmartRespawnAt = os.clock()
+    state.respawnTeleporting = false
+    state.statusText = prevStatus
+    local okRespawn = newChar ~= nil and newHrp ~= nil and newHum ~= nil and newHum.Health > 0
+    state.comboShrineTargetId = okRespawn and comboTargetId or nil
+    return okRespawn
+end
+
+local function getPromptPos(pr)
+    if not pr or not pr.Parent then return nil end
+    if pr.Parent:IsA("BasePart") then return pr.Parent.Position end
+    if pr.Parent:IsA("Attachment") then return pr.Parent.WorldPosition end
+    if pr.Parent:IsA("Model") then return pr.Parent:GetPivot().Position end
+    return nil
+end
+
+local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, stopCond)
+    local actR = R.ShrineAction or Remotes:FindFirstChild("ShrineAction")
+    if not actR then return false, "NoShrineAction" end
+    local _, _, hrp = getChar()
+    if not hrp then return false, "NoChar" end
+    local gEnv = getgenv and getgenv().__TocEnv
+    local ttFn = gEnv and gEnv.travelTo
+    local tpFn = gEnv and gEnv.triggerPrompt
+    local usePos = prompt and getPromptPos(prompt) or shrinePos
+    if usePos and (hrp.Position - usePos).Magnitude > 11 then
+        if not ttFn or not ttFn(usePos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
+            _, _, hrp = getChar()
+            if not hrp or (hrp.Position - usePos).Magnitude > 11.5 then
+                return false, "TooFar"
+            end
+        end
+    end
+    local _, hmNow, hrpNow = getChar()
+    if isFlightBusyOrResidual(hmNow, hrpNow) then
+        ensureFlight(false)
+    end
+    local pRef = prompt
+    if not pRef or not pRef.Parent then
+        local folder = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("SpawnShrines")
+        if folder then
+            for _, s in ipairs(folder:GetChildren()) do
+                if (s:GetAttribute("ShrineId") or s.Name) == shrineId then
+                    pRef = s:FindFirstChild("SetSpawnPrompt", true) or s:FindFirstChildWhichIsA("ProximityPrompt", true)
+                    break
+                end
+            end
+        end
+    end
+    if lp:GetAttribute("ShrinePanelOpen") ~= shrineId then
+        if not pRef or not pRef.Enabled then
+            return false, "PromptDisabled"
+        end
+        if not tpFn or not tpFn(pRef, Vector3.new(0, 2, -3.5), true) then
+            return false, "PromptFailed"
+        end
+        local tw = os.clock()
+        while state.running and lp:GetAttribute("ShrinePanelOpen") ~= shrineId and os.clock() - tw < 1.2 do
+            task.wait(0.04)
+        end
+        if lp:GetAttribute("ShrinePanelOpen") ~= shrineId then
+            closeShrinePanel()
+            return false, "PanelNotOpen"
+        end
+    end
+    local okCall, okSrv, msg = safeInvoke(actR, 5.0, action, arg)
+    closeShrinePanel()
+    return okCall and (okSrv == true), msg
+end
+
+local function tryShrineFastTravel(dest, stopCond)
+    local wantCombo = state.comboShrineTargetId
+    state.comboShrineTargetId = nil
+    if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+    if isInCaveNow() or isCavePos(dest) or lp:GetAttribute("ShrinesTaught") ~= true then return false end
+    local actR = R.ShrineAction or Remotes:FindFirstChild("ShrineAction")
+    if not actR then return false end
+    if lp:GetAttribute("InCombat") == true or lp:GetAttribute("DangerKind") ~= nil
+        or (state.dangerAlert and os.clock() < state.dangerAlert.untilAt) then
+        return false
+    end
+    local _, _, hrp = getChar()
+    if not hrp or isInsideSectHall(hrp.Position) then return false end
+    for _, dg in ipairs(getDangerMobs(nil)) do
+        if (dg.pos - hrp.Position).Magnitude <= 140 then
+            return false
+        end
+    end
+
+    local catalog = getShrineCatalog()
+    local fromShrine, fromDist = nil, math.huge
+    local toShrine, toDist = nil, math.huge
+    for _, s in ipairs(catalog) do
+        local sd = s.pos and (hrp.Position - s.pos).Magnitude or math.huge
+        if sd < fromDist then
+            fromDist = sd
+            fromShrine = s
+        end
+    end
+    if not fromShrine or not fromShrine.pos or fromDist > 550 then return false end
+    for _, s in ipairs(catalog) do
+        if s.unlocked and s.id ~= fromShrine.id and s.arrivalPos then
+            local dd = (s.arrivalPos - dest).Magnitude
+            if dd < toDist then
+                toDist = dd
+                toShrine = s
+            end
+        end
+    end
+    if not toShrine then return false end
+    local curDist = (hrp.Position - dest).Magnitude
+    local okGain = (toDist + 180 < curDist) and (
+        (fromDist <= 20 and curDist >= 600 and (curDist - toDist) >= 450)
+        or (curDist >= 1100 and (curDist - (fromDist + toDist)) >= 750)
+    )
+    if not okGain then return false end
+    for _, dg in ipairs(getDangerMobs(nil)) do
+        if dg.rank == "SuperBoss" and (dg.pos - fromShrine.pos).Magnitude <= 180 then
+            return false
+        end
+    end
+
+    local prevStatus = state.statusText
+    local needWait = math.max(
+        0,
+        4.25 - (os.clock() - (state.lastShrineTravelAt or 0)),
+        6.35 - (os.clock() - (state.lastCharSpawnAt or 0)),
+        6.35 - (os.clock() - (state.lastHurtAt or 0))
+    )
+    local allowWait = (wantCombo == toShrine.id) or (fromDist <= 30 and (curDist - toDist) >= 1800)
+    if needWait > 0.15 and (not allowWait or needWait > 6.5) then
+        return false
+    end
+    local gEnv = getgenv and getgenv().__TocEnv
+    local ttFn = gEnv and gEnv.travelTo
+    if fromDist > 11 then
+        state.statusText = "Heading to Shrine (" .. tostring(fromShrine.id) .. ")..."
+        if not ttFn or not ttFn(fromShrine.pos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
+            state.statusText = prevStatus
+            return false
+        end
+    end
+    local unlockAt = math.max(
+        (state.lastShrineTravelAt or 0) + 4.25,
+        (state.lastCharSpawnAt or 0) + 6.35,
+        (state.lastHurtAt or 0) + 6.35
+    )
+    while state.running and state.autoQuest and os.clock() < unlockAt do
+        if (stopCond and stopCond()) or isInTrialOrBreakthrough() or lp:GetAttribute("DangerKind") ~= nil or lp:GetAttribute("InCombat") == true then
+            state.statusText = prevStatus
+            return false
+        end
+        touchLoopBeat()
+        state.statusText = string.format("Fast Travel ready in %.1fs -> %s", math.max(0.1, unlockAt - os.clock()), tostring(toShrine.id))
+        task.wait(0.12)
+        unlockAt = math.max(
+            (state.lastShrineTravelAt or 0) + 4.25,
+            (state.lastCharSpawnAt or 0) + 6.35,
+            (state.lastHurtAt or 0) + 6.35
+        )
+    end
+    if (stopCond and stopCond()) or not state.running or not state.autoQuest then
+        state.statusText = prevStatus
+        return false
+    end
+    state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
+    local okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
+    if okTravel then
+        state.lastShrineTravelAt = os.clock()
+        task.wait(0.15)
+    elseif type(msg) == "string" and msg:lower():find("fighting", 1, true) then
+        state.lastHurtAt = os.clock()
+    end
+    state.statusText = prevStatus
+    return okTravel
+end
+
+local function autoSaveNearestShrine(refPos, maxDist)
+    if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
+    if isInCaveNow() or isCavePos(refPos) or isInTrialOrBreakthrough() then return false end
+    if lp:GetAttribute("ShrinesTaught") ~= true or lp:GetAttribute("TrainingType") == "RootAwakening" then return false end
+    local folder = workspace.World1:FindFirstChild("SpawnShrines")
+    if not folder then return false end
+    local _, _, hrp = getChar()
+    if not hrp then return false end
+    local anchor = refPos or hrp.Position
+
+    local bestShrine, bestPrompt, bestPos, bestId, bestDist = nil, nil, nil, nil, maxDist or math.huge
+    for _, s in ipairs(folder:GetChildren()) do
+        local pr = s:FindFirstChild("SetSpawnPrompt", true) or s:FindFirstChildWhichIsA("ProximityPrompt", true)
+        if pr and pr.Enabled and pr.Parent then
+            local pPos = getPromptPos(pr)
+            if pPos then
+                local d = (pPos - anchor).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    bestShrine = s
+                    bestPrompt = pr
+                    bestPos = pPos
+                    bestId = s:GetAttribute("ShrineId") or s.Name
+                end
+            end
+        end
+    end
+
+    local curSpawn = lp:GetAttribute("SpawnShrine")
+    if not bestShrine or not bestId or curSpawn == bestId or state.savedShrineId == bestId then
+        return false
+    end
+    if bestPos then
+        for _, dg in ipairs(getDangerMobs(nil)) do
+            if dg.rank == "SuperBoss" and (dg.pos - bestPos).Magnitude <= 300 then
+                return false
+            end
+        end
+    end
+
+    local prevStatus = state.statusText
+    state.statusText = "Saving spawn @ " .. tostring(bestShrine:GetAttribute("ShrineName") or bestShrine.Name)
+    local okSrv = invokeShrineActionAt(bestId, bestPos, bestPrompt, "SetSpawn", nil)
+    local okSave = okSrv or (lp:GetAttribute("SpawnShrine") == bestId)
+    if okSave then
+        state.savedShrineId = bestId
+        state.savedShrinePos = bestPos
+        task.wait(0.2)
+    end
+    state.statusText = prevStatus
+    return okSave
+end
+
+table.insert(state.conns, lp.CharacterAdded:Connect(function(char)
+    task.spawn(function()
+        local hrp = char:WaitForChild("HumanoidRootPart", 8)
+        task.wait(0.4)
+        local srvSpawn = lp:GetAttribute("SpawnShrine")
+        if srvSpawn then
+            state.savedShrineId = srvSpawn
+        elseif hrp and state.savedShrinePos and (hrp.Position - state.savedShrinePos).Magnitude > 140 then
+            state.savedShrineId = nil
+        end
+    end)
+end))
+
+local ensureCaveState
+
+local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel)
     if not state.running or not state.autoQuest then return false end
     local wt = os.clock()
     while state.running and state.autoQuest and (not ProximityPromptService.Enabled) and os.clock() - wt < 15 do
@@ -2708,6 +3271,35 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
     if (p0 - dest).Magnitude <= 5 then
         if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
         return true
+    end
+    if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then
+        local ftFn = tryShrineFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)
+        if ftFn and ftFn(dest, stopCond) then
+            char, hum, hrp = getChar()
+            if not hrp then return false end
+            p0 = hrp.Position
+            if (p0 - dest).Magnitude <= 5 then
+                if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+                return true
+            end
+        elseif trySmartRespawnReturn(dest, stopCond) then
+            char, hum, hrp = getChar()
+            if not hrp then return false end
+            p0 = hrp.Position
+            if (p0 - dest).Magnitude <= 5 then
+                if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+                return true
+            end
+            if ftFn and ftFn(dest, stopCond) then
+                char, hum, hrp = getChar()
+                if not hrp then return false end
+                p0 = hrp.Position
+                if (p0 - dest).Magnitude <= 5 then
+                    if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+                    return true
+                end
+            end
+        end
     end
 
     ensureWaterRunning()
@@ -2807,8 +3399,41 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
         end
     end
 
-    local noclipConn = RunService.Stepped:Connect(function()
-        if not state.running then return end
+    -- Cancellation skips the normal travelTo epilogue. Keep one explicit owner
+    -- for both callbacks so a restarted loop cannot leave old flight inputs alive.
+    local reg = getgenv().__TocActiveTravelCleanups
+    if not reg then
+        reg = {}
+        getgenv().__TocActiveTravelCleanups = reg
+    end
+    for prevCleanup in pairs(reg) do
+        pcall(prevCleanup)
+    end
+    if state._travelCleanup then state._travelCleanup() end
+    local myLoopGen = state.loopGen
+    local conn, noclipConn
+    local travelClosed = false
+    local cleanupTravel
+    cleanupTravel = function()
+        if travelClosed then return end
+        travelClosed = true
+        reg[cleanupTravel] = nil
+        if conn then conn:Disconnect() end
+        if noclipConn then noclipConn:Disconnect() end
+        setCharNoclip(false)
+        if state._travelCleanup == cleanupTravel then
+            state._travelCleanup = nil
+        end
+        pcall(function() RunService:UnbindFromRenderStep("TocFlightSteer") end)
+        clearFlightAttrs()
+    end
+    state._travelCleanup = cleanupTravel
+    reg[cleanupTravel] = true
+    noclipConn = RunService.Stepped:Connect(function()
+        if travelClosed or not state.running or not state.autoQuest or state.loopGen ~= myLoopGen then
+            cleanupTravel()
+            return
+        end
         local nowS = os.clock()
         local wantNoclip = state.autoNoclip or (nowS < emergencyNoclipUntil)
         if not state.autoNoclip then
@@ -2892,6 +3517,8 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
     local flyCtx = {
         prefSide = 0,
         hoverDescendSince = 0,
+        landingMode = false,
+        landingStallSince = 0,
         forceClimbUntil = 0,
         lastFlightToggle = os.clock(),
         dismountPending = false,
@@ -3023,23 +3650,26 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
         end
     end)
 
-    local conn
     conn = RunService.Heartbeat:Connect(function(dt)
-        if not state.running or not state.autoQuest then
+        if travelClosed or done or not state.running or not state.autoQuest or state.loopGen ~= myLoopGen then
             done = true
+            cleanupTravel()
             return
         end
         if not _skipCaveCheck and isInTrialOrBreakthrough() then
             done = true
+            cleanupTravel()
             return
         end
         if stopCond and stopCond() then
             done = true
+            cleanupTravel()
             return
         end
         local c, hm, root = getChar()
         if not root then
             done = true
+            cleanupTravel()
             return
         end
         hm.Sit = false
@@ -3063,6 +3693,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
             end
             arrived = true
             done = true
+            cleanupTravel()
             return
         end
 
@@ -3158,6 +3789,9 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
         else
             steerAim = nil
             flyCtx.hoverDescendSince = 0
+            flyCtx.landingMode = false
+            flyCtx.landingStallSince = 0
+            flyCtx.landingMinY = nil
             flyCtx.lowHeadroomSince = 0
             flyCtx.prevDir = nil
             flyCtx.lastFwdClr = nil
@@ -3170,7 +3804,9 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
             local allowFlightNow = state.autoFlight and (not inCave or state.autoCaveFlight) and not useCFrame and not isInTrialOrBreakthrough() and not blockRoofFly
             local mountDist = inCave and 28 or (flyWasActive and 135 or 95)
             local flatMountDist = inCave and 24 or (flyWasActive and 130 or 90)
+            local verticalDropOnly = (not inCave) and flatDist <= 65 and cur.Y >= landDest.Y - 12
             if allowFlightNow
+                and (not verticalDropOnly)
                 and (fullDist > mountDist or flatDist > flatMountDist)
                 and not mountPending and now - flyCtx.lastFlightToggle > 1.4
                 and hasFlightClearance(cur, wallExclude, inCave, groundExclude) then
@@ -3533,7 +4169,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
     end)
 
     local evadeTriggered = false
-    while not done do
+    while not done and not travelClosed do
         touchLoopBeat()
         local nowLoop = os.clock()
         if nowLoop - travelStart > (flyWasActive and 65 or 45) then
@@ -3553,11 +4189,8 @@ local function travelTo(dest, stopCond, _skipCaveCheck)
         task.wait(0.05)
     end
     steerAim = nil
-    pcall(function() RunService:UnbindFromRenderStep("TocFlightSteer") end)
-    conn:Disconnect()
-    if noclipConn then noclipConn:Disconnect() end
-    setCharNoclip(false)
-    clearFlightAttrs()
+    if travelClosed and not done then return false end
+    cleanupTravel()
     if evadeTriggered then
         local gEv = getgenv().__TocEnv and getgenv().__TocEnv.evadeLethalBossIfNeeded
         if gEv then
@@ -3732,6 +4365,7 @@ local function triggerPrompt(prompt, offset, fastRush)
     if not prompt.Enabled then return false end
     local prevStation = lp:GetAttribute("CurrentTrainingStation")
     local prevType = lp:GetAttribute("TrainingType")
+    local prevShrineOpen = lp:GetAttribute("ShrinePanelOpen")
     local pg = lp:FindFirstChild("PlayerGui")
     local dlg = pg and pg:FindFirstChild("Dialogue")
 
@@ -3741,6 +4375,7 @@ local function triggerPrompt(prompt, offset, fastRush)
         task.wait(0.15)
         local triggered = (lp:GetAttribute("CurrentTrainingStation") ~= prevStation)
             or (lp:GetAttribute("TrainingType") ~= prevType)
+            or (lp:GetAttribute("ShrinePanelOpen") ~= prevShrineOpen)
             or (dlg and dlg.Enabled == true)
         if not triggered and prompt.Enabled and prompt.Parent then
             pcall(function() prompt:InputHoldBegin() end)
@@ -3751,12 +4386,16 @@ local function triggerPrompt(prompt, offset, fastRush)
     return true
 end
 
-local function getPromptPos(pr)
-    if not pr or not pr.Parent then return nil end
-    if pr.Parent:IsA("BasePart") then return pr.Parent.Position end
-    if pr.Parent:IsA("Attachment") then return pr.Parent.WorldPosition end
-    if pr.Parent:IsA("Model") then return pr.Parent:GetPivot().Position end
-    return nil
+do
+    local e = getgenv and getgenv().__TocEnv
+    if not e and getgenv then
+        e = {}
+        getgenv().__TocEnv = e
+    end
+    if e then
+        e.travelTo = travelTo
+        e.triggerPrompt = triggerPrompt
+    end
 end
 
 local function findCaveArchPrompt(wantExit)
@@ -3866,70 +4505,6 @@ ensureCaveState = function(wantInCave, stopCond)
         return caveReady(false)
     end
 end
-
-local function autoSaveNearestShrine(refPos, maxDist)
-    if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
-    if isInCaveNow() or isCavePos(refPos) then return false end
-    if isInTrialOrBreakthrough() then return false end
-    if lp:GetAttribute("TrainingType") == "RootAwakening" then return false end
-    local folder = workspace.World1:FindFirstChild("SpawnShrines")
-    if not folder then return false end
-    local _, _, hrp = getChar()
-    if not hrp then return false end
-    local anchor = refPos or hrp.Position
-
-    local bestShrine, bestPrompt, bestPos, bestId, bestDist = nil, nil, nil, nil, maxDist or math.huge
-    for _, s in ipairs(folder:GetChildren()) do
-        local pr = s:FindFirstChildWhichIsA("ProximityPrompt", true)
-        if pr and pr.Enabled and pr.Parent then
-            local pPos = pr.Parent:IsA("Attachment") and pr.Parent.WorldPosition
-                or (pr.Parent:IsA("BasePart") and pr.Parent.Position)
-                or pr.Parent:GetPivot().Position
-            if pPos then
-                local d = (pPos - anchor).Magnitude
-                if d < bestDist then
-                    bestDist = d
-                    bestShrine = s
-                    bestPrompt = pr
-                    bestPos = pPos
-                    bestId = s:GetAttribute("ShrineId") or s.Name
-                end
-            end
-        end
-    end
-
-    if not bestShrine or not bestId or state.savedShrineId == bestId then
-        return false
-    end
-    if bestPos then
-        for _, dg in ipairs(getDangerMobs(nil)) do
-            if dg.rank == "SuperBoss" and (dg.pos - bestPos).Magnitude <= 300 then
-                return false
-            end
-        end
-    end
-
-    local prevStatus = state.statusText
-    state.statusText = "Saving spawn @ " .. tostring(bestShrine:GetAttribute("ShrineName") or bestShrine.Name)
-    local okSave = triggerPrompt(bestPrompt, Vector3.new(0, 2, -4))
-    if okSave then
-        state.savedShrineId = bestId
-        state.savedShrinePos = bestPos
-        task.wait(0.35)
-    end
-    state.statusText = prevStatus
-    return okSave
-end
-
-table.insert(state.conns, lp.CharacterAdded:Connect(function(char)
-    task.spawn(function()
-        local hrp = char:WaitForChild("HumanoidRootPart", 8)
-        task.wait(0.4)
-        if hrp and state.savedShrinePos and (hrp.Position - state.savedShrinePos).Magnitude > 140 then
-            state.savedShrineId = nil
-        end
-    end)
-end))
 
 local function talkToNpc(npcName)
     finishDialogue(0.1)
@@ -4339,33 +4914,46 @@ local function autoOptimizeBloodline(context)
     end
 end
 
--- Auto Awaken Roots when nearby (<=650 studs & >=2 tokens/20 essence) or >= 5 tokens / >= 50 essence
+-- Auto Awaken Roots remotely without traveling to the altar (uses "Anywhere" when unlocked, falls back to remote invoke without walking)
 local function autoOptimizeRoots(forceVisit, context)
     if not state.autoUpgrade or isInTrialOrBreakthrough() then return end
     if lp:GetAttribute("TrainingType") == "RootAwakening" then return end
     local tokens = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("RootAwakeningTokens") and lp.Stats.RootAwakeningTokens.Value or 0
     local essence = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("RootEssence") and lp.Stats.RootEssence.Value or 0
-    if (tokens <= 0 and essence < 10) or (not forceVisit and isInCaveNow()) then
+    if tokens <= 0 and essence < 10 then
         equipBestRoots(context)
         return
     end
 
-    local altarPart = workspace:FindFirstChild("Altar") and workspace.Altar:FindFirstChild("AltarStation") and workspace.Altar.AltarStation:FindFirstChild("Interaction")
-    if not altarPart then return end
+    local useAnywhere = state.rootAnywhereUnlocked
+    local infoR = R.RootAltarInfo or Remotes:FindFirstChild("RootAltarInfo")
+    if useAnywhere == nil or (not useAnywhere and os.clock() - (state.rootAnywhereCheckedAt or 0) >= 60) then
+        state.rootAnywhereCheckedAt = os.clock()
+        if infoR then
+            local okI, rInfo = safeInvoke(infoR, 5.5, "Anywhere")
+            if okI and type(rInfo) == "table" and rInfo.unlocked == true then
+                useAnywhere = true
+                state.rootAnywhereUnlocked = true
+            else
+                useAnywhere = false
+                state.rootAnywhereUnlocked = false
+            end
+        end
+    end
 
-    local _, _, hrp = getChar()
-    if not hrp then return end
-    local dist = (hrp.Position - altarPart.Position).Magnitude
-    local readyAway = (tokens >= 5 or essence >= 50)
-    local readyNear = (dist <= 650 and (tokens >= 2 or essence >= 20))
-    if not forceVisit and not readyAway and not readyNear then
+    local altarPart = not useAnywhere and (workspace:FindFirstChild("Altar") and workspace.Altar:FindFirstChild("AltarStation") and workspace.Altar.AltarStation:FindFirstChild("Interaction")) or nil
+    local targetArg = useAnywhere and "Anywhere" or altarPart
+    if not targetArg then
+        equipBestRoots(context)
+        return
+    end
+    if not useAnywhere and not forceVisit and tokens < 2 and essence < 20 then
         equipBestRoots(context)
         return
     end
 
-    state.statusText = "Awakening Spiritual Roots..."
-    if not travelTo(altarPart.Position + Vector3.new(0, 1.5, -4)) then return end
-
+    local prevStatus = state.statusText
+    state.statusText = useAnywhere and "Awakening Spiritual Roots (Anywhere)..." or "Awakening Spiritual Roots..."
     local fails = 0
     local batchRolls = 0
     while state.running and state.autoUpgrade and not isInTrialOrBreakthrough() and batchRolls < 45 do
@@ -4374,27 +4962,37 @@ local function autoOptimizeRoots(forceVisit, context)
         local ess = lp.Stats.RootEssence.Value
         local mode = (tok > 0 and "Token") or (ess >= 10 and "Essence") or nil
         if not mode then break end
-        local ok, succ = safeInvoke(R.RootAltarAwaken, 5.5, altarPart, mode)
+        local ok, succ, resTbl = safeInvoke(R.RootAltarAwaken, 5.5, targetArg, mode)
         if ok and succ then
             fails = 0
             batchRolls = batchRolls + 1
-            local wtR = os.clock()
-            while lp:GetAttribute("TrainingType") == "RootAwakening" and os.clock() - wtR < 4.5 do
-                task.wait(0.2)
+            if useAnywhere then
+                local pace = type(resTbl) == "table" and tonumber(resTbl.pace) or 1.25
+                task.wait(math.clamp(pace + 0.1, 0.25, 3.0))
+            else
+                local wtR = os.clock()
+                while lp:GetAttribute("TrainingType") == "RootAwakening" and os.clock() - wtR < 4.5 do
+                    touchLoopBeat()
+                    task.wait(0.2)
+                end
+                task.wait(1.0)
             end
-            task.wait(1.0)
         else
             fails = fails + 1
             if fails >= 3 then break end
-            task.wait(1.8)
+            task.wait(1.4)
         end
     end
-    pcall(function() R.RootAltarLeave:FireServer() end)
-    local wt = os.clock()
-    while lp:GetAttribute("TrainingType") == "RootAwakening" and os.clock() - wt < 4 do
-        task.wait(0.15)
+    if not useAnywhere then
+        pcall(function() R.RootAltarLeave:FireServer() end)
+        local wt = os.clock()
+        while lp:GetAttribute("TrainingType") == "RootAwakening" and os.clock() - wt < 4 do
+            touchLoopBeat()
+            task.wait(0.15)
+        end
+        task.wait(0.3)
     end
-    task.wait(0.3)
+    state.statusText = prevStatus
     equipBestRoots(context)
 end
 
@@ -6176,10 +6774,31 @@ local function getUnlockedStations(statType, filterSet, allowZones)
     local curVal = statsF and statsF:FindFirstChild(statType) and tonumber(statsF[statType].Value) or 0
     state.knownStations = state.knownStations or {}
     state.knownStations[statType] = state.knownStations[statType] or {}
+    state.stationSkipUntil = state.stationSkipUntil or {}
     local cache = state.knownStations[statType]
-    local candidates, loadedTypes = {}, {}
+    local skipMap = state.stationSkipUntil
+    local candidates, safeLoadedTypes, anyLoadedTypes = {}, {}, {}
     local _, _, hrpNow = getChar()
     local refPos = hrpNow and hrpNow.Position
+    local dangers = getDangerMobs(nil)
+    local nowClk = os.clock()
+
+    local function isNearSuper(pos)
+        if not pos then return false end
+        for _, dg in ipairs(dangers) do
+            if dg.rank == "SuperBoss" and (dg.pos - pos).Magnitude <= 210 then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function makeSkipKey(prefix, name, pos)
+        if pos then
+            return string.format("%s:%s@%d,%d", prefix, tostring(name), math.floor(pos.X + 0.5), math.floor(pos.Z + 0.5))
+        end
+        return prefix .. ":" .. tostring(name)
+    end
 
     local world = workspace:FindFirstChild("World1")
     local stations = world and world:FindFirstChild("TrainingStations")
@@ -6194,17 +6813,22 @@ local function getUnlockedStations(statType, filterSet, allowZones)
                     local reqStage = p:GetAttribute("RequiredStage") or 1
                     local mult = p:GetAttribute("StationMultiplier") or 1
                     local pos = p:IsA("BasePart") and p.Position or p:GetPivot().Position
+                    local nearSup = isNearSuper(pos)
                     local prev = cache[stType]
-                    if not prev or mult >= (prev.mult or 0) then
+                    if not prev or mult > (prev.mult or 0) or (mult == (prev.mult or 0) and not nearSup) then
                         cache[stType] = {
                             stationType = stType, mult = mult, reqR = reqRealm, reqS = reqStage,
                             pos = pos, inCave = isCavePos(pos),
                         }
                     end
                     if (not filterSet or filterSet[stType]) and isReqUnlocked(curRealm, curStage, curVal, reqRealm, reqStage, 0) then
-                        loadedTypes[stType] = true
+                        anyLoadedTypes[stType] = true
+                        if not nearSup then safeLoadedTypes[stType] = true end
+                        local sk = makeSkipKey("S", stType, pos)
+                        local isSk = (not filterSet) and (nearSup or (skipMap[sk] or 0) > nowClk)
                         table.insert(candidates, {
-                            prompt = d, stationType = stType, mult = mult, pos = pos, inCave = isCavePos(pos),
+                            prompt = d, stationType = stType, mult = mult, pos = pos,
+                            inCave = isCavePos(pos), nearSuperBoss = nearSup, skipKey = sk, skipped = isSk,
                         })
                     end
                 end
@@ -6212,14 +6836,14 @@ local function getUnlockedStations(statType, filterSet, allowZones)
         end
     end
 
-    -- Include unstreamed rigs from TrainingStationCatalog so distant higher-tier stations are never skipped
+    -- Include unstreamed rigs from TrainingStationCatalog so distant or safe instances are never skipped
     local cat = ReplicatedStorage:FindFirstChild("TrainingStationCatalog")
     if cat then
         local catBest = {}
         for _, cfg in ipairs(cat:GetChildren()) do
             local stType = cfg:GetAttribute("StationType")
             local stStat = cfg:GetAttribute("Stat") or cfg:GetAttribute("RealmType")
-            if stType and stStat == statType and not loadedTypes[stType] and (not filterSet or filterSet[stType]) then
+            if stType and stStat == statType and not safeLoadedTypes[stType] and (not filterSet or filterSet[stType]) then
                 local reqR = cfg:GetAttribute("Realm") or 0
                 local reqS = cfg:GetAttribute("Stage")
                 local reqV = cfg:GetAttribute("RequiredStat") or 0
@@ -6227,26 +6851,40 @@ local function getUnlockedStations(statType, filterSet, allowZones)
                 local pos = toVec3(cfg:GetAttribute("Position"))
                 if pos and isReqUnlocked(curRealm, curStage, curVal, reqR, reqS, reqV) then
                     local cave = isCavePos(pos)
+                    local nearSup = isNearSuper(pos)
+                    local sk = makeSkipKey("S", stType, pos)
+                    local isSk = (not filterSet) and (nearSup or (skipMap[sk] or 0) > nowClk)
                     local prev = catBest[stType]
                     local dNew = refPos and (pos - refPos).Magnitude or 0
                     local dPrev = prev and refPos and (prev.pos - refPos).Magnitude or math.huge
-                    if not prev or mult > prev.mult or (mult == prev.mult and ((not cave and prev.inCave) or (cave == prev.inCave and dNew < dPrev))) then
-                        catBest[stType] = { stationType = stType, mult = mult, pos = pos, inCave = cave, catalog = true }
+                    local betterSafe = prev and (not isSk and prev.skipped)
+                    local sameSafe = prev and (isSk == prev.skipped)
+                    if not prev or mult > prev.mult or (mult == prev.mult and (betterSafe or (sameSafe and ((not cave and prev.inCave) or (cave == prev.inCave and dNew < dPrev))))) then
+                        catBest[stType] = {
+                            stationType = stType, mult = mult, pos = pos, inCave = cave,
+                            catalog = true, nearSuperBoss = nearSup, skipKey = sk, skipped = isSk,
+                        }
                     end
                 end
             end
         end
         for stType, item in pairs(catBest) do
-            loadedTypes[stType] = true
-            table.insert(candidates, item)
+            if not (anyLoadedTypes[stType] and item.skipped) then
+                anyLoadedTypes[stType] = true
+                table.insert(candidates, item)
+            end
         end
     end
 
     for stType, info in pairs(cache) do
-        if not loadedTypes[stType] and (not filterSet or filterSet[stType]) then
+        if not anyLoadedTypes[stType] and (not filterSet or filterSet[stType]) then
             if isReqUnlocked(curRealm, curStage, curVal, info.reqR or 0, info.reqS or 1, 0) then
+                local nearSup = isNearSuper(info.pos)
+                local sk = makeSkipKey("S", stType, info.pos)
+                local isSk = (not filterSet) and (nearSup or (skipMap[sk] or 0) > nowClk)
                 table.insert(candidates, {
-                    prompt = nil, stationType = stType, mult = info.mult, pos = info.pos, inCave = info.inCave, cached = true,
+                    prompt = nil, stationType = stType, mult = info.mult, pos = info.pos,
+                    inCave = info.inCave, cached = true, nearSuperBoss = nearSup, skipKey = sk, skipped = isSk,
                 })
             end
         end
@@ -6273,10 +6911,13 @@ local function getUnlockedStations(statType, filterSet, allowZones)
                             pos = Vector3.new(rc.X, SEA_Y + 2, rc.Z) + dir * math.clamp((rIn + math.min(rOut, 6500)) * 0.5, rIn + 120, math.min(rOut - 120, 6400))
                         end
                         if pos then
+                            local nearSup = isNearSuper(pos)
+                            local sk = makeSkipKey("Z", zn, nil)
+                            local isSk = (not filterSet) and (nearSup or (skipMap[sk] or 0) > nowClk)
                             table.insert(candidates, {
                                 isZone = true, isRing = (rc ~= nil), areaName = zn, stationType = zn,
                                 toolName = toolName, mult = tonumber(pl:GetAttribute("Multiplier")) or 1,
-                                pos = pos, inCave = isCavePos(pos),
+                                pos = pos, inCave = isCavePos(pos), nearSuperBoss = nearSup, skipKey = sk, skipped = isSk,
                             })
                         end
                     end
@@ -6286,6 +6927,7 @@ local function getUnlockedStations(statType, filterSet, allowZones)
     end
 
     table.sort(candidates, function(a, b)
+        if (a.skipped == true) ~= (b.skipped == true) then return not a.skipped end
         if a.mult ~= b.mult then return a.mult > b.mult end
         if (a.inCave == true) ~= (b.inCave == true) then return not a.inCave end
         if (a.prompt ~= nil) ~= (b.prompt ~= nil) then return a.prompt ~= nil end
@@ -6839,6 +7481,14 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
         return curRealm, curStage
     end
 
+    local expectedTool = (statCap == "Qi") and "Qi Gathering" or "Body Tempering"
+    if readCurProgress() >= 1 and os.clock() - (state.lastCharSpawnAt or 0) < 3.5 and not hasTrainingTool(expectedTool) then
+        local wtT = os.clock()
+        while state.running and os.clock() - wtT < 1.2 and not hasTrainingTool(expectedTool) do
+            task.wait(0.05)
+        end
+    end
+
     local grottoHint = type(markerPath) == "string" and markerPath:find("NineBendsGrotto", 1, true) ~= nil
     if isInCaveNow() and not grottoHint then
         local curR = readCurProgress()
@@ -6879,18 +7529,24 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
 
         local cands = getUnlockedStations(statCap, filterSet)
         if markerCand then
-            local best = cands[1]
-            if best and best.mult > markerCand.mult and (preferBest or (filterSet and filterSet[best.stationType])) then
-                return best, false
+            local markerNearSup = false
+            if markerCand.pos then
+                for _, dg in ipairs(getDangerMobs(nil)) do
+                    if dg.rank == "SuperBoss" and (dg.pos - markerCand.pos).Magnitude <= 210 then
+                        markerNearSup = true
+                        break
+                    end
+                end
             end
-            return markerCand, false
+            local best = cands[1]
+            local canUpgrade = preferBest or filterSet == nil or (filterSet and best and filterSet[best.stationType])
+            if best and not best.skipped and canUpgrade and (markerNearSup or best.mult > markerCand.mult) then
+                return best, false, cands
+            end
+            return markerCand, false, cands
         end
         if cands[1] then
-            local best = cands[1]
-            if not best.prompt and not best.isZone and not preferBest and markerPath and targetPos and isCavePos(targetPos) == best.inCave then
-                best.pos = targetPos
-            end
-            return best, false
+            return cands[1], false, cands
         end
 
         if targetPos then
@@ -6932,7 +7588,7 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
         state.rushMountUntil = math.max(state.rushMountUntil or 0, os.clock() + math.clamp(d / 85 + 16, 18, cap))
     end
 
-    local chosen, sawLocked = findChosenStation()
+    local chosen, sawLocked, candList = findChosenStation()
     if not chosen and not sawLocked and (targetPos ~= nil or grottoHint) then
         local cdKey = tostring(markerPath or targetPos)
         if (state.stationLockCooldown[cdKey] or 0) < os.clock() then
@@ -6949,7 +7605,7 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
             while os.clock() - wt < 2.5 and not (markerPath and resolvePath(markerPath)) do
                 task.wait(0.1)
             end
-            chosen, sawLocked = findChosenStation()
+            chosen, sawLocked, candList = findChosenStation()
             if not chosen and sawLocked then
                 state.stationLockCooldown[cdKey] = os.clock() + 20
             end
@@ -6960,6 +7616,7 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
     if not chosen and (filterSet or markerPath) then
         local fb = getUnlockedStations(statCap, nil)
         chosen = fb[1]
+        candList = fb
         usedFallback = true
     end
     if not chosen then
@@ -6969,98 +7626,153 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
         return false
     end
 
-    if chosen.isZone then
-        state.rushMountUntil = nil
-        return trainWithTool(chosen.toolName, chosen.pos, stopCond, chosen, usedFallback and nil or filterSet, preferBest or usedFallback)
+    local queue = {}
+    local seenCand = {}
+    local function pushCand(item)
+        if not item then return end
+        local k = item.skipKey or (tostring(item.stationType) .. "@" .. tostring(item.pos))
+        if not seenCand[k] then
+            seenCand[k] = true
+            table.insert(queue, item)
+        end
+    end
+    pushCand(chosen)
+    if (not filterSet) or usedFallback then
+        for _, item in ipairs(candList or {}) do
+            pushCand(item)
+            if #queue >= 3 then break end
+        end
     end
 
-    if (chosen.inCave == true) ~= isInCaveNow() then
-        local gEnv = getgenv and getgenv().__TocEnv
-        if gEnv and gEnv.ensureCaveState then
-            leaveStation()
-            if not gEnv.ensureCaveState(chosen.inCave == true, stopCond) then
+    local mountedStation = false
+    for _, cand in ipairs(queue) do
+        if not state.running or not state.autoQuest or isInTrialOrBreakthrough() or stopCond() then
+            state.rushMountUntil = nil
+            return false
+        end
+        chosen = cand
+        local function markSkip()
+            local _, hChk = getChar()
+            if not filterSet and chosen.skipKey and state.running and state.autoQuest and hChk and hChk.Health > 0
+                and not isInTrialOrBreakthrough() and not (stopCond and stopCond()) then
+                state.stationSkipUntil = state.stationSkipUntil or {}
+                state.stationSkipUntil[chosen.skipKey] = os.clock() + 12
+            end
+        end
+        if chosen.isZone then
+            if chosen.pos and not isCavePos(chosen.pos) then
+                armStationRush(chosen.pos)
+            else
                 state.rushMountUntil = nil
-                return false
             end
-        end
-    end
-    if not chosen.prompt or not chosen.prompt.Parent then
-        if chosen.pos then
-            leaveStation()
-            state.statusText = "Heading to " .. tostring(chosen.stationType or statCap) .. "..."
-            armStationRush(chosen.pos)
-            travelTo(chosen.pos + Vector3.new(0, 2, 0), stopCond)
-            local wt = os.clock()
-            while os.clock() - wt < 2.5 do
-                for _, c in ipairs(getUnlockedStations(statCap, nil)) do
-                    if c.stationType == chosen.stationType and c.prompt and c.prompt.Parent then
-                        chosen = c
-                        break
-                    end
-                end
-                if chosen.prompt and chosen.prompt.Parent then break end
-                task.wait(0.1)
+            local okZone = trainWithTool(chosen.toolName, chosen.pos, stopCond, chosen, usedFallback and nil or filterSet, preferBest or usedFallback or (filterSet == nil))
+            if okZone then
+                return true
             end
-        end
-        if not chosen.prompt or not chosen.prompt.Parent then
-            state.rushMountUntil = nil
-            return false
-        end
-    end
-
-    state.statusText = string.format(
-        usedFallback and "Pre-farming %s @ %s (x%s)" or "Training %s @ %s (x%s)",
-        statCap, tostring(chosen.stationType), tostring(chosen.mult)
-    )
-
-    if lp:GetAttribute("CurrentTrainingStation") ~= chosen.stationType then
-        leaveStation()
-        local _, hmPre, rpPre = getChar()
-        if isFlightBusyOrResidual(hmPre, rpPre) then
-            ensureFlight(false)
-        end
-        maybeSaveTrainShrine(chosen.pos)
-        armStationRush(chosen.pos)
-        local function tryMountPrompt()
-            return triggerPrompt(chosen.prompt, Vector3.new(0, 1.5, 0), true)
-                or triggerPrompt(chosen.prompt, Vector3.new(0, 1.5, -3.5), true)
-        end
-        local mounted = tryMountPrompt()
-        if not mounted then
-            local _, hmRetry, rpRetry = getChar()
-            if isFlightBusyOrResidual(hmRetry, rpRetry) then
-                ensureFlight(false)
-                mounted = tryMountPrompt()
-            end
-        end
-        if not mounted then
-            state.rushMountUntil = nil
-            return false
-        end
-        local t = os.clock()
-        while lp:GetAttribute("CurrentTrainingStation") == nil and os.clock() - t < 2.5 do
-            task.wait(0.03)
-        end
-        if lp:GetAttribute("CurrentTrainingStation") == nil then
-            local _, hmWait, rpWait = getChar()
-            if isFlightBusyOrResidual(hmWait, rpWait) then
-                ensureFlight(false)
-                if tryMountPrompt() then
-                    local t2 = os.clock()
-                    while lp:GetAttribute("CurrentTrainingStation") == nil and os.clock() - t2 < 2.0 do
-                        task.wait(0.03)
+            markSkip()
+        else
+            local candReady = true
+            if (chosen.inCave == true) ~= isInCaveNow() then
+                local gEnv = getgenv and getgenv().__TocEnv
+                if gEnv and gEnv.ensureCaveState then
+                    leaveStation()
+                    if not gEnv.ensureCaveState(chosen.inCave == true, stopCond) then
+                        candReady = false
                     end
                 end
             end
+            if candReady and (not chosen.prompt or not chosen.prompt.Parent) then
+                if chosen.pos then
+                    leaveStation()
+                    state.statusText = "Heading to " .. tostring(chosen.stationType or statCap) .. "..."
+                    armStationRush(chosen.pos)
+                    local reached = travelTo(chosen.pos + Vector3.new(0, 2, 0), stopCond)
+                    local _, _, rpNow = getChar()
+                    if reached or (rpNow and (rpNow.Position - chosen.pos).Magnitude <= 55) then
+                        local wt = os.clock()
+                        while os.clock() - wt < 2.5 do
+                            local bestMatch, bestMatchDist = nil, math.huge
+                            for _, c in ipairs(getUnlockedStations(statCap, nil)) do
+                                if c.stationType == chosen.stationType and c.prompt and c.prompt.Parent then
+                                    local dMatch = (chosen.pos and c.pos) and (c.pos - chosen.pos).Magnitude or 0
+                                    if not bestMatch or ((not c.skipped and bestMatch.skipped) or ((c.skipped == bestMatch.skipped) and dMatch < bestMatchDist)) then
+                                        bestMatch = c
+                                        bestMatchDist = dMatch
+                                    end
+                                end
+                            end
+                            if bestMatch then
+                                chosen = bestMatch
+                                break
+                            end
+                            task.wait(0.1)
+                        end
+                    end
+                end
+                if not chosen.prompt or not chosen.prompt.Parent then
+                    candReady = false
+                end
+            end
+            if candReady then
+                state.statusText = string.format(
+                    usedFallback and "Pre-farming %s @ %s (x%s)" or "Training %s @ %s (x%s)",
+                    statCap, tostring(chosen.stationType), tostring(chosen.mult)
+                )
+                if lp:GetAttribute("CurrentTrainingStation") ~= chosen.stationType then
+                    leaveStation()
+                    local _, hmPre, rpPre = getChar()
+                    if isFlightBusyOrResidual(hmPre, rpPre) then
+                        ensureFlight(false)
+                    end
+                    maybeSaveTrainShrine(chosen.pos)
+                    armStationRush(chosen.pos)
+                    local function tryMountPrompt()
+                        return triggerPrompt(chosen.prompt, Vector3.new(0, 1.5, 0), true)
+                            or triggerPrompt(chosen.prompt, Vector3.new(0, 1.5, -3.5), true)
+                    end
+                    local mounted = tryMountPrompt()
+                    if not mounted then
+                        local _, hmRetry, rpRetry = getChar()
+                        if isFlightBusyOrResidual(hmRetry, rpRetry) then
+                            ensureFlight(false)
+                            mounted = tryMountPrompt()
+                        end
+                    end
+                    if mounted then
+                        local t = os.clock()
+                        while lp:GetAttribute("CurrentTrainingStation") == nil and os.clock() - t < 2.5 do
+                            task.wait(0.03)
+                        end
+                        if lp:GetAttribute("CurrentTrainingStation") == nil then
+                            local _, hmWait, rpWait = getChar()
+                            if isFlightBusyOrResidual(hmWait, rpWait) then
+                                ensureFlight(false)
+                                if tryMountPrompt() then
+                                    local t2 = os.clock()
+                                    while lp:GetAttribute("CurrentTrainingStation") == nil and os.clock() - t2 < 2.0 do
+                                        task.wait(0.03)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    state.rushMountUntil = nil
+                end
+                if lp:GetAttribute("CurrentTrainingStation") ~= nil then
+                    mountedStation = true
+                    break
+                end
+                local _, hmStuck, rpStuck = getChar()
+                if isFlightBusyOrResidual(hmStuck, rpStuck) then
+                    ensureFlight(false)
+                end
+            end
+            state.rushMountUntil = nil
+            markSkip()
         end
-        state.rushMountUntil = nil
     end
 
-    if lp:GetAttribute("CurrentTrainingStation") == nil then
-        local _, hmStuck, rpStuck = getChar()
-        if isFlightBusyOrResidual(hmStuck, rpStuck) then
-            ensureFlight(false)
-        end
+    if not mountedStation or lp:GetAttribute("CurrentTrainingStation") == nil then
         state.rushMountUntil = nil
         return false
     end
@@ -7113,9 +7825,9 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
                 elseif filterSet then
                     nowUnlocked = #getUnlockedStations(statCap, filterSet) > 0
                 end
-            elseif not markerPath or preferBest or (filterSet and next(filterSet)) then
+            elseif not filterSet or preferBest or (filterSet and next(filterSet)) then
                 local bestNow = getUnlockedStations(statCap, filterSet)[1]
-                if bestNow and bestNow.mult > (chosen.mult or 1) and bestNow.stationType ~= chosen.stationType then
+                if bestNow and not bestNow.skipped and bestNow.mult > (chosen.mult or 1) then
                     nowUnlocked = true
                 end
             end
@@ -7149,7 +7861,10 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
         if fl0 and fl0.Position.Y >= origPos.Y - 28 then
             landPos = fl0.Position
         end
-        if not travelTo(landPos + Vector3.new(0, 3.5, 0), stopCond) then return false end
+        if not travelTo(landPos + Vector3.new(0, 3.5, 0), stopCond) then
+            state.rushMountUntil = nil
+            return false
+        end
         safeRequestStreamAround(origPos, 0.45)
         local _, _, hrpLand = getChar()
         local probeY = math.max(origPos.Y + 80, (hrpLand and hrpLand.Position.Y or origPos.Y) + 120)
@@ -7170,6 +7885,7 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
             rescueIfUnderground(landPos)
         end
         maybeSaveTrainShrine(landPos)
+        state.rushMountUntil = nil
     end
     local _, hmPre, rpPre = getChar()
     if isFlightBusyOrResidual(hmPre, rpPre) then
@@ -7207,7 +7923,7 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
         end
     end
 
-    local lastPillT, lastUnlockT, lastUpdT, lastDangerT = os.clock(), os.clock(), os.clock(), 0
+    local lastPillT, lastUnlockT, lastUpdT, lastDangerT, zoneInactiveSince, zoneRetryCount = os.clock(), os.clock(), os.clock(), 0, 0, 0
     if state.running and state.autoQuest and not isInTrialOrBreakthrough() and not stopCond() then
         state.isToolTraining = true
         state.toolTrainingStat = statCap
@@ -7251,10 +7967,36 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
         if toolName ~= "Qi Gathering" or (lp:GetAttribute("TrainingState") ~= "Training" and lp:GetAttribute("TrainingState") ~= "Entering") then
             pcall(function() tool:Activate() end)
         end
+        if origPos and zoneInfo and zoneInfo.mult and zoneInfo.mult >= 100 and r2 and not isFlyingNow() and (r2.Position - landPos).Magnitude <= 35 then
+            local areaAttr = (statCap == "Qi") and "CurrentQiAreaMultiplier" or "CurrentPhysiqueAreaMultiplier"
+            local activeAreaMult = tonumber(lp:GetAttribute(areaAttr)) or 1
+            if activeAreaMult < zoneInfo.mult and (lp:GetAttribute("TrainingState") == "Training" or lp:GetAttribute("TrainingState") == "Entering") then
+                if zoneInactiveSince == 0 then
+                    zoneInactiveSince = nowT
+                elseif nowT - zoneInactiveSince >= 1.8 then
+                    zoneInactiveSince = nowT
+                    zoneRetryCount = zoneRetryCount + 1
+                    if zoneRetryCount > 2 then
+                        finishTool()
+                        return false
+                    end
+                    pcall(function() h2:UnequipTools() end)
+                    safeRequestStreamAround(origPos, 0.35)
+                    travelTo(origPos + Vector3.new(0, 2, 0), stopCond)
+                    ensureFlight(false)
+                    rescueIfUnderground(origPos)
+                end
+            else
+                zoneInactiveSince = 0
+                zoneRetryCount = 0
+            end
+        else
+            zoneInactiveSince = 0
+        end
         if zoneInfo and zoneInfo.mult and (not zoneFilter or zonePreferBest) and nowT - lastUnlockT > 2.5 then
             lastUnlockT = nowT
             local bestNow = getUnlockedStations(statCap, zoneFilter)[1]
-            if bestNow and bestNow.mult > (zoneInfo.mult or 1) and bestNow.stationType ~= (zoneInfo.areaName or zoneInfo.stationType) then
+            if bestNow and not bestNow.skipped and bestNow.mult > (zoneInfo.mult or 1) then
                 break
             end
         end
@@ -8156,10 +8898,10 @@ local function fightMobs(obj, stopCond, questId)
             end
             local regenStart = os.clock()
             while state.running and state.autoQuest and readyHum and readyHum.Health > 0
-                and (readyHum.Health < readyHum.MaxHealth * 0.85 or not combatResourcesReady(0.25))
+                and (readyHum.Health < readyHum.MaxHealth * 0.85 or (not combatResourcesReady(0.25) and mHum and mHum.MaxHealth * 8 > readyHum.MaxHealth))
                 and os.clock() - regenStart < 6 and not stopCond() do
                 touchLoopBeat()
-                state.statusText = "Recovering HP before fight..."
+                state.statusText = readyHum.Health < readyHum.MaxHealth * 0.85 and "Recovering HP before fight..." or "Recovering energy before fight..."
                 task.wait(0.3)
                 _, readyHum = getChar()
             end
@@ -8177,9 +8919,17 @@ local function fightMobs(obj, stopCond, questId)
                 local attemptBaseHp, attemptMultiplier = baseCombatHealth(readyHum)
                 local approachPos = mHrp.Position - mHrp.CFrame.LookVector * meleeDist + Vector3.new(0, 0.5, 0)
                 local travelFails = 0
+                local preRespawnAt = state.lastSmartRespawnAt
                 local initTravelOk = travelTo(approachPos, function()
-                    return (readyHum.Health <= 0) or stopCond() or not mob.Parent or mHum.Health <= 0
+                    return (not state.respawnTeleporting and preRespawnAt == state.lastSmartRespawnAt and readyHum.Health <= 0) or stopCond() or not mob.Parent or mHum.Health <= 0
                 end)
+                if preRespawnAt ~= state.lastSmartRespawnAt then
+                    local _, freshHum = getChar()
+                    if freshHum then
+                        readyHum = freshHum
+                        attemptBaseHp, attemptMultiplier = baseCombatHealth(readyHum)
+                    end
+                end
                 if not initTravelOk and mob.Parent and mHum.Health > 0 and readyHum.Health > 0 and not stopCond() then
                     travelFails = 1
                 end
@@ -8525,7 +9275,9 @@ local function processQuest(quest)
         return
     end
 
-    state.objText = tostring(targetObj.text or targetObj.objectiveType)
+    state.objText = targetObj.target ~= nil
+        and string.format("%s (%s/%s)", tostring(targetObj.text or targetObj.objectiveType), tostring(math.floor(targetObj.current or 0)), tostring(targetObj.target))
+        or tostring(targetObj.text or targetObj.objectiveType)
     local oType = targetObj.objectiveType or targetObj.type
 
     local function objDone()
@@ -8600,7 +9352,23 @@ local function processQuest(quest)
         if targetObj.tool then
             local mi = targetObj.markerTargetPath and resolvePath(targetObj.markerTargetPath) or nil
             local tPos = toVec3(targetObj.targetPosition) or (mi and (mi:IsA("BasePart") and mi.Position or mi:GetPivot().Position)) or nil
-            trainWithTool(targetObj.tool, tPos, pollObjDone, (targetObj.trainArea or (mi and mi.Name)) and { areaName = targetObj.trainArea or mi.Name } or nil)
+            local toolStat = (targetObj.tool == "Qi Gathering") and "Qi" or "Physique"
+            if not targetObj.trainArea and getUnlockedStations then
+                local bestZ = nil
+                for _, item in ipairs(getUnlockedStations(toolStat, nil, true)) do
+                    if item.isZone and not item.skipped then
+                        bestZ = item
+                        break
+                    end
+                end
+                if bestZ and bestZ.pos then
+                    trainWithTool(targetObj.tool, bestZ.pos, pollObjDone, { areaName = bestZ.areaName, mult = bestZ.mult }, nil, true)
+                else
+                    trainWithTool(targetObj.tool, tPos, pollObjDone, { areaName = mi and mi.Name, mult = 1 }, nil, true)
+                end
+            else
+                trainWithTool(targetObj.tool, tPos, pollObjDone, (targetObj.trainArea or (mi and mi.Name)) and { areaName = targetObj.trainArea or mi.Name } or nil)
+            end
         else
             local filter = {}
             if targetObj.stations then
@@ -8609,7 +9377,8 @@ local function processQuest(quest)
                 filter[targetObj.station] = true
             end
             local multi = type(targetObj.stations) == "table" and #targetObj.stations > 1
-            trainAtStation(targetObj.stat, next(filter) and filter or nil, targetObj.markerTargetPath, pollObjDone, toVec3(targetObj.targetPosition), multi)
+            local filterOrNil = next(filter) and filter or nil
+            trainAtStation(targetObj.stat, filterOrNil, targetObj.markerTargetPath, pollObjDone, toVec3(targetObj.targetPosition), (not filterOrNil) or multi)
         end
 
     elseif oType == "MobDefeated" then
@@ -8689,8 +9458,55 @@ local function processQuest(quest)
         end
         task.wait(1)
     elseif oType == "HeartDemonDefeated" then
-        local inst = resolvePath(targetObj.markerTargetPath)
-        local pos = toVec3(targetObj.targetPosition) or (inst and (inst:IsA("BasePart") and inst.Position or inst:GetPivot().Position))
+        if lp:GetAttribute("InHeartDemonArena") == nil and not isInTrialOrBreakthrough() then
+            local okB, bInfo = safeInvoke(R.GetBreakthroughInfo, 5.5)
+            local qiEntry = okB and type(bInfo) == "table" and bInfo.Qi or nil
+            local qiTarget = qiEntry and tonumber(qiEntry.cost)
+            local qiCur = (qiEntry and tonumber(qiEntry.currentAmount)) or (lp.Stats and lp.Stats:FindFirstChild("Qi") and tonumber(lp.Stats.Qi.Value) or 0)
+            local isQiPlace = type(targetObj.markerTargetPath) == "string" and targetObj.markerTargetPath:find("QiAreas", 1, true) ~= nil
+            local needQi = (qiTarget ~= nil and qiCur < qiTarget)
+                or (qiTarget == nil and (isQiPlace or tostring(targetObj.text or ""):lower():find("hold", 1, true) ~= nil))
+            if needQi then
+                local lastQiCheck, qiDone = os.clock(), false
+                trainAtStation("qi", nil, nil, function()
+                    if pollObjDone() or lp:GetAttribute("InHeartDemonArena") ~= nil or isInTrialOrBreakthrough() then
+                        return true
+                    end
+                    if os.clock() - lastQiCheck < 1.5 then return qiDone end
+                    lastQiCheck = os.clock()
+                    if qiTarget then
+                        local qNow = lp.Stats and lp.Stats:FindFirstChild("Qi") and tonumber(lp.Stats.Qi.Value) or 0
+                        if qNow >= qiTarget then qiDone = true; return true end
+                    end
+                    local ok2, bi2 = safeInvoke(R.GetBreakthroughInfo, 5.5)
+                    local qe2 = ok2 and type(bi2) == "table" and bi2.Qi or nil
+                    if qe2 and ((qe2.cost and (qe2.currentAmount or 0) >= qe2.cost) or qe2.canAttemptTribulation == true) then
+                        qiDone = true
+                        return true
+                    end
+                    return false
+                end, toVec3(targetObj.targetPosition), true)
+                if pollObjDone() or lp:GetAttribute("InHeartDemonArena") ~= nil or isInTrialOrBreakthrough() then return end
+                local okPost, bPost = safeInvoke(R.GetBreakthroughInfo, 5.5)
+                local qPost = okPost and type(bPost) == "table" and bPost.Qi or nil
+                local curAfter = (qPost and tonumber(qPost.currentAmount)) or (lp.Stats and lp.Stats:FindFirstChild("Qi") and tonumber(lp.Stats.Qi.Value) or 0)
+                local costAfter = (qPost and tonumber(qPost.cost)) or qiTarget
+                if not costAfter or curAfter < costAfter then
+                    return
+                end
+                local okQs, qsFresh = safeInvoke(R.GetQuestState, 5.5)
+                local qFresh = okQs and qsFresh and getQuestById(qsFresh, qid)
+                local oFresh = qFresh and qFresh.objectiveStates and qFresh.objectiveStates[targetIdx]
+                if oFresh then targetObj = oFresh end
+            end
+        end
+
+        state.statusText = "Facing Heart Demon..."
+        local markerPath = (type(targetObj.markerTargetPath) == "string" and not targetObj.markerTargetPath:find("QiAreas", 1, true))
+            and targetObj.markerTargetPath or "World1.TribulationNPCs.MahayanaElder.Interaction"
+        local inst = resolvePath(markerPath) or resolvePath("World1.TribulationNPCs.MahayanaElder.Interaction")
+        local pos = (markerPath == targetObj.markerTargetPath and toVec3(targetObj.targetPosition))
+            or (inst and (inst:IsA("BasePart") and inst.Position or inst:GetPivot().Position))
         local tribId = (inst and inst:GetAttribute("TribulationId")) or "Mahayana"
         local dlgEv = R.ShowTribulationDialogue
         local dlgConn = dlgEv and dlgEv.OnClientEvent:Connect(function(payload)
@@ -8714,6 +9530,7 @@ local function processQuest(quest)
         local wt = os.clock()
         while state.running and state.autoQuest and not pollObjDone()
             and (lp:GetAttribute("InHeartDemonArena") ~= nil or isInTrialOrBreakthrough() or os.clock() - wt < 6) do
+            touchLoopBeat()
             task.wait(0.35)
         end
     else
@@ -8740,8 +9557,8 @@ local function createGui()
     end
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.fromOffset(310, 564)
-    frame.Position = UDim2.new(0, 16, 0.5, -282)
+    frame.Size = UDim2.fromOffset(310, 620)
+    frame.Position = UDim2.new(0, 16, 0.5, -310)
     frame.BackgroundColor3 = Color3.fromRGB(22, 20, 26)
     frame.BorderSizePixel = 0
     frame.Active = true
@@ -8821,7 +9638,7 @@ local function createGui()
     for _, t in ipairs({
         {"Auto Quest", "autoQuest"}, {"Auto Pills", "autoPills"}, {"Auto Pause Pills", "autoPausePills"},
         {"Auto Breakthrough", "autoBreakthrough"}, {"Auto Buy Manuals/Pills", "autoManuals"},
-        {"Auto Apt/Roots/Gear", "autoUpgrade"}, {"Auto Save Spawn", "autoSaveShrine"},
+        {"Auto Apt/Roots/Gear", "autoUpgrade"}, {"Auto Save Spawn", "autoSaveShrine"}, {"Smart Respawn Return", "autoRespawnReturn"}, {"Fast Travel Shrines", "autoFastTravel"},
         {"Auto Flight (High)", "autoFlight"}, {"Scan & Avoid", "autoScanAvoid"}, {"Jump & Dash Boost", "autoJumpTravel"},
         {"Noclip Fallback", "autoNoclip"}, {"Hunt OP Boss Drops", "autoBossHunt"}, {"Auto Collect Chests", "autoChests"}, {"Auto Block & Parry", "autoBlockParry"},
         {"Route Memory", "autoRouteMemory"}, {"Cave Flight", "autoCaveFlight"},
@@ -8849,12 +9666,29 @@ getgenv().__TocAutoQuestStop = function()
     state.running = false
     state.autoQuest = false
     state.loopGen = (state.loopGen or 0) + 1
+    if state._travelCleanup then pcall(state._travelCleanup) end
+    if getgenv().__TocActiveTravelCleanups then
+        for fn in pairs(getgenv().__TocActiveTravelCleanups) do
+            pcall(fn)
+        end
+    end
+    if state._watchdogThread and state._watchdogThread ~= coroutine.running() then
+        pcall(task.cancel, state._watchdogThread)
+    end
+    state._watchdogThread = nil
     if state._mainThread and state._mainThread ~= coroutine.running() then
         pcall(task.cancel, state._mainThread)
     end
     state._mainThread = nil
     state.isToolTraining = false
     state.toolTrainingStat = nil
+    state.respawnTeleporting = false
+    state.comboShrineTargetId = nil
+    state.evadingDanger = false
+    if state.hurtConn then
+        pcall(function() state.hurtConn:Disconnect() end)
+        state.hurtConn = nil
+    end
     for _, c in ipairs(state.conns) do
         pcall(function() c:Disconnect() end)
     end
@@ -8882,6 +9716,12 @@ end
 local function startMainLoop()
     state.loopGen = (state.loopGen or 0) + 1
     local myGen = state.loopGen
+    if state._travelCleanup then pcall(state._travelCleanup) end
+    if getgenv().__TocActiveTravelCleanups then
+        for fn in pairs(getgenv().__TocActiveTravelCleanups) do
+            pcall(fn)
+        end
+    end
     if state._mainThread and state._mainThread ~= coroutine.running() then
         pcall(task.cancel, state._mainThread)
     end
@@ -9008,7 +9848,7 @@ local function startMainLoop()
     end)
 end
 
-task.spawn(function()
+state._watchdogThread = task.spawn(function()
     while state.running do
         pcall(syncAutoPausePills)
         if state.autoQuest and state.lastLoopBeat and state.lastLoopBeat > 0
@@ -9020,6 +9860,9 @@ task.spawn(function()
             state.combatBlocking = false
             state._dismountActive = false
             state.evadingDanger = false
+            state.respawnTeleporting = false
+            state.comboShrineTargetId = nil
+            if state._travelCleanup then state._travelCleanup() end
             pcall(function() RunService:UnbindFromRenderStep("TocFlightSteer") end)
             pcall(clearFlightAttrs)
             pcall(function() ensureFlight(false) end)

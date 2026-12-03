@@ -1,7 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local HttpService=game:GetService("HttpService")
-local SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getDangerMobs,getFlightSkillId,isCavePos,isCrawlZonePos,isInTrialOrBreakthrough,lp=E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getDangerMobs,E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isInTrialOrBreakthrough,E.lp
-local rayCeiling,rayCollidable,rayFloor,scanBestDirection,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayCeiling,E.rayCollidable,E.rayFloor,E.scanBestDirection,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local HttpService,Players,ReplicatedStorage=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage")
+local R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,getFlightSkillId,isCavePos=E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.getFlightSkillId,E.isCavePos
+local isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling,rayCollidable,rayFloor=E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor
+local safeInvoke,scanBestDirection,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.safeInvoke,E.scanBestDirection,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
 local GROTTO_NODES = {
 arch        = Vector3.new(-24090, 606, -2),
 altar       = Vector3.new(-23992, 602, 12),
@@ -647,6 +648,7 @@ or (wantFid ~= nil and lp:GetAttribute("Skill_" .. wantFid .. "_Active") ~= true
 or isInTrialOrBreakthrough()
 if dismountOnly then
 clearFlightAttrs()
+flyCtx.landingMode = false
 hm:MoveTo(cur)
 if not flyCtx.dismountPending and now - flyCtx.lastFlightToggle > 0.85 then
 flyCtx.lastFlightToggle = now
@@ -659,37 +661,76 @@ end
 return true, nil
 end
  local rushing = state.rushMountUntil and now < state.rushMountUntil
- local landTrigger = inCave and (isFinalLeg and finalFlatDist <= 12) or (not inCave and finalFlatDist <= (rushing and 9 or 14))
-if landTrigger and not inCave and cur.Y < landDest.Y - 10 then
+ local enterRadius = inCave and 14 or (rushing and 24 or 30)
+ local exitRadius = inCave and 32 or (rushing and 65 or 85)
+ local canStartLand = (isFinalLeg or not inCave) and finalFlatDist <= enterRadius
+if canStartLand and not inCave and cur.Y < landDest.Y - 10 then
  local roofBlock = rayCeiling(cur, math.min(90, (landDest.Y - cur.Y) + 4), groundExclude)
 if roofBlock then
-landTrigger = false
+canStartLand = false
 end
 end
-if not landTrigger then
+if flyCtx.landingMode then
+if finalFlatDist > exitRadius then
+flyCtx.landingMode = false
+flyCtx.hoverDescendSince = 0
+flyCtx.landingStallSince = 0
+flyCtx.landingMinY = nil
+elseif not inCave and cur.Y < landDest.Y - 12 then
+ local roofBlock = rayCeiling(cur, math.min(90, (landDest.Y - cur.Y) + 4), groundExclude)
+if roofBlock then
+flyCtx.landingMode = false
+flyCtx.hoverDescendSince = 0
+flyCtx.landingStallSince = 0
+flyCtx.landingMinY = nil
+end
+end
+elseif canStartLand then
+flyCtx.landingMode = true
+end
+if not flyCtx.landingMode then
 return false, nil
 end
 lp:SetAttribute("FlightBoostHeld", nil)
-if finalFlatDist > 5.5 then
+lp:SetAttribute("FlightUpHeld", nil)
+setFlightBKey(false)
+ local vFlat = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+ local toDir = finalFlatDist > 0.2 and toFinal.Unit or Vector3.zero
+ local fwdVel = vFlat:Dot(toDir)
+ local maxClosing = math.clamp(finalFlatDist * 2.0, 20, 75)
+if finalFlatDist > 11 and horizSpd < maxClosing and fwdVel < maxClosing * 0.85 then
 setFlightWKey(true)
+hm:MoveTo(Vector3.new(landDest.X, cur.Y, landDest.Z))
+elseif finalFlatDist > 5.5 and horizSpd < 28 then
+setFlightWKey(false)
 hm:MoveTo(Vector3.new(landDest.X, cur.Y, landDest.Z))
 else
 setFlightWKey(false)
 hm:MoveTo(cur)
 end
- local hoverTol = inCave and 5.5 or (rushing and 9.5 or 15)
- local maxWait = inCave and 1.1 or (rushing and 0.85 or 1.9)
- local needDismount = (cur.Y <= landDest.Y + hoverTol) and (horizSpd <= 72 or finalFlatDist <= 8)
+ local hoverTol = inCave and 5.5 or 14
+ local below = rayFloor(cur + Vector3.new(0, 2, 0), -18, groundExclude)
+ local floorUnder = below and below.Position.Y or nil
+ local needDismount = (cur.Y <= landDest.Y + hoverTol) and (horizSpd <= 75 or finalFlatDist <= 10)
 if cur.Y > landDest.Y + hoverTol then
 if flyCtx.hoverDescendSince == 0 then flyCtx.hoverDescendSince = now end
-lp:SetAttribute("FlightUpHeld", nil)
 lp:SetAttribute("FlightDownHeld", true)
- local below = rayFloor(cur, -9, groundExclude)
-if (not inCave and below and below.Position.Y > landDest.Y + 6) or (now - flyCtx.hoverDescendSince > maxWait) then
+if not flyCtx.landingMinY or cur.Y <= flyCtx.landingMinY - 2.0 then
+flyCtx.landingMinY = cur.Y
+flyCtx.landingStallSince = now
+end
+ local closeToGround = not inCave and floorUnder ~= nil and (
+cur.Y <= floorUnder + 9.5 and (floorUnder > landDest.Y + 6 or cur.Y <= landDest.Y + 22)
+)
+ local nearHeightStalled = (cur.Y <= landDest.Y + 28) and (now - flyCtx.hoverDescendSince > 2.0)
+ local vertStalled = flyCtx.landingStallSince > 0 and (now - flyCtx.landingStallSince > (horizSpd > 75 and 1.10 or (inCave and 0.70 or 0.85)))
+ local hardTimeout = (now - flyCtx.hoverDescendSince) > (inCave and 2.5 or 4.8)
+if closeToGround or nearHeightStalled or vertStalled or hardTimeout then
 needDismount = true
 end
 else
-lp:SetAttribute("FlightUpHeld", nil)
+flyCtx.landingStallSince = 0
+flyCtx.landingMinY = nil
 lp:SetAttribute("FlightDownHeld", nil)
 end
 if needDismount and not flyCtx.dismountPending and now - flyCtx.lastFlightToggle > 0.85 then
@@ -701,7 +742,7 @@ pcall(function() ensureFlight(false) end)
 flyCtx.dismountPending = false
 end)
 end
-return true, (finalFlatDist > 5.5 and toFinal.Unit or nil)
+return true, (finalFlatDist > 8 and toDir or nil)
 end
 local function evalFlightVertical(cur, rawDir, probeAhead, activeTarget, landDest, finalFlatDist, inCave, wallHit, wallExclude, groundExclude, flyCtx, now)
  local floorHere, floorAhead, floorMid, safeFloor, cruiseY = SEA_Y, SEA_Y, SEA_Y, SEA_Y, cur.Y
@@ -775,37 +816,40 @@ safeFloor = math.max(floorAhead, floorMid, floorHere, SEA_Y)
 if underCeiling and surfCeilMin < 9999 then
 headroom = surfCeilMin - cur.Y
 maxSafeY = surfCeilMin - 4.0
- local capMax = math.max(floorHere + 4.6, maxSafeY)
-cruiseY = math.clamp(math.max(floorHere + 5.5, math.min(landDest.Y + 8, maxSafeY)), floorHere + 4.5, capMax)
+ local minHover = (surfCeilMin - floorHere >= 11.5) and (floorHere + 7.2) or (floorHere + 5.6)
+ local capMax = math.max(minHover, maxSafeY)
+ local desiredSurfY = (finalFlatDist > 95) and math.min(maxSafeY, math.max(cur.Y, floorHere + 14)) or math.min(landDest.Y + 8, maxSafeY)
+cruiseY = math.clamp(math.max(minHover, desiredSurfY), minHover, capMax)
 else
 if surfCeilMin < 9999 then
 headroom = math.min(headroom, surfCeilMin - cur.Y)
 maxSafeY = math.min(maxSafeY, surfCeilMin - 4.0)
 end
  local rushing = state.rushMountUntil and now < state.rushMountUntil
- local approachBand = rushing and 110 or 54
-if finalFlatDist > approachBand then
-cruiseY = math.max(landDest.Y + 90, safeFloor + 65, 380)
+ local approachBand = rushing and 145 or 135
+ local highCruise = math.max(landDest.Y + 90, safeFloor + 65, 380)
 for _, dg in ipairs(getDangerMobs(nil)) do
 if dg.rank == "SuperBoss" then
  local dCur = Vector2.new(cur.X - dg.pos.X, cur.Z - dg.pos.Z).Magnitude
  local midX, midZ = (cur.X + landDest.X) * 0.5, (cur.Z + landDest.Z) * 0.5
  local dMid = Vector2.new(midX - dg.pos.X, midZ - dg.pos.Z).Magnitude
 if dCur < dg.avoidRad or dMid < dg.avoidRad then
-cruiseY = math.max(cruiseY, dg.pos.Y + 195)
+highCruise = math.max(highCruise, dg.pos.Y + 195)
 end
 end
 end
 if surfCeilMin < 9999 then
-cruiseY = math.min(cruiseY, maxSafeY)
+highCruise = math.min(highCruise, maxSafeY)
 end
+if finalFlatDist > approachBand then
+cruiseY = highCruise
 else
-if rushing then
- local t = math.clamp((finalFlatDist - 10) / 100, 0, 1)
-cruiseY = math.max(landDest.Y + 5 + t * 120, floorHere + 4.5 + t * 90, SEA_Y + 5)
-else
- local t = math.clamp((finalFlatDist - 14) / 40, 0, 1)
-cruiseY = math.max(landDest.Y + 6 + t * 60, floorHere + 5 + t * 44, SEA_Y + 5)
+ local lowStart = rushing and 16 or 20
+ local t = math.clamp((finalFlatDist - lowStart) / math.max(1, approachBand - lowStart), 0, 1)
+ local lowTarget = math.max(landDest.Y + 5.5, floorHere + 5.5, SEA_Y + 5)
+cruiseY = lowTarget + math.max(0, highCruise - lowTarget) * (t ^ 1.25)
+if surfCeilMin < 9999 then
+cruiseY = math.min(cruiseY, maxSafeY)
 end
 end
 end
@@ -902,13 +946,17 @@ flyCtx.prevDir = flyDir
  local usingFlight = (lp:GetAttribute("Skill_Flight_Active") == true)
  local canSafeDescend = (not usingFlight) or (inCave and (cur.Y - math.max(floorHere, floorMid, floorAhead)) >= 8.2 or (not inCave and (cur.Y - floorHere) >= 6.8))
  local canRiseSurf = headroom >= 9.5 and cur.Y < maxSafeY - 3.5
- local climbingOver = (not inCave) and canRiseSurf and ((now < flyCtx.forceClimbUntil)
+ local nearLanding = (not inCave) and isFinalLeg and finalFlatDist <= 42
+ local climbingOver = (not inCave) and canRiseSurf and (
+(now < flyCtx.forceClimbUntil)
 or (wallHit ~= nil and pauseForward)
-or (finalFlatDist > 54 and cur.Y < math.min(cruiseY - 10, safeFloor + 28) and math.max(floorAhead, floorMid) > cur.Y - 4))
+or ((not nearLanding) and finalFlatDist > 54 and cur.Y < math.min(cruiseY - 10, safeFloor + 28) and math.max(floorAhead, floorMid) > cur.Y - 4)
+)
+ local blockUpNearLand = nearLanding and wallHit == nil and cur.Y > math.max(floorHere + 5.5, landDest.Y + 5.5)
 if inCave and cur.Y > maxSafeY - 0.5 then
 lp:SetAttribute("FlightUpHeld", nil)
 lp:SetAttribute("FlightDownHeld", canSafeDescend and true or nil)
-elseif (climbingOver or (inCave and (pauseForward or canFlyOver)) or errY > 2.3) and (not inCave or cur.Y < maxSafeY - 1.1) then
+elseif (not blockUpNearLand) and (climbingOver or (inCave and (pauseForward or canFlyOver)) or errY > 2.3) and (not inCave or cur.Y < maxSafeY - 1.1) then
 lp:SetAttribute("FlightUpHeld", true)
 lp:SetAttribute("FlightDownHeld", nil)
 elseif errY < -2.3 and canSafeDescend then
@@ -932,15 +980,17 @@ end
 setFlightBKey(false)
  local alignDot = flyDir:Dot(rawDir)
  local wantBoost = false
-if lp:GetAttribute("DangerNoBoost") ~= true and not wallHit and alignDot >= 0.88 and not state.evadingDanger then
+if lp:GetAttribute("DangerNoBoost") ~= true and not wallHit and alignDot >= 0.88 and not state.evadingDanger and not flyCtx.landingMode then
 if inCave then
 wantBoost = (activeFlatDist > 26) and (finalFlatDist > 32) and (headroom >= 9.5) and ((flyCtx.lastFwdClr or 34) >= 24) and (math.abs(flyCtx.lastScanAng or 0) <= 22)
 else
-wantBoost = (finalFlatDist > 260) and (cur.Y >= safeFloor + 18) and (horizSpd < 220 or finalFlatDist > 450)
+wantBoost = (finalFlatDist > 300) and (cur.Y >= safeFloor + 18) and (horizSpd < 220 or finalFlatDist > 450)
 end
 end
 lp:SetAttribute("FlightBoostHeld", wantBoost and true or nil)
 if wantBoost and lp:GetAttribute("IsFlightBoosting") == true then
+setFlightWKey(false)
+elseif nearLanding and horizSpd > math.clamp(finalFlatDist * 2.2, 32, 95) then
 setFlightWKey(false)
 else
 setFlightWKey(true)
@@ -950,5 +1000,532 @@ hm:MoveTo(Vector3.new(cur.X + flyDir.X * steerLen, cur.Y, cur.Z + flyDir.Z * ste
  local pitchY = math.clamp(errY / math.max(activeFlatDist, 10), -0.45, 0.45)
 return Vector3.new(flyDir.X, pitchY, flyDir.Z).Unit
 end
-E.computeCaveWaypoints,E.computeLearnedWaypoints,E.isFlightSegmentClear,E.isRouteSegmentClear,E.linkGraphNodes,E.penalizeRouteEdge=computeCaveWaypoints,computeLearnedWaypoints,isFlightSegmentClear,isRouteSegmentClear,linkGraphNodes,penalizeRouteEdge
-E.recordLearnedRoute,E.stepFlightControl=recordLearnedRoute,stepFlightControl
+local function maybeAutoCaveFlightFloatingSword()
+if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword == false then return end
+if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough() then return end
+ local now = os.clock()
+if state.rushMountUntil ~= nil then return end
+if lp:GetAttribute("CurrentTrainingStation") ~= nil then return end
+if not (isInCaveNow() and isFlyingNow()) then return end
+if lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true then return end
+if lp:GetAttribute("Skill_FloatingSword_Active") == true then return end
+if now - (state.lastCaveSwordCheck or 0) < 0.35 then return end
+state.lastCaveSwordCheck = now
+if now - (state.lastSkillUse["FloatingSword"] or 0) < 10.5 then return end
+ local _, myHum, hrp = getChar()
+if not hrp or not myHum or myHum.Health <= 0 then return end
+ local curPos = hrp.Position
+ local myHp = myHum.MaxHealth
+ local meta = state.skillMeta
+if not meta or not meta.owned then
+if now - (state.lastSkillMetaFetchAt or 0) >= 15 then
+state.lastSkillMetaFetchAt = now
+ local okS, sState = safeInvoke(R.GetSkillState, 5.5)
+if okS and type(sState) == "table" then
+ local byId = {}
+for _, s in ipairs(sState.skills or {}) do byId[s.id] = s end
+state.skillMeta = { at = now, raw = sState, byId = byId, owned = sState.ownedSkills or {} }
+meta = state.skillMeta
+end
+end
+end
+if not (meta and meta.owned and meta.owned.FloatingSword) then return end
+for _, dg in ipairs(getDangerMobs(nil)) do
+if isCavePos(dg.pos) or (dg.pos - curPos).Magnitude <= math.max((dg.avoidRad or 195) + 90, 280) then
+return
+end
+end
+ local w1 = workspace:FindFirstChild("World1")
+ local shrines = w1 and w1:FindFirstChild("SpawnShrines")
+if shrines then
+for _, s in ipairs(shrines:GetChildren()) do
+ local sp = s:IsA("BasePart") and s.Position or s:GetPivot().Position
+if sp and (sp - curPos).Magnitude <= 140 then
+return
+end
+end
+end
+ local shops = w1 and w1:FindFirstChild("Shops")
+ local pv = shops and shops:FindFirstChild("PillPavilion")
+ local mp = pv and pv:FindFirstChild("Counter") and pv.Counter:FindFirstChild("MerchantPrompt")
+ local mpPos = (mp and mp.Parent and mp.Parent:IsA("BasePart") and mp.Parent.Position) or Vector3.new(-1110, 158, 672)
+if (mpPos - curPos).Magnitude <= 140 then return end
+ local ms = w1 and w1:FindFirstChild("MobSpawns")
+ local am = ms and ms:FindFirstChild("ActiveMobs")
+if not am then return end
+ local aimPos, bestDist = nil, 130
+for _, m in ipairs(am:GetChildren()) do
+ local mh = m:FindFirstChildOfClass("Humanoid")
+ local mr = m:FindFirstChild("HumanoidRootPart")
+if mh and mh.Health > 0 and mr then
+ local d = (mr.Position - curPos).Magnitude
+if d <= bestDist and mh.MaxHealth <= myHp * 0.45 then
+bestDist = d
+aimPos = mr.Position
+end
+end
+end
+if not aimPos then return end
+state.lastSkillUse["FloatingSword"] = os.clock()
+ local dir = aimPos - curPos
+dir = dir.Magnitude > 0.1 and dir.Unit or hrp.CFrame.LookVector
+pcall(function()
+R.RequestSkill:FireServer("FloatingSword", "Cast", {
+aimOrigin = curPos,
+aimDirection = dir,
+targetPosition = aimPos,
+targetInstance = nil,
+})
+end)
+end
+local SHRINE_FALLBACK_POS = {
+MortalOrigin = Vector3.new(-162, 115, 131),
+SpiritRoot = Vector3.new(-1135, 152, 632),
+SectIsle = Vector3.new(1269, 78, -12),
+}
+local function closeShrinePanel()
+ local pg = lp:FindFirstChild("PlayerGui")
+ local sp = pg and pg:FindFirstChild("ShrinePanel")
+if sp and sp.Enabled then
+ local ex = sp:FindFirstChild("ExitButton", true)
+if ex and firesignal then
+pcall(function() firesignal(ex.Activated) end)
+task.wait(0.03)
+end
+if lp:GetAttribute("ShrinePanelOpen") ~= nil then
+ local uiEv = ReplicatedStorage:FindFirstChild("UIEvents")
+ local closeAll = uiEv and uiEv:FindFirstChild("CloseAllMenus")
+if closeAll and closeAll:IsA("BindableEvent") then
+pcall(function() closeAll:Fire("__CloseShrine__") end)
+end
+end
+ local tw = os.clock()
+while sp.Parent and sp.Enabled and os.clock() - tw < 0.45 do
+task.wait(0.05)
+end
+if sp.Parent and sp.Enabled then
+sp.Enabled = false
+ local mainF = sp:FindFirstChild("Main")
+if mainF and mainF:IsA("GuiObject") then mainF.Visible = false end
+end
+ local mb = game:GetService("Lighting"):FindFirstChild("MenuBlur")
+if mb and mb:GetAttribute("MenuOwner") == "ShrinePanel" then
+pcall(function()
+mb:SetAttribute("MenuOwner", nil)
+mb.Size = 0
+mb.Enabled = false
+end)
+end
+end
+if lp:GetAttribute("ShrinePanelOpen") ~= nil then
+ local actR = R.ShrineAction or (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction"))
+if actR then
+pcall(function() actR:InvokeServer("Close") end)
+end
+pcall(function() lp:SetAttribute("ShrinePanelOpen", nil) end)
+end
+end
+local function getShrineCatalog()
+ local okSc, sc = pcall(function() return require(ReplicatedStorage.Modules.ShrineConfig) end)
+ local unlocked = okSc and type(sc) == "table" and type(sc.unlockedSet) == "function" and sc.unlockedSet(lp) or nil
+if not unlocked then
+unlocked = {MortalOrigin = true}
+ local attr = lp:GetAttribute("ShrinesUnlocked")
+if type(attr) == "string" then
+for id in string.gmatch(attr, "[^,]+") do
+unlocked[id] = true
+end
+end
+end
+ local byId = {}
+if okSc and type(sc) == "table" and type(sc.byId) == "table" then
+for id, info in pairs(sc.byId) do
+if typeof(info.position) == "Vector3" then
+byId[id] = {id = id, pos = info.position, arrivalPos = info.position, unlocked = unlocked[id] == true}
+end
+end
+end
+for id, fbPos in pairs(SHRINE_FALLBACK_POS) do
+if not byId[id] then
+byId[id] = {id = id, pos = fbPos, arrivalPos = fbPos, unlocked = unlocked[id] == true}
+end
+end
+ local w1 = workspace:FindFirstChild("World1")
+ local folder = w1 and w1:FindFirstChild("SpawnShrines")
+if folder then
+for _, s in ipairs(folder:GetChildren()) do
+ local id = s:GetAttribute("ShrineId") or s.Name
+ local pr = s:FindFirstChild("SetSpawnPrompt", true) or s:FindFirstChildWhichIsA("ProximityPrompt", true)
+ local pPos = (pr and pr.Parent and (pr.Parent:IsA("Attachment") and pr.Parent.WorldPosition or (pr.Parent:IsA("BasePart") and pr.Parent.Position or pr.Parent:GetPivot().Position)))
+or (s:IsA("BasePart") and s.Position or s:GetPivot().Position)
+ local arr = s:FindFirstChild("Arrival")
+ local arrPos = (arr and arr:IsA("BasePart") and arr.Position) or pPos
+ local item = byId[id] or {id = id, unlocked = unlocked[id] == true}
+if pPos then item.pos = pPos end
+if arrPos then item.arrivalPos = arrPos end
+item.shrine = s
+item.prompt = pr
+byId[id] = item
+end
+end
+ local list = {}
+for _, item in pairs(byId) do
+table.insert(list, item)
+end
+return list
+end
+local function getSpawnShrineInfo()
+ local spawnId = lp:GetAttribute("SpawnShrine") or "MortalOrigin"
+for _, item in ipairs(getShrineCatalog()) do
+if item.id == spawnId then
+return spawnId, item.arrivalPos or item.pos
+end
+end
+return spawnId, SHRINE_FALLBACK_POS[spawnId]
+end
+local function trySmartRespawnReturn(dest, stopCond)
+if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
+if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+if isInCaveNow() or isCavePos(dest) then return false end
+if not Players.CharacterAutoLoads then return false end
+if os.clock() - (state.lastSmartRespawnAt or 0) < 12 then return false end
+if lp:GetAttribute("IsBreakingThrough") == true
+or lp:GetAttribute("IsAwakeningRoot") == true
+or lp:GetAttribute("IsRollingAptitude") == true
+or lp:GetAttribute("TrainingType") == "RootAwakening" then
+return false
+end
+if lp:GetAttribute("InCombat") == true
+or lp:GetAttribute("DangerKind") ~= nil
+or (state.dangerAlert and os.clock() < state.dangerAlert.untilAt) then
+return false
+end
+ local char, hum, hrp = getChar()
+if not char or not hum or not hrp or hum.Health <= 0 or (hrp.Anchored and not isFlyingNow()) then
+return false
+end
+if hum:GetStateEnabled(Enum.HumanoidStateType.Dead) == false then return false end
+if isInsideSectHall(hrp.Position) then return false end
+for _, dg in ipairs(getDangerMobs(nil)) do
+if (dg.pos - hrp.Position).Magnitude <= 140 then
+return false
+end
+end
+ local spawnId, spawnPos = getSpawnShrineInfo()
+if not spawnPos then return false end
+ local curDist = (hrp.Position - dest).Magnitude
+ local spawnDist = (spawnPos - dest).Magnitude
+ local directOk = curDist >= 3500 and spawnDist <= 1500 and (curDist - spawnDist) >= 2500
+ local comboTargetId = nil
+if not directOk and state.autoFastTravel and curDist >= 4800
+and lp:GetAttribute("ShrinesTaught") == true
+and (R.ShrineAction or (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction")))
+and (os.clock() - (state.lastHurtAt or 0) >= 4.0) then
+ local spawnSafe = true
+for _, dg in ipairs(getDangerMobs(nil)) do
+if (dg.pos - spawnPos).Magnitude <= 140 then
+spawnSafe = false
+break
+end
+end
+if spawnSafe then
+ local bestDestDist = math.huge
+for _, item in ipairs(getShrineCatalog()) do
+if item.unlocked and item.id ~= spawnId and item.arrivalPos then
+ local d = (item.arrivalPos - dest).Magnitude
+if d < bestDestDist then
+bestDestDist = d
+comboTargetId = item.id
+end
+end
+end
+if not comboTargetId or bestDestDist > 1200 or (curDist - bestDestDist) < 3800 then
+comboTargetId = nil
+end
+end
+end
+if not directOk and not comboTargetId then
+return false
+end
+if stopCond and stopCond() then return false end
+clearFlightAttrs()
+if isFlyingNow() then
+ensureFlight(false)
+char, hum, hrp = getChar()
+if not char or not hum or not hrp or hum.Health <= 0 then return false end
+end
+pcall(function() hum:UnequipTools() end)
+state.isToolTraining = false
+state.toolTrainingStat = nil
+if state.autoPausePills then
+pcall(syncAutoPausePills, true)
+end
+if stopCond and stopCond() then return false end
+ local prevStatus = state.statusText
+state.respawnTeleporting = true
+state.lastSmartRespawnAt = os.clock()
+state.statusText = comboTargetId
+and string.format("Smart Respawn -> %s -> %s", tostring(spawnId), tostring(comboTargetId))
+or string.format("Smart Respawn -> %s (-%.0f studs)", tostring(spawnId), curDist - spawnDist)
+ local newChar, newHrp, newHum = nil, nil, nil
+ local conn = lp.CharacterAdded:Connect(function(c)
+newChar = c
+end)
+pcall(function() hum.Health = 0 end)
+ local t0 = os.clock()
+while state.running and os.clock() - t0 < 12 do
+touchLoopBeat()
+if newChar and newChar.Parent then
+newHrp = newChar:FindFirstChild("HumanoidRootPart")
+newHum = newChar:FindFirstChildOfClass("Humanoid")
+if newHrp and newHum and newHum.Health > 0 then
+break
+end
+end
+task.wait(0.05)
+end
+if conn then conn:Disconnect() end
+if newChar and newHrp and newHum then
+ local tCov = os.clock()
+while state.running and lp:GetAttribute("RespawnCovered") == true and os.clock() - tCov < 6 do
+touchLoopBeat()
+task.wait(0.05)
+end
+end
+task.wait(0.15)
+state.lastSmartRespawnAt = os.clock()
+state.respawnTeleporting = false
+state.statusText = prevStatus
+ local okRespawn = newChar ~= nil and newHrp ~= nil and newHum ~= nil and newHum.Health > 0
+state.comboShrineTargetId = okRespawn and comboTargetId or nil
+return okRespawn
+end
+local function getPromptPos(pr)
+if not pr or not pr.Parent then return nil end
+if pr.Parent:IsA("BasePart") then return pr.Parent.Position end
+if pr.Parent:IsA("Attachment") then return pr.Parent.WorldPosition end
+if pr.Parent:IsA("Model") then return pr.Parent:GetPivot().Position end
+return nil
+end
+local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, stopCond)
+ local actR = R.ShrineAction or Remotes:FindFirstChild("ShrineAction")
+if not actR then return false, "NoShrineAction" end
+ local _, _, hrp = getChar()
+if not hrp then return false, "NoChar" end
+ local gEnv = getgenv and getgenv().__TocEnv
+ local ttFn = gEnv and gEnv.travelTo
+ local tpFn = gEnv and gEnv.triggerPrompt
+ local usePos = prompt and getPromptPos(prompt) or shrinePos
+if usePos and (hrp.Position - usePos).Magnitude > 11 then
+if not ttFn or not ttFn(usePos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
+_, _, hrp = getChar()
+if not hrp or (hrp.Position - usePos).Magnitude > 11.5 then
+return false, "TooFar"
+end
+end
+end
+ local _, hmNow, hrpNow = getChar()
+if isFlightBusyOrResidual(hmNow, hrpNow) then
+ensureFlight(false)
+end
+ local pRef = prompt
+if not pRef or not pRef.Parent then
+ local folder = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("SpawnShrines")
+if folder then
+for _, s in ipairs(folder:GetChildren()) do
+if (s:GetAttribute("ShrineId") or s.Name) == shrineId then
+pRef = s:FindFirstChild("SetSpawnPrompt", true) or s:FindFirstChildWhichIsA("ProximityPrompt", true)
+break
+end
+end
+end
+end
+if lp:GetAttribute("ShrinePanelOpen") ~= shrineId then
+if not pRef or not pRef.Enabled then
+return false, "PromptDisabled"
+end
+if not tpFn or not tpFn(pRef, Vector3.new(0, 2, -3.5), true) then
+return false, "PromptFailed"
+end
+ local tw = os.clock()
+while state.running and lp:GetAttribute("ShrinePanelOpen") ~= shrineId and os.clock() - tw < 1.2 do
+task.wait(0.04)
+end
+if lp:GetAttribute("ShrinePanelOpen") ~= shrineId then
+closeShrinePanel()
+return false, "PanelNotOpen"
+end
+end
+ local okCall, okSrv, msg = safeInvoke(actR, 5.0, action, arg)
+closeShrinePanel()
+return okCall and (okSrv == true), msg
+end
+local function tryShrineFastTravel(dest, stopCond)
+ local wantCombo = state.comboShrineTargetId
+state.comboShrineTargetId = nil
+if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
+if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+if isInCaveNow() or isCavePos(dest) or lp:GetAttribute("ShrinesTaught") ~= true then return false end
+ local actR = R.ShrineAction or Remotes:FindFirstChild("ShrineAction")
+if not actR then return false end
+if lp:GetAttribute("InCombat") == true or lp:GetAttribute("DangerKind") ~= nil
+or (state.dangerAlert and os.clock() < state.dangerAlert.untilAt) then
+return false
+end
+ local _, _, hrp = getChar()
+if not hrp or isInsideSectHall(hrp.Position) then return false end
+for _, dg in ipairs(getDangerMobs(nil)) do
+if (dg.pos - hrp.Position).Magnitude <= 140 then
+return false
+end
+end
+ local catalog = getShrineCatalog()
+ local fromShrine, fromDist = nil, math.huge
+ local toShrine, toDist = nil, math.huge
+for _, s in ipairs(catalog) do
+ local sd = s.pos and (hrp.Position - s.pos).Magnitude or math.huge
+if sd < fromDist then
+fromDist = sd
+fromShrine = s
+end
+end
+if not fromShrine or not fromShrine.pos or fromDist > 550 then return false end
+for _, s in ipairs(catalog) do
+if s.unlocked and s.id ~= fromShrine.id and s.arrivalPos then
+ local dd = (s.arrivalPos - dest).Magnitude
+if dd < toDist then
+toDist = dd
+toShrine = s
+end
+end
+end
+if not toShrine then return false end
+ local curDist = (hrp.Position - dest).Magnitude
+ local okGain = (toDist + 180 < curDist) and (
+(fromDist <= 20 and curDist >= 600 and (curDist - toDist) >= 450)
+or (curDist >= 1100 and (curDist - (fromDist + toDist)) >= 750)
+)
+if not okGain then return false end
+for _, dg in ipairs(getDangerMobs(nil)) do
+if dg.rank == "SuperBoss" and (dg.pos - fromShrine.pos).Magnitude <= 180 then
+return false
+end
+end
+ local prevStatus = state.statusText
+ local needWait = math.max(
+0,
+4.25 - (os.clock() - (state.lastShrineTravelAt or 0)),
+6.35 - (os.clock() - (state.lastCharSpawnAt or 0)),
+6.35 - (os.clock() - (state.lastHurtAt or 0))
+)
+ local allowWait = (wantCombo == toShrine.id) or (fromDist <= 30 and (curDist - toDist) >= 1800)
+if needWait > 0.15 and (not allowWait or needWait > 6.5) then
+return false
+end
+ local gEnv = getgenv and getgenv().__TocEnv
+ local ttFn = gEnv and gEnv.travelTo
+if fromDist > 11 then
+state.statusText = "Heading to Shrine (" .. tostring(fromShrine.id) .. ")..."
+if not ttFn or not ttFn(fromShrine.pos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
+state.statusText = prevStatus
+return false
+end
+end
+ local unlockAt = math.max(
+(state.lastShrineTravelAt or 0) + 4.25,
+(state.lastCharSpawnAt or 0) + 6.35,
+(state.lastHurtAt or 0) + 6.35
+)
+while state.running and state.autoQuest and os.clock() < unlockAt do
+if (stopCond and stopCond()) or isInTrialOrBreakthrough() or lp:GetAttribute("DangerKind") ~= nil or lp:GetAttribute("InCombat") == true then
+state.statusText = prevStatus
+return false
+end
+touchLoopBeat()
+state.statusText = string.format("Fast Travel ready in %.1fs -> %s", math.max(0.1, unlockAt - os.clock()), tostring(toShrine.id))
+task.wait(0.12)
+unlockAt = math.max(
+(state.lastShrineTravelAt or 0) + 4.25,
+(state.lastCharSpawnAt or 0) + 6.35,
+(state.lastHurtAt or 0) + 6.35
+)
+end
+if (stopCond and stopCond()) or not state.running or not state.autoQuest then
+state.statusText = prevStatus
+return false
+end
+state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
+ local okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
+if okTravel then
+state.lastShrineTravelAt = os.clock()
+task.wait(0.15)
+elseif type(msg) == "string" and msg:lower():find("fighting", 1, true) then
+state.lastHurtAt = os.clock()
+end
+state.statusText = prevStatus
+return okTravel
+end
+local function autoSaveNearestShrine(refPos, maxDist)
+if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
+if isInCaveNow() or isCavePos(refPos) or isInTrialOrBreakthrough() then return false end
+if lp:GetAttribute("ShrinesTaught") ~= true or lp:GetAttribute("TrainingType") == "RootAwakening" then return false end
+ local folder = workspace.World1:FindFirstChild("SpawnShrines")
+if not folder then return false end
+ local _, _, hrp = getChar()
+if not hrp then return false end
+ local anchor = refPos or hrp.Position
+ local bestShrine, bestPrompt, bestPos, bestId, bestDist = nil, nil, nil, nil, maxDist or math.huge
+for _, s in ipairs(folder:GetChildren()) do
+ local pr = s:FindFirstChild("SetSpawnPrompt", true) or s:FindFirstChildWhichIsA("ProximityPrompt", true)
+if pr and pr.Enabled and pr.Parent then
+ local pPos = getPromptPos(pr)
+if pPos then
+ local d = (pPos - anchor).Magnitude
+if d < bestDist then
+bestDist = d
+bestShrine = s
+bestPrompt = pr
+bestPos = pPos
+bestId = s:GetAttribute("ShrineId") or s.Name
+end
+end
+end
+end
+ local curSpawn = lp:GetAttribute("SpawnShrine")
+if not bestShrine or not bestId or curSpawn == bestId or state.savedShrineId == bestId then
+return false
+end
+if bestPos then
+for _, dg in ipairs(getDangerMobs(nil)) do
+if dg.rank == "SuperBoss" and (dg.pos - bestPos).Magnitude <= 300 then
+return false
+end
+end
+end
+ local prevStatus = state.statusText
+state.statusText = "Saving spawn @ " .. tostring(bestShrine:GetAttribute("ShrineName") or bestShrine.Name)
+ local okSrv = invokeShrineActionAt(bestId, bestPos, bestPrompt, "SetSpawn", nil)
+ local okSave = okSrv or (lp:GetAttribute("SpawnShrine") == bestId)
+if okSave then
+state.savedShrineId = bestId
+state.savedShrinePos = bestPos
+task.wait(0.2)
+end
+state.statusText = prevStatus
+return okSave
+end
+table.insert(state.conns, lp.CharacterAdded:Connect(function(char)
+task.spawn(function()
+ local hrp = char:WaitForChild("HumanoidRootPart", 8)
+task.wait(0.4)
+ local srvSpawn = lp:GetAttribute("SpawnShrine")
+if srvSpawn then
+state.savedShrineId = srvSpawn
+elseif hrp and state.savedShrinePos and (hrp.Position - state.savedShrinePos).Magnitude > 140 then
+state.savedShrineId = nil
+end
+end)
+end))
+E.autoSaveNearestShrine,E.closeShrinePanel,E.computeCaveWaypoints,E.computeLearnedWaypoints,E.getPromptPos,E.getShrineCatalog,E.isFlightSegmentClear=autoSaveNearestShrine,closeShrinePanel,computeCaveWaypoints,computeLearnedWaypoints,getPromptPos,getShrineCatalog,isFlightSegmentClear
+E.isRouteSegmentClear,E.linkGraphNodes,E.maybeAutoCaveFlightFloatingSword,E.penalizeRouteEdge,E.recordLearnedRoute,E.stepFlightControl=isRouteSegmentClear,linkGraphNodes,maybeAutoCaveFlightFloatingSword,penalizeRouteEdge,recordLearnedRoute,stepFlightControl
+E.tryShrineFastTravel,E.trySmartRespawnReturn=tryShrineFastTravel,trySmartRespawnReturn

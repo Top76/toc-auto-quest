@@ -6,6 +6,15 @@ getgenv().__TocSavedTrial = _prevSt.activeTrial
 else
 getgenv().__TocSavedTrial = nil
 end
+if _prevSt and _prevSt._travelCleanup then
+pcall(_prevSt._travelCleanup)
+end
+if getgenv().__TocActiveTravelCleanups then
+for fn in pairs(getgenv().__TocActiveTravelCleanups) do
+pcall(fn)
+end
+end
+getgenv().__TocActiveTravelCleanups = {}
 if getgenv().__TocAutoQuestStop then
 pcall(getgenv().__TocAutoQuestStop)
 end
@@ -49,6 +58,7 @@ TalentRollResult = Remotes:WaitForChild("TalentRollResult"),
 AptitudeRevealFinished = Remotes:WaitForChild("AptitudeRevealFinished"),
 GetRootState = Remotes:WaitForChild("GetRootState"),
 EquipRoot = Remotes:WaitForChild("EquipRoot"),
+RootAltarInfo = Remotes:FindFirstChild("RootAltarInfo"),
 RootAltarAwaken = Remotes:WaitForChild("RootAltarAwaken"),
 RootAltarLeave = Remotes:WaitForChild("RootAltarLeave"),
 EquipTitle = Remotes:FindFirstChild("EquipTitle"),
@@ -59,6 +69,7 @@ MobActionFX = Remotes:FindFirstChild("MobActionFX"),
 BlockFX = Remotes:FindFirstChild("BlockFX"),
 ShowTribulationDialogue = Remotes:FindFirstChild("ShowTribulationDialogue"),
 FaceHeartDemon = Remotes:FindFirstChild("FaceHeartDemon"),
+ShrineAction = Remotes:FindFirstChild("ShrineAction"),
 }
 local RARITY_RANK = {Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Secret = 6}
 local state = {
@@ -70,6 +81,8 @@ autoManuals = true,
 autoBreakthrough = true,
 autoUpgrade = true,
 autoSaveShrine = true,
+autoRespawnReturn = true,
+autoFastTravel = true,
 autoFlight = true,
 autoCaveFlight = true,
 autoCaveFlightSword = true,
@@ -87,7 +100,7 @@ bossDeaths = _prevSt and _prevSt.bossDeaths or {},
 bossHuntCooldowns = _prevSt and _prevSt.bossHuntCooldowns or {},
 bossRecovery = (_prevSt and _prevSt.bossRecovery and not _prevSt.bossRecovery.targetQi) and _prevSt.bossRecovery or nil,
 combatRetryAfter = 0,
-savedShrineId = nil,
+savedShrineId = _curLp and _curLp:GetAttribute("SpawnShrine") or nil,
 savedShrinePos = nil,
 statusText = "Starting...",
 questText = "-",
@@ -117,6 +130,9 @@ lastBloodlineContext = nil,
 lastRecoverMaint = 0,
 lastRecoverChest = 0,
 lastCharSpawnAt = os.clock(),
+lastHurtAt = 0,
+lastShrineTravelAt = 0,
+comboShrineTargetId = nil,
 lastSteleAttempt = 0,
 lastBossHunt = 0,
 flightCheckedAt = 0,
@@ -126,7 +142,9 @@ dashSkillId = "QiDash",
 lastSkillUse = {},
 skippedQuests = {},
 stationLockCooldown = {},
+stationSkipUntil = {},
 conns = {},
+hurtConn = nil,
 lastAptRoll = nil,
 activeTrial = nil,
 circuitTrialActive = false,
@@ -137,6 +155,10 @@ ownedGoldenBell = false,
 skillMeta = nil,
 routeGraph = _prevSt and _prevSt.routeGraph or nil,
 routeLastSave = 0,
+rootAnywhereUnlocked = nil,
+rootAnywhereCheckedAt = 0,
+lastSmartRespawnAt = 0,
+respawnTeleporting = false,
 loopGen = 0,
 lastLoopBeat = 0,
 }
@@ -156,9 +178,31 @@ if type(payload) == "table" and payload.rollId then
 R.AptitudeRevealFinished:FireServer(payload.rollId)
 end
 end))
-table.insert(state.conns, lp.CharacterAdded:Connect(function()
+local function bindCharHurtTracker(char)
+if state.hurtConn then
+pcall(function() state.hurtConn:Disconnect() end)
+state.hurtConn = nil
+end
+if not char then return end
+task.spawn(function()
+ local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 6)
+if not hum or not state.running then return end
+ local prevHp = hum.Health
+state.hurtConn = hum.HealthChanged:Connect(function(newHp)
+if newHp < prevHp - 0.5 and newHp > 0 then
+state.lastHurtAt = os.clock()
+end
+prevHp = newHp
+end)
+end)
+end
+table.insert(state.conns, lp.CharacterAdded:Connect(function(char)
 state.lastCharSpawnAt = os.clock()
+bindCharHurtTracker(char)
 end))
+if lp.Character then
+bindCharHurtTracker(lp.Character)
+end
 if R.MobActionFX then
 table.insert(state.conns, R.MobActionFX.OnClientEvent:Connect(function(mob, actionKind, info)
 if not state.running or typeof(mob) ~= "Instance" then return end

@@ -1,185 +1,45 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,Remotes,SEA_Y,autoEquipBestTitle,buildNavExcludes,clearFlightAttrs,ensureCaveState,ensureFlight=E.R,E.Remotes,E.SEA_Y,E.autoEquipBestTitle,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.ensureFlight
-local equipBestRoots,firePillPause,getChar,isActivelyTraining,isFlightBusyOrResidual,isInCaveNow,isInTrialOrBreakthrough,leaveStation=E.equipBestRoots,E.firePillPause,E.getChar,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation
-local lp,pillMatchesStat,rayFloor,safeInvoke,setFlightWKey,state,toVec3,touchLoopBeat=E.lp,E.pillMatchesStat,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.toVec3,E.touchLoopBeat
-local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
-local function autoOptimizeBloodline(context)
-if not state.autoUpgrade or isInTrialOrBreakthrough() then return end
-if os.clock() - (state.lastBloodlineCheck or 0) < 22 and context ~= "Combat" and context == state.lastBloodlineContext then return end
-state.lastBloodlineCheck = os.clock()
-state.lastBloodlineContext = context
- local br = R.BloodlineRequest or Remotes:FindFirstChild("BloodlineRequest")
-if not br then return end
- local okCfg, BC = pcall(function() return require(ReplicatedStorage.Modules.BloodlineConfig) end)
-if not okCfg or type(BC) ~= "table" or type(BC.Bloodlines) ~= "table" then return end
- local okP, r1, r2, r3 = safeInvoke(br, 5.5, "state")
-if not okP or not r1 then return end
- local bs = (type(r3) == "table" and r3) or (type(r2) == "table" and r2)
-if type(bs) ~= "table" or not bs.ready then return end
- local function scoreBloodline(id, purity)
- local cfg = BC.Bloodlines[id]
-if not cfg or cfg.adminOnly then return -1 end
- local frac = math.clamp((tonumber(purity) or 0) / 100, 0, 1)
- local b = cfg.bonuses or {}
- local qB = ((tonumber(b.qi) or 1) - 1) * frac
- local pB = ((tonumber(b.physique) or 1) - 1) * frac
- local dB = (tonumber(b.damage) or 0) * frac
- local rB = (tonumber(b.regen) or 0) * frac
- local w = context == "Qi" and {120, 30, 80, 40} or (context == "Combat" and {40, 70, 260, 60} or {30, 120, 90, 40})
-return qB * w[1] + pB * w[2] + dB * w[3] + rB * w[4]
-end
- local ess = type(bs.essence) == "table" and bs.essence or {}
- local owned = type(bs.owned) == "table" and bs.owned or {}
- local cap = math.floor(tonumber(bs.cap) or 30)
- local candidates = {}
-for id, cfg in pairs(BC.Bloodlines) do
-if type(cfg) == "table" and not cfg.adminOnly then
- local have = owned[id]
- local curP = have and (tonumber(type(have) == "table" and have.purity or 0) or 0) or 100
-table.insert(candidates, {id = id, cfg = cfg, sc = scoreBloodline(id, curP), pot = scoreBloodline(id, 100)})
-end
-end
-table.sort(candidates, function(a, b) return a.pot > b.pot end)
- local needAwaken, needSwitch, needPurify, needExtraPurify = false, false, false, false
- local bestOwnedId, bestOwnedScore = nil, -1
-for _, item in ipairs(candidates) do
- local id, cfg = item.id, item.cfg
- local have = owned[id]
- local eAmt = math.floor(tonumber(ess[id]) or 0)
-if not have and cfg.awakenCost and eAmt >= cfg.awakenCost then
-needAwaken = true
-end
-if have then
-if item.sc > bestOwnedScore then
-bestOwnedScore = item.sc
-bestOwnedId = id
-end
- local curP = math.floor(tonumber(type(have) == "table" and have.purity or 0) or 0)
- local pCost = tonumber(cfg.essencePerPurity) or 1
-if curP < cap and curP < 100 and eAmt >= pCost * 12 then
-needExtraPurify = true
-end
-end
-end
- local actInfo = bs.active and owned[bs.active]
- local actScore = actInfo and scoreBloodline(bs.active, tonumber(type(actInfo) == "table" and actInfo.purity or 0) or 0) or -1
-if bestOwnedId and bs.active ~= bestOwnedId and bestOwnedScore > actScore * 1.01 and (tonumber(bs.switchCooldown) or 0) <= 0 then
-needSwitch = true
-end
- local purifyTarget = bestOwnedId or bs.active
-if purifyTarget and owned[purifyTarget] then
- local cfg = BC.Bloodlines[purifyTarget]
- local info = owned[purifyTarget]
- local curPur = math.floor(tonumber(type(info) == "table" and info.purity or 0) or 0)
- local perP = cfg and tonumber(cfg.essencePerPurity) or 1
- local eAmt = math.floor(tonumber(ess[purifyTarget]) or 0)
- local _, _, cHrp = getChar()
- local bloodAltar = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("BloodlineAltar")
- local nearAltar = cHrp and bloodAltar and (cHrp.Position - bloodAltar:GetPivot().Position).Magnitude <= 140
-if curPur < cap and curPur < 100 and eAmt >= perP * ((isInCaveNow() and nearAltar) and 6 or 10) then
-needPurify = true
-end
-end
-if not needAwaken and not needSwitch and not needPurify and not (isInCaveNow() and needExtraPurify) then return end
- local altar = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("BloodlineAltar")
-if not altar then return end
- local altarPos = altar:GetPivot().Position
-if not isInCaveNow() then
-if not needAwaken and not needPurify then return end
-if not ensureCaveState(true) then return end
-end
- local _, _, hrp = getChar()
-if not hrp then return end
-if (hrp.Position - altarPos).Magnitude > 14 then
-if isInCaveNow() and (hrp.Position - altarPos).Magnitude > 140 and not needAwaken and not needSwitch and not needPurify and not needExtraPurify then
-return
-end
-state.statusText = "Visiting Bloodline Altar..."
-if not travelTo(altarPos + Vector3.new(0, 1.5, -4)) then return end
-end
-for _, item in ipairs(candidates) do
- local id, cfg = item.id, item.cfg
- local have = owned[id]
- local eAmt = math.floor(tonumber(ess[id]) or 0)
-if not have and cfg.awakenCost and eAmt >= cfg.awakenCost then
- local aOk, aRes = safeInvoke(br, 5.5, "awaken", id)
-if aOk and aRes then
-state.statusText = "Awakened Bloodline: " .. tostring(cfg.displayName or id)
-task.wait(0.3)
- local p2, s2, t2, u2 = safeInvoke(br, 5.5, "state")
- local ns = p2 and s2 and ((type(u2) == "table" and u2) or (type(t2) == "table" and t2))
-if type(ns) == "table" then
-bs = ns
-owned = type(bs.owned) == "table" and bs.owned or {}
-ess = type(bs.essence) == "table" and bs.essence or {}
-end
-end
-end
-end
-bestOwnedId, bestOwnedScore = nil, -1
-for _, item in ipairs(candidates) do
- local have = owned[item.id]
-if have then
- local scNow = scoreBloodline(item.id, tonumber(type(have) == "table" and have.purity or 0) or 0)
-if scNow > bestOwnedScore then
-bestOwnedScore = scNow
-bestOwnedId = item.id
-end
-end
-end
-if bestOwnedId and bs.active ~= bestOwnedId and (tonumber(bs.switchCooldown) or 0) <= 0 then
-safeInvoke(br, 5.5, "setActive", bestOwnedId)
-task.wait(0.25)
-end
- local function absorbForId(targetId, maxLoops)
- local cfg, info = BC.Bloodlines[targetId], owned[targetId]
-if not cfg or not info then return end
- local curPur = math.floor(tonumber(type(info) == "table" and info.purity or 0) or 0)
- local perP = tonumber(cfg.essencePerPurity) or 1
- local eAmt = math.floor(tonumber(ess[targetId]) or 0)
- local loops = 0
-while curPur < cap and curPur < 100 and eAmt >= perP and loops < (maxLoops or 20) do
-loops += 1
- local rOk, rRet = safeInvoke(br, 5.5, "absorb", targetId)
-if not rOk or not rRet then break end
-eAmt -= perP
-curPur += 1
-task.wait(0.12)
-end
-end
- local refineTarget = bestOwnedId or bs.active
-if refineTarget and owned[refineTarget] then
-absorbForId(refineTarget, 25)
-end
-for _, item in ipairs(candidates) do
-if item.id ~= refineTarget and owned[item.id] then
-absorbForId(item.id, 15)
-end
-end
-end
+local R,Remotes,SEA_Y,autoEquipBestTitle,autoOptimizeBloodline,buildNavExcludes,clearFlightAttrs=E.R,E.Remotes,E.SEA_Y,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.buildNavExcludes,E.clearFlightAttrs
+local ensureCaveState,ensureFlight,equipBestRoots,firePillPause,getChar,isActivelyTraining,isFlightBusyOrResidual,isInCaveNow=E.ensureCaveState,E.ensureFlight,E.equipBestRoots,E.firePillPause,E.getChar,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInCaveNow
+local isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat,rayFloor,safeInvoke,setFlightWKey,state=E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state
+local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function autoOptimizeRoots(forceVisit, context)
 if not state.autoUpgrade or isInTrialOrBreakthrough() then return end
 if lp:GetAttribute("TrainingType") == "RootAwakening" then return end
  local tokens = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("RootAwakeningTokens") and lp.Stats.RootAwakeningTokens.Value or 0
  local essence = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("RootEssence") and lp.Stats.RootEssence.Value or 0
-if (tokens <= 0 and essence < 10) or (not forceVisit and isInCaveNow()) then
+if tokens <= 0 and essence < 10 then
 equipBestRoots(context)
 return
 end
- local altarPart = workspace:FindFirstChild("Altar") and workspace.Altar:FindFirstChild("AltarStation") and workspace.Altar.AltarStation:FindFirstChild("Interaction")
-if not altarPart then return end
- local _, _, hrp = getChar()
-if not hrp then return end
- local dist = (hrp.Position - altarPart.Position).Magnitude
- local readyAway = (tokens >= 5 or essence >= 50)
- local readyNear = (dist <= 650 and (tokens >= 2 or essence >= 20))
-if not forceVisit and not readyAway and not readyNear then
+ local useAnywhere = state.rootAnywhereUnlocked
+ local infoR = R.RootAltarInfo or Remotes:FindFirstChild("RootAltarInfo")
+if useAnywhere == nil or (not useAnywhere and os.clock() - (state.rootAnywhereCheckedAt or 0) >= 60) then
+state.rootAnywhereCheckedAt = os.clock()
+if infoR then
+ local okI, rInfo = safeInvoke(infoR, 5.5, "Anywhere")
+if okI and type(rInfo) == "table" and rInfo.unlocked == true then
+useAnywhere = true
+state.rootAnywhereUnlocked = true
+else
+useAnywhere = false
+state.rootAnywhereUnlocked = false
+end
+end
+end
+ local altarPart = not useAnywhere and (workspace:FindFirstChild("Altar") and workspace.Altar:FindFirstChild("AltarStation") and workspace.Altar.AltarStation:FindFirstChild("Interaction")) or nil
+ local targetArg = useAnywhere and "Anywhere" or altarPart
+if not targetArg then
 equipBestRoots(context)
 return
 end
-state.statusText = "Awakening Spiritual Roots..."
-if not travelTo(altarPart.Position + Vector3.new(0, 1.5, -4)) then return end
+if not useAnywhere and not forceVisit and tokens < 2 and essence < 20 then
+equipBestRoots(context)
+return
+end
+ local prevStatus = state.statusText
+state.statusText = useAnywhere and "Awakening Spiritual Roots (Anywhere)..." or "Awakening Spiritual Roots..."
  local fails = 0
  local batchRolls = 0
 while state.running and state.autoUpgrade and not isInTrialOrBreakthrough() and batchRolls < 45 do
@@ -188,27 +48,37 @@ touchLoopBeat()
  local ess = lp.Stats.RootEssence.Value
  local mode = (tok > 0 and "Token") or (ess >= 10 and "Essence") or nil
 if not mode then break end
- local ok, succ = safeInvoke(R.RootAltarAwaken, 5.5, altarPart, mode)
+ local ok, succ, resTbl = safeInvoke(R.RootAltarAwaken, 5.5, targetArg, mode)
 if ok and succ then
 fails = 0
 batchRolls = batchRolls + 1
+if useAnywhere then
+ local pace = type(resTbl) == "table" and tonumber(resTbl.pace) or 1.25
+task.wait(math.clamp(pace + 0.1, 0.25, 3.0))
+else
  local wtR = os.clock()
 while lp:GetAttribute("TrainingType") == "RootAwakening" and os.clock() - wtR < 4.5 do
+touchLoopBeat()
 task.wait(0.2)
 end
 task.wait(1.0)
+end
 else
 fails = fails + 1
 if fails >= 3 then break end
-task.wait(1.8)
+task.wait(1.4)
 end
 end
+if not useAnywhere then
 pcall(function() R.RootAltarLeave:FireServer() end)
  local wt = os.clock()
 while lp:GetAttribute("TrainingType") == "RootAwakening" and os.clock() - wt < 4 do
+touchLoopBeat()
 task.wait(0.15)
 end
 task.wait(0.3)
+end
+state.statusText = prevStatus
 equipBestRoots(context)
 end
 local function maybeMeasureStele()
@@ -1486,6 +1356,353 @@ hum:MoveTo(targetWp)
 if targetWp.Y > hrp.Position.Y + 1.8 then hum.Jump = true end
 return lastAtk
 end
-E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.clearTrialFlightAttrs,E.ensurePillBuff=autoOptimizeBloodline,autoOptimizeRoots,autoUpgradeMeridians,checkMerchantForManuals,clearTrialFlightAttrs,ensurePillBuff
-E.equipBestManual,E.evalTrialHazards,E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.seekAndAttemptTribulation,E.setTrialBlock=equipBestManual,evalTrialHazards,hasAffordableManualUpgrade,maybeMeasureStele,seekAndAttemptTribulation,setTrialBlock
-E.stepDuelTrial,E.stepFlightTrial,E.stepMountainTrial,E.stepTraversePlatforms=stepDuelTrial,stepFlightTrial,stepMountainTrial,stepTraversePlatforms
+local function startActiveTrialLoop(trial)
+task.spawn(function()
+ local lastAttack = 0
+while state.running and state.autoBreakthrough and state.activeTrial == trial and trial.active do
+touchLoopBeat()
+ local now = workspace:GetServerTimeNow()
+ local _, hum, hrp = getChar()
+if hrp then
+if trial.trialId == "WoodenMen" then
+ local urgentHazard = nil
+ local soonestStrike = math.huge
+for hid, h in pairs(trial.hazards) do
+if now > h.at + 0.15 then
+trial.hazards[hid] = nil
+elseif h.kind == "strike" and h.at - now < soonestStrike then
+soonestStrike = h.at - now
+urgentHazard = h
+end
+end
+if urgentHazard and urgentHazard.at - now <= 0.42 and now <= urgentHazard.at + 0.14 then
+ local dPos = urgentHazard.dummy and trial.dummies[urgentHazard.dummy] and trial.dummies[urgentHazard.dummy].pos
+if dPos then
+if hum then hum:MoveTo(hrp.Position) end
+ local lv = Vector3.new(dPos.X - hrp.Position.X, 0, dPos.Z - hrp.Position.Z)
+if lv.Magnitude > 0.1 then
+hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(dPos.X, hrp.Position.Y, dPos.Z))
+end
+end
+setTrialBlock(trial, true)
+else
+setTrialBlock(trial, false)
+ local openDummy = nil
+for _, d in pairs(trial.dummies) do
+if not d.broken and (d.openUntil or 0) > now + 0.05 then
+openDummy = d
+break
+end
+end
+if openDummy and openDummy.pos then
+ local dPos = openDummy.pos
+ local flatDir = Vector3.new(hrp.Position.X - dPos.X, 0, hrp.Position.Z - dPos.Z)
+ local dist = flatDir.Magnitude
+if dist > 5.2 then
+ local standPos = dPos + (dist > 0.1 and flatDir.Unit or Vector3.new(0, 0, 1)) * 4.0
+if hum then hum:MoveTo(Vector3.new(standPos.X, hrp.Position.Y, standPos.Z)) end
+else
+if hum then hum:MoveTo(hrp.Position) end
+if dist > 0.1 then
+hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(dPos.X, hrp.Position.Y, dPos.Z))
+end
+end
+if dist <= 7.5 and os.clock() - lastAttack >= 0.16 then
+lastAttack = os.clock()
+state.comboIdx = (state.comboIdx % 4) + 1
+state.swingId = state.swingId + 1
+R.BasicCombatAttack:FireServer(state.comboIdx, state.swingId)
+end
+elseif urgentHazard and urgentHazard.dummy and trial.dummies[urgentHazard.dummy] then
+ local dPos = trial.dummies[urgentHazard.dummy].pos
+ local flatDir = Vector3.new(hrp.Position.X - dPos.X, 0, hrp.Position.Z - dPos.Z)
+ local dist = flatDir.Magnitude
+if dist > 6.5 and hum then
+ local standPos = dPos + (dist > 0.1 and flatDir.Unit or Vector3.new(0, 0, 1)) * 4.8
+hum:MoveTo(Vector3.new(standPos.X, hrp.Position.Y, standPos.Z))
+else
+if hum then hum:MoveTo(hrp.Position) end
+if dist > 0.1 then
+hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(dPos.X, hrp.Position.Y, dPos.Z))
+end
+end
+end
+end
+elseif trial.engine == "Duel" or trial.trialId == "HeartDemon" or lp:GetAttribute("InHeartDemonArena") ~= nil or trial.duel ~= nil then
+lastAttack = stepDuelTrial(trial, hum, hrp, now, lastAttack)
+elseif trial.engine == "Traverse" or trial.trialId == "SoulBirth" or trial.trialId == "ButterflyDream" or trial.trialId == "PlumPoles" then
+setTrialBlock(trial, false)
+if hum then
+stepTraversePlatforms(trial, hum, hrp)
+end
+elseif trial.engine == "Flight" or trial.trialId == "GravityFormation" then
+setTrialBlock(trial, false)
+stepFlightTrial(trial, hum, hrp, now)
+elseif trial.engine == "Mountain" or trial.trialId == "StoneSage" then
+setTrialBlock(trial, false)
+lastAttack = stepMountainTrial(trial, hum, hrp, now, lastAttack)
+elseif (trial.engine == "Insight" or trial.trialId == "InkWash") and not (trial.go and hum) then
+setTrialBlock(trial, false)
+else
+ local isIns = trial.engine == "Insight" or trial.trialId == "InkWash"
+ local needBlock, lookTarget, holdStill, absorbTarget, dodgeVec = evalTrialHazards(trial, hum, hrp, now)
+if holdStill then
+if hum then hum:MoveTo(hrp.Position) end
+setTrialBlock(trial, needBlock)
+elseif needBlock then
+if lookTarget and Vector3.new(lookTarget.X - hrp.Position.X, 0, lookTarget.Z - hrp.Position.Z).Magnitude > 0.1 then
+hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(lookTarget.X, hrp.Position.Y, lookTarget.Z))
+end
+setTrialBlock(trial, true)
+else
+setTrialBlock(trial, false)
+if dodgeVec.Magnitude > 0.1 and hum then
+hum:MoveTo(hrp.Position + dodgeVec.Unit * (isIns and 10 or 11))
+elseif absorbTarget and hum then
+hum:MoveTo(absorbTarget)
+elseif isIns and trial.inkTargetPhase and trial.layout and type(trial.layout.circles) == "table" then
+for _, c in ipairs(trial.layout.circles) do
+if c.phase == trial.inkTargetPhase and c.pos then
+hum:MoveTo(toVec3(c.pos) or c.pos)
+break
+end
+end
+end
+end
+end
+end
+if trial.engine == "Traverse" or trial.trialId == "SoulBirth" or trial.trialId == "ButterflyDream" or trial.trialId == "PlumPoles"
+or trial.engine == "Flight" or trial.trialId == "GravityFormation" or trial.engine == "Mountain" or trial.trialId == "StoneSage" then
+task.wait()
+else
+task.wait(0.05)
+end
+end
+setTrialBlock(trial, false)
+clearTrialFlightAttrs()
+end)
+end
+table.insert(state.conns, R.ActiveTrial.OnClientEvent:Connect(function(kind, a2, a3)
+if kind == "Begin" and type(a3) == "table" then
+ local moteSet = {}
+if a3.layout and type(a3.layout.motes) == "table" then
+for _, idx in ipairs(a3.layout.motes) do
+moteSet[idx] = true
+end
+end
+ local btModOk, btMod = pcall(function() return require(ReplicatedStorage.Modules.BreakthroughTrials) end)
+ local btDef = btModOk and btMod and btMod.List and btMod.List[a3.trialId]
+ local trial = {
+id = a2,
+trialId = a3.trialId,
+engine = a3.engine or (btDef and btDef.engine),
+arena = a3.arena,
+layout = a3.layout or {},
+dummies = {},
+hazards = {},
+shots = {},
+boulders = {},
+padState = {},
+moteSet = moteSet,
+takenMotes = {},
+padIdx = 1,
+ringIdx = 1,
+landedAt = 0,
+go = false,
+active = true,
+blocking = false,
+}
+if type(trial.layout.dummies) == "table" then
+for i, pos in ipairs(trial.layout.dummies) do
+trial.dummies[i] = { index = i, pos = pos, openUntil = 0, broken = false }
+end
+end
+state.activeTrial = trial
+if state.running and state.autoBreakthrough then
+state.statusText = "Active Trial: " .. tostring(a3.trialId)
+startActiveTrialLoop(trial)
+end
+return
+end
+ local trial = state.activeTrial
+if not trial and kind ~= "Ending" and kind ~= "Result" then
+ local ibt = lp:GetAttribute("InBreakthroughTrial")
+if ibt ~= nil and ibt ~= false and ibt ~= "" then
+ local btModOk, btMod = pcall(function() return require(ReplicatedStorage.Modules.BreakthroughTrials) end)
+ local btDef = btModOk and btMod and btMod.List and btMod.List[tostring(ibt)]
+trial = {
+id = a2,
+trialId = tostring(ibt),
+engine = btDef and btDef.engine,
+dummies = {},
+hazards = {},
+shots = {},
+boulders = {},
+padState = {},
+moteSet = {},
+takenMotes = {},
+padIdx = 1,
+ringIdx = 1,
+landedAt = 0,
+go = true,
+active = true,
+blocking = false,
+}
+ local atFolder = workspace:FindFirstChild("ActiveTrial")
+if atFolder then
+ local idx = 0
+for _, d in ipairs(atFolder:GetDescendants()) do
+if d:IsA("BasePart") and d.Name == "WingChunDummy" then
+idx = idx + 1
+trial.dummies[idx] = { index = idx, pos = d.Position, openUntil = 0, broken = false }
+end
+end
+end
+state.activeTrial = trial
+if state.running and state.autoBreakthrough then
+state.statusText = "Active Trial: " .. tostring(ibt)
+startActiveTrialLoop(trial)
+end
+end
+end
+if not trial or trial.id ~= a2 then return end
+if kind == "Go" then
+trial.go = true
+trial.landedAt = os.clock()
+return
+elseif kind == "Missed" then
+return
+elseif kind == "Summit" then
+trial.summitReached = true
+return
+elseif kind == "Returned" then
+trial.quakeEnd = 0
+return
+end
+if type(a3) ~= "table" then return end
+if kind == "Hazard" then
+ local hid = a3.id or a3.hid or tostring(os.clock())
+trial.hazards[hid] = a3
+elseif kind == "Resolve" then
+if a3.hid then trial.hazards[a3.hid] = nil end
+elseif kind == "Mote" then
+if a3.index then
+trial.takenMotes[a3.index] = true
+ local padForMote = trial.layout and type(trial.layout.motes) == "table" and trial.layout.motes[a3.index]
+if padForMote then
+trial.takenMotes[padForMote] = true
+end
+end
+elseif kind == "Sink" and a3.index then
+trial.padState[a3.index] = trial.padState[a3.index] or {}
+trial.padState[a3.index].sinkAt = a3.at or workspace:GetServerTimeNow()
+elseif kind == "Crumble" and a3.index then
+trial.padState[a3.index] = trial.padState[a3.index] or {}
+trial.padState[a3.index].crumbleAt = a3.at or workspace:GetServerTimeNow()
+elseif kind == "Restore" and a3.index then
+trial.padState[a3.index] = nil
+elseif kind == "Reached" and (a3.furthest or a3.index) then
+ local rIdx = tonumber(a3.furthest or a3.index) or 1
+if rIdx > (trial.padIdx or 1) and not (trial.moteSet and trial.moteSet[trial.padIdx] and not trial.takenMotes[trial.padIdx]) then
+trial.padIdx = rIdx
+end
+elseif kind == "Gravity" then
+trial.gravityEpoch = a3.epoch or workspace:GetServerTimeNow()
+elseif kind == "Course" then
+trial.courseEpoch = a3.epoch or workspace:GetServerTimeNow()
+trial.ringIdx = 1
+elseif kind == "Ring" then
+ local rIdx = tonumber(a3.index) or (trial.ringIdx or 1)
+trial.ringIdx = rIdx + 1
+elseif kind == "Shot" then
+ local sid = a3.id or tostring(os.clock())
+trial.shots[sid] = a3
+elseif kind == "Steer" then
+ local s = a3.id and trial.shots[a3.id]
+if s then
+if a3.p then s.p = a3.p end
+if a3.v then s.v = a3.v end
+if a3.at then s.at = a3.at end
+end
+elseif kind == "Struck" then
+if a3.id then trial.shots[a3.id] = nil end
+elseif kind == "Boulder" then
+trial.boulders[tostring(a3.at or os.clock()) .. "_" .. tostring(#trial.boulders + 1)] = a3
+elseif kind == "Quake" then
+ local at = tonumber(a3.at) or workspace:GetServerTimeNow()
+trial.quakeStart = at
+trial.quakeEnd = at + (tonumber(a3.dur) or 1.5)
+elseif kind == "Duel" then
+trial.engine = "Duel"
+trial.duel = a3
+elseif kind == "DuelAction" then
+trial.engine = "Duel"
+trial.duelAction = a3
+elseif kind == "DuelPhase" then
+trial.duelPhase = a3.phase
+elseif kind == "DuelParried" then
+trial.duelAction = nil
+elseif kind == "Ask" and a3.from and a3.rel then
+ local okBT, btMod = pcall(function() return require(ReplicatedStorage.Modules.BreakthroughTrials) end)
+if okBT and btMod then
+ local want = nil
+if a3.rel == "gen" and btMod.generates then
+want = btMod.generates(a3.from)
+elseif a3.rel == "over" and btMod.overcomes then
+want = btMod.overcomes(a3.from)
+elseif (a3.rel == "genBy" or a3.rel == "overBy") and trial.layout and type(trial.layout.circles) == "table" then
+ local fn = (a3.rel == "genBy") and btMod.generates or btMod.overcomes
+for _, c in ipairs(trial.layout.circles) do
+if fn and fn(c.phase) == a3.from then
+want = c.phase
+break
+end
+end
+end
+trial.inkTargetPhase = want
+end
+elseif kind == "Answer" then
+trial.inkTargetPhase = nil
+elseif kind == "Dummy" then
+ local d = trial.dummies[a3.index]
+if d then
+if a3.openUntil and not a3.struck then
+d.openUntil = a3.openUntil
+elseif a3.struck then
+d.openUntil = a3.openUntil or 0
+end
+if a3.broken then d.broken = true end
+end
+elseif kind == "Ending" or kind == "Result" then
+trial.active = false
+setTrialBlock(trial, false)
+clearTrialFlightAttrs()
+end
+end))
+do
+ local savedT = getgenv().__TocSavedTrial
+ local curIbt = lp:GetAttribute("InBreakthroughTrial")
+if savedT and curIbt ~= nil and curIbt ~= false and curIbt ~= "" and tostring(curIbt) == tostring(savedT.trialId) then
+getgenv().__TocSavedTrial = nil
+savedT.active = true
+savedT.blocking = false
+savedT.shots = savedT.shots or {}
+savedT.boulders = savedT.boulders or {}
+if type(savedT.layout) == "table" and type(savedT.layout.motes) == "table" then
+savedT.moteSet = savedT.moteSet or {}
+savedT.takenMotes = savedT.takenMotes or {}
+for mi, pi in ipairs(savedT.layout.motes) do
+savedT.moteSet[pi] = true
+if savedT.takenMotes[mi] then savedT.takenMotes[pi] = true end
+end
+end
+state.activeTrial = savedT
+if state.running and state.autoBreakthrough then
+state.statusText = "Active Trial: " .. tostring(savedT.trialId)
+startActiveTrialLoop(savedT)
+end
+end
+end
+E.autoOptimizeRoots,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.clearTrialFlightAttrs,E.ensurePillBuff,E.equipBestManual,E.evalTrialHazards=autoOptimizeRoots,autoUpgradeMeridians,checkMerchantForManuals,clearTrialFlightAttrs,ensurePillBuff,equipBestManual,evalTrialHazards
+E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.seekAndAttemptTribulation,E.setTrialBlock,E.stepDuelTrial,E.stepFlightTrial=hasAffordableManualUpgrade,maybeMeasureStele,seekAndAttemptTribulation,setTrialBlock,stepDuelTrial,stepFlightTrial
+E.stepMountainTrial,E.stepTraversePlatforms=stepMountainTrial,stepTraversePlatforms

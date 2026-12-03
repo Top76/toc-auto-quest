@@ -2,90 +2,13 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ProximityPromptService,ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local CAVE_ENTRANCE_POS,MAX_SURFACE_RADIUS,R,RARITY_RANK,Remotes,SEA_Y,SECT_HALL_DOOR,SECT_HALL_LAND=E.CAVE_ENTRANCE_POS,E.MAX_SURFACE_RADIUS,E.R,E.RARITY_RANK,E.Remotes,E.SEA_Y,E.SECT_HALL_DOOR,E.SECT_HALL_LAND
 local WORLD_CENTER,buildNavExcludes,clearFlightAttrs,computeCaveWaypoints,computeGridPath,computeLearnedWaypoints,ensureFlight,ensureWaterRunning=E.WORLD_CENTER,E.buildNavExcludes,E.clearFlightAttrs,E.computeCaveWaypoints,E.computeGridPath,E.computeLearnedWaypoints,E.ensureFlight,E.ensureWaterRunning
-local findEscapePoint,getChar,getDangerMobs,hasFlightClearance,isCavePos,isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow=E.findEscapePoint,E.getChar,E.getDangerMobs,E.hasFlightClearance,E.isCavePos,E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow
-local isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isTrappedInGeometry,leaveStation,linkGraphNodes=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isTrappedInGeometry,E.leaveStation,E.linkGraphNodes
-local lp,penalizeRouteEdge,rayCeiling,rayCollidable,rayFloor,recordLearnedRoute,rescueIfUnderground,safeInvoke=E.lp,E.penalizeRouteEdge,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordLearnedRoute,E.rescueIfUnderground,E.safeInvoke
-local safeRequestStreamAround,scanBestDirection,state,stepFlightControl,touchLoopBeat,unstickAnchor=E.safeRequestStreamAround,E.scanBestDirection,E.state,E.stepFlightControl,E.touchLoopBeat,E.unstickAnchor
+local findEscapePoint,getChar,getDangerMobs,getPromptPos,hasFlightClearance,isCavePos,isFlightBusyOrResidual,isFlightSegmentClear=E.findEscapePoint,E.getChar,E.getDangerMobs,E.getPromptPos,E.hasFlightClearance,E.isCavePos,E.isFlightBusyOrResidual,E.isFlightSegmentClear
+local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isTrappedInGeometry,leaveStation=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isTrappedInGeometry,E.leaveStation
+local linkGraphNodes,lp,maybeAutoCaveFlightFloatingSword,penalizeRouteEdge,rayCeiling,rayCollidable,rayFloor,recordLearnedRoute=E.linkGraphNodes,E.lp,E.maybeAutoCaveFlightFloatingSword,E.penalizeRouteEdge,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordLearnedRoute
+local rescueIfUnderground,safeInvoke,safeRequestStreamAround,scanBestDirection,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel=E.rescueIfUnderground,E.safeInvoke,E.safeRequestStreamAround,E.scanBestDirection,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel
+local trySmartRespawnReturn,unstickAnchor=E.trySmartRespawnReturn,E.unstickAnchor
 local ensureCaveState
-local function maybeAutoCaveFlightFloatingSword()
-if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword == false then return end
-if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough() then return end
- local now = os.clock()
-if state.rushMountUntil ~= nil then return end
-if lp:GetAttribute("CurrentTrainingStation") ~= nil then return end
-if not (isInCaveNow() and isFlyingNow()) then return end
-if lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true then return end
-if lp:GetAttribute("Skill_FloatingSword_Active") == true then return end
-if now - (state.lastCaveSwordCheck or 0) < 0.35 then return end
-state.lastCaveSwordCheck = now
-if now - (state.lastSkillUse["FloatingSword"] or 0) < 10.5 then return end
- local _, myHum, hrp = getChar()
-if not hrp or not myHum or myHum.Health <= 0 then return end
- local curPos = hrp.Position
- local myHp = myHum.MaxHealth
- local meta = state.skillMeta
-if not meta or not meta.owned then
-if now - (state.lastSkillMetaFetchAt or 0) >= 15 then
-state.lastSkillMetaFetchAt = now
- local okS, sState = safeInvoke(R.GetSkillState, 5.5)
-if okS and type(sState) == "table" then
- local byId = {}
-for _, s in ipairs(sState.skills or {}) do byId[s.id] = s end
-state.skillMeta = { at = now, raw = sState, byId = byId, owned = sState.ownedSkills or {} }
-meta = state.skillMeta
-end
-end
-end
-if not (meta and meta.owned and meta.owned.FloatingSword) then return end
-for _, dg in ipairs(getDangerMobs(nil)) do
-if isCavePos(dg.pos) or (dg.pos - curPos).Magnitude <= math.max((dg.avoidRad or 195) + 90, 280) then
-return
-end
-end
- local w1 = workspace:FindFirstChild("World1")
- local shrines = w1 and w1:FindFirstChild("SpawnShrines")
-if shrines then
-for _, s in ipairs(shrines:GetChildren()) do
- local sp = s:IsA("BasePart") and s.Position or s:GetPivot().Position
-if sp and (sp - curPos).Magnitude <= 140 then
-return
-end
-end
-end
- local shops = w1 and w1:FindFirstChild("Shops")
- local pv = shops and shops:FindFirstChild("PillPavilion")
- local mp = pv and pv:FindFirstChild("Counter") and pv.Counter:FindFirstChild("MerchantPrompt")
- local mpPos = (mp and mp.Parent and mp.Parent:IsA("BasePart") and mp.Parent.Position) or Vector3.new(-1110, 158, 672)
-if (mpPos - curPos).Magnitude <= 140 then return end
- local ms = w1 and w1:FindFirstChild("MobSpawns")
- local am = ms and ms:FindFirstChild("ActiveMobs")
-if not am then return end
- local aimPos, bestDist = nil, 130
-for _, m in ipairs(am:GetChildren()) do
- local mh = m:FindFirstChildOfClass("Humanoid")
- local mr = m:FindFirstChild("HumanoidRootPart")
-if mh and mh.Health > 0 and mr then
- local d = (mr.Position - curPos).Magnitude
-if d <= bestDist and mh.MaxHealth <= myHp * 0.45 then
-bestDist = d
-aimPos = mr.Position
-end
-end
-end
-if not aimPos then return end
-state.lastSkillUse["FloatingSword"] = os.clock()
- local dir = aimPos - curPos
-dir = dir.Magnitude > 0.1 and dir.Unit or hrp.CFrame.LookVector
-pcall(function()
-R.RequestSkill:FireServer("FloatingSword", "Cast", {
-aimOrigin = curPos,
-aimDirection = dir,
-targetPosition = aimPos,
-targetInstance = nil,
-})
-end)
-end
-local function travelTo(dest, stopCond, _skipCaveCheck)
+local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel)
 if not state.running or not state.autoQuest then return false end
  local wt = os.clock()
 while state.running and state.autoQuest and (not ProximityPromptService.Enabled) and os.clock() - wt < 15 do
@@ -120,6 +43,35 @@ end
 if (p0 - dest).Magnitude <= 5 then
 if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
 return true
+end
+if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then
+ local ftFn = tryShrineFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)
+if ftFn and ftFn(dest, stopCond) then
+char, hum, hrp = getChar()
+if not hrp then return false end
+p0 = hrp.Position
+if (p0 - dest).Magnitude <= 5 then
+if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+return true
+end
+elseif trySmartRespawnReturn(dest, stopCond) then
+char, hum, hrp = getChar()
+if not hrp then return false end
+p0 = hrp.Position
+if (p0 - dest).Magnitude <= 5 then
+if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+return true
+end
+if ftFn and ftFn(dest, stopCond) then
+char, hum, hrp = getChar()
+if not hrp then return false end
+p0 = hrp.Position
+if (p0 - dest).Magnitude <= 5 then
+if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+return true
+end
+end
+end
 end
 ensureWaterRunning()
  local prevWalkSpeed = (hum.WalkSpeed > 0 and not isFlyingNow() and lp:GetAttribute("FlightStartPending") == nil) and hum.WalkSpeed or 16
@@ -216,8 +168,39 @@ end
 savedCollide = {}
 end
 end
- local noclipConn = RunService.Stepped:Connect(function()
-if not state.running then return end
+ local reg = getgenv().__TocActiveTravelCleanups
+if not reg then
+reg = {}
+getgenv().__TocActiveTravelCleanups = reg
+end
+for prevCleanup in pairs(reg) do
+pcall(prevCleanup)
+end
+if state._travelCleanup then state._travelCleanup() end
+ local myLoopGen = state.loopGen
+ local conn, noclipConn
+ local travelClosed = false
+ local cleanupTravel
+cleanupTravel = function()
+if travelClosed then return end
+travelClosed = true
+reg[cleanupTravel] = nil
+if conn then conn:Disconnect() end
+if noclipConn then noclipConn:Disconnect() end
+setCharNoclip(false)
+if state._travelCleanup == cleanupTravel then
+state._travelCleanup = nil
+end
+pcall(function() RunService:UnbindFromRenderStep("TocFlightSteer") end)
+clearFlightAttrs()
+end
+state._travelCleanup = cleanupTravel
+reg[cleanupTravel] = true
+noclipConn = RunService.Stepped:Connect(function()
+if travelClosed or not state.running or not state.autoQuest or state.loopGen ~= myLoopGen then
+cleanupTravel()
+return
+end
  local nowS = os.clock()
  local wantNoclip = state.autoNoclip or (nowS < emergencyNoclipUntil)
 if not state.autoNoclip then
@@ -299,6 +282,8 @@ end
  local flyCtx = {
 prefSide = 0,
 hoverDescendSince = 0,
+landingMode = false,
+landingStallSince = 0,
 forceClimbUntil = 0,
 lastFlightToggle = os.clock(),
 dismountPending = false,
@@ -423,23 +408,26 @@ end
 end
 end
 end)
- local conn
 conn = RunService.Heartbeat:Connect(function(dt)
-if not state.running or not state.autoQuest then
+if travelClosed or done or not state.running or not state.autoQuest or state.loopGen ~= myLoopGen then
 done = true
+cleanupTravel()
 return
 end
 if not _skipCaveCheck and isInTrialOrBreakthrough() then
 done = true
+cleanupTravel()
 return
 end
 if stopCond and stopCond() then
 done = true
+cleanupTravel()
 return
 end
  local c, hm, root = getChar()
 if not root then
 done = true
+cleanupTravel()
 return
 end
 hm.Sit = false
@@ -462,6 +450,7 @@ root.CFrame = CFrame.new(dest.X, safeY, dest.Z)
 end
 arrived = true
 done = true
+cleanupTravel()
 return
 end
  local inCave = isInCaveNow()
@@ -553,6 +542,9 @@ end
 else
 steerAim = nil
 flyCtx.hoverDescendSince = 0
+flyCtx.landingMode = false
+flyCtx.landingStallSince = 0
+flyCtx.landingMinY = nil
 flyCtx.lowHeadroomSince = 0
 flyCtx.prevDir = nil
 flyCtx.lastFwdClr = nil
@@ -565,7 +557,9 @@ or ((destInSect and not inSectInit) and cur.Y <= landDest.Y + 26 and (cur - land
  local allowFlightNow = state.autoFlight and (not inCave or state.autoCaveFlight) and not useCFrame and not isInTrialOrBreakthrough() and not blockRoofFly
  local mountDist = inCave and 28 or (flyWasActive and 135 or 95)
  local flatMountDist = inCave and 24 or (flyWasActive and 130 or 90)
+ local verticalDropOnly = (not inCave) and flatDist <= 65 and cur.Y >= landDest.Y - 12
 if allowFlightNow
+and (not verticalDropOnly)
 and (fullDist > mountDist or flatDist > flatMountDist)
 and not mountPending and now - flyCtx.lastFlightToggle > 1.4
 and hasFlightClearance(cur, wallExclude, inCave, groundExclude) then
@@ -919,7 +913,7 @@ anchorPos = root.Position
 end
 end)
  local evadeTriggered = false
-while not done do
+while not done and not travelClosed do
 touchLoopBeat()
  local nowLoop = os.clock()
 if nowLoop - travelStart > (flyWasActive and 65 or 45) then
@@ -939,11 +933,8 @@ maybeAutoCaveFlightFloatingSword()
 task.wait(0.05)
 end
 steerAim = nil
-pcall(function() RunService:UnbindFromRenderStep("TocFlightSteer") end)
-conn:Disconnect()
-if noclipConn then noclipConn:Disconnect() end
-setCharNoclip(false)
-clearFlightAttrs()
+if travelClosed and not done then return false end
+cleanupTravel()
 if evadeTriggered then
  local gEv = getgenv().__TocEnv and getgenv().__TocEnv.evadeLethalBossIfNeeded
 if gEv then
@@ -1111,6 +1102,7 @@ end
 if not prompt.Enabled then return false end
  local prevStation = lp:GetAttribute("CurrentTrainingStation")
  local prevType = lp:GetAttribute("TrainingType")
+ local prevShrineOpen = lp:GetAttribute("ShrinePanelOpen")
  local pg = lp:FindFirstChild("PlayerGui")
  local dlg = pg and pg:FindFirstChild("Dialogue")
 fireproximityprompt(prompt)
@@ -1119,6 +1111,7 @@ if holdDur > 0 then
 task.wait(0.15)
  local triggered = (lp:GetAttribute("CurrentTrainingStation") ~= prevStation)
 or (lp:GetAttribute("TrainingType") ~= prevType)
+or (lp:GetAttribute("ShrinePanelOpen") ~= prevShrineOpen)
 or (dlg and dlg.Enabled == true)
 if not triggered and prompt.Enabled and prompt.Parent then
 pcall(function() prompt:InputHoldBegin() end)
@@ -1128,12 +1121,16 @@ end
 end
 return true
 end
-local function getPromptPos(pr)
-if not pr or not pr.Parent then return nil end
-if pr.Parent:IsA("BasePart") then return pr.Parent.Position end
-if pr.Parent:IsA("Attachment") then return pr.Parent.WorldPosition end
-if pr.Parent:IsA("Model") then return pr.Parent:GetPivot().Position end
-return nil
+do
+ local e = getgenv and getgenv().__TocEnv
+if not e and getgenv then
+e = {}
+getgenv().__TocEnv = e
+end
+if e then
+e.travelTo = travelTo
+e.triggerPrompt = triggerPrompt
+end
 end
 local function findCaveArchPrompt(wantExit)
 if not wantExit then
@@ -1241,65 +1238,6 @@ end
 return caveReady(false)
 end
 end
-local function autoSaveNearestShrine(refPos, maxDist)
-if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
-if isInCaveNow() or isCavePos(refPos) then return false end
-if isInTrialOrBreakthrough() then return false end
-if lp:GetAttribute("TrainingType") == "RootAwakening" then return false end
- local folder = workspace.World1:FindFirstChild("SpawnShrines")
-if not folder then return false end
- local _, _, hrp = getChar()
-if not hrp then return false end
- local anchor = refPos or hrp.Position
- local bestShrine, bestPrompt, bestPos, bestId, bestDist = nil, nil, nil, nil, maxDist or math.huge
-for _, s in ipairs(folder:GetChildren()) do
- local pr = s:FindFirstChildWhichIsA("ProximityPrompt", true)
-if pr and pr.Enabled and pr.Parent then
- local pPos = pr.Parent:IsA("Attachment") and pr.Parent.WorldPosition
-or (pr.Parent:IsA("BasePart") and pr.Parent.Position)
-or pr.Parent:GetPivot().Position
-if pPos then
- local d = (pPos - anchor).Magnitude
-if d < bestDist then
-bestDist = d
-bestShrine = s
-bestPrompt = pr
-bestPos = pPos
-bestId = s:GetAttribute("ShrineId") or s.Name
-end
-end
-end
-end
-if not bestShrine or not bestId or state.savedShrineId == bestId then
-return false
-end
-if bestPos then
-for _, dg in ipairs(getDangerMobs(nil)) do
-if dg.rank == "SuperBoss" and (dg.pos - bestPos).Magnitude <= 300 then
-return false
-end
-end
-end
- local prevStatus = state.statusText
-state.statusText = "Saving spawn @ " .. tostring(bestShrine:GetAttribute("ShrineName") or bestShrine.Name)
- local okSave = triggerPrompt(bestPrompt, Vector3.new(0, 2, -4))
-if okSave then
-state.savedShrineId = bestId
-state.savedShrinePos = bestPos
-task.wait(0.35)
-end
-state.statusText = prevStatus
-return okSave
-end
-table.insert(state.conns, lp.CharacterAdded:Connect(function(char)
-task.spawn(function()
- local hrp = char:WaitForChild("HumanoidRootPart", 8)
-task.wait(0.4)
-if hrp and state.savedShrinePos and (hrp.Position - state.savedShrinePos).Magnitude > 140 then
-state.savedShrineId = nil
-end
-end)
-end))
 local function talkToNpc(npcName)
 finishDialogue(0.1)
 state.statusText = "Talking to " .. tostring(npcName)
@@ -1514,5 +1452,159 @@ state.lastTitleCheck = os.clock() - 16
 end
 end
 end
-E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoSaveNearestShrine,E.claimAllRewards,E.ensureCaveState,E.equipBestRoots=autoEquipBestTitle,autoOptimizeAptitude,autoSaveNearestShrine,claimAllRewards,ensureCaveState,equipBestRoots
-E.talkToNpc,E.travelTo,E.triggerPrompt=talkToNpc,travelTo,triggerPrompt
+local function autoOptimizeBloodline(context)
+if not state.autoUpgrade or isInTrialOrBreakthrough() then return end
+if os.clock() - (state.lastBloodlineCheck or 0) < 22 and context ~= "Combat" and context == state.lastBloodlineContext then return end
+state.lastBloodlineCheck = os.clock()
+state.lastBloodlineContext = context
+ local br = R.BloodlineRequest or Remotes:FindFirstChild("BloodlineRequest")
+if not br then return end
+ local okCfg, BC = pcall(function() return require(ReplicatedStorage.Modules.BloodlineConfig) end)
+if not okCfg or type(BC) ~= "table" or type(BC.Bloodlines) ~= "table" then return end
+ local okP, r1, r2, r3 = safeInvoke(br, 5.5, "state")
+if not okP or not r1 then return end
+ local bs = (type(r3) == "table" and r3) or (type(r2) == "table" and r2)
+if type(bs) ~= "table" or not bs.ready then return end
+ local function scoreBloodline(id, purity)
+ local cfg = BC.Bloodlines[id]
+if not cfg or cfg.adminOnly then return -1 end
+ local frac = math.clamp((tonumber(purity) or 0) / 100, 0, 1)
+ local b = cfg.bonuses or {}
+ local qB = ((tonumber(b.qi) or 1) - 1) * frac
+ local pB = ((tonumber(b.physique) or 1) - 1) * frac
+ local dB = (tonumber(b.damage) or 0) * frac
+ local rB = (tonumber(b.regen) or 0) * frac
+ local w = context == "Qi" and {120, 30, 80, 40} or (context == "Combat" and {40, 70, 260, 60} or {30, 120, 90, 40})
+return qB * w[1] + pB * w[2] + dB * w[3] + rB * w[4]
+end
+ local ess = type(bs.essence) == "table" and bs.essence or {}
+ local owned = type(bs.owned) == "table" and bs.owned or {}
+ local cap = math.floor(tonumber(bs.cap) or 30)
+ local candidates = {}
+for id, cfg in pairs(BC.Bloodlines) do
+if type(cfg) == "table" and not cfg.adminOnly then
+ local have = owned[id]
+ local curP = have and (tonumber(type(have) == "table" and have.purity or 0) or 0) or 100
+table.insert(candidates, {id = id, cfg = cfg, sc = scoreBloodline(id, curP), pot = scoreBloodline(id, 100)})
+end
+end
+table.sort(candidates, function(a, b) return a.pot > b.pot end)
+ local needAwaken, needSwitch, needPurify, needExtraPurify = false, false, false, false
+ local bestOwnedId, bestOwnedScore = nil, -1
+for _, item in ipairs(candidates) do
+ local id, cfg = item.id, item.cfg
+ local have = owned[id]
+ local eAmt = math.floor(tonumber(ess[id]) or 0)
+if not have and cfg.awakenCost and eAmt >= cfg.awakenCost then
+needAwaken = true
+end
+if have then
+if item.sc > bestOwnedScore then
+bestOwnedScore = item.sc
+bestOwnedId = id
+end
+ local curP = math.floor(tonumber(type(have) == "table" and have.purity or 0) or 0)
+ local pCost = tonumber(cfg.essencePerPurity) or 1
+if curP < cap and curP < 100 and eAmt >= pCost * 12 then
+needExtraPurify = true
+end
+end
+end
+ local actInfo = bs.active and owned[bs.active]
+ local actScore = actInfo and scoreBloodline(bs.active, tonumber(type(actInfo) == "table" and actInfo.purity or 0) or 0) or -1
+if bestOwnedId and bs.active ~= bestOwnedId and bestOwnedScore > actScore * 1.01 and (tonumber(bs.switchCooldown) or 0) <= 0 then
+needSwitch = true
+end
+ local purifyTarget = bestOwnedId or bs.active
+if purifyTarget and owned[purifyTarget] then
+ local cfg = BC.Bloodlines[purifyTarget]
+ local info = owned[purifyTarget]
+ local curPur = math.floor(tonumber(type(info) == "table" and info.purity or 0) or 0)
+ local perP = cfg and tonumber(cfg.essencePerPurity) or 1
+ local eAmt = math.floor(tonumber(ess[purifyTarget]) or 0)
+ local _, _, cHrp = getChar()
+ local bloodAltar = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("BloodlineAltar")
+ local nearAltar = cHrp and bloodAltar and (cHrp.Position - bloodAltar:GetPivot().Position).Magnitude <= 140
+if curPur < cap and curPur < 100 and eAmt >= perP * ((isInCaveNow() and nearAltar) and 6 or 10) then
+needPurify = true
+end
+end
+if not needAwaken and not needSwitch and not needPurify and not (isInCaveNow() and needExtraPurify) then return end
+ local altar = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("BloodlineAltar")
+if not altar then return end
+ local altarPos = altar:GetPivot().Position
+if not isInCaveNow() then
+if not needAwaken and not needPurify then return end
+if not ensureCaveState(true) then return end
+end
+ local _, _, hrp = getChar()
+if not hrp then return end
+if (hrp.Position - altarPos).Magnitude > 14 then
+if isInCaveNow() and (hrp.Position - altarPos).Magnitude > 140 and not needAwaken and not needSwitch and not needPurify and not needExtraPurify then
+return
+end
+state.statusText = "Visiting Bloodline Altar..."
+if not travelTo(altarPos + Vector3.new(0, 1.5, -4)) then return end
+end
+for _, item in ipairs(candidates) do
+ local id, cfg = item.id, item.cfg
+ local have = owned[id]
+ local eAmt = math.floor(tonumber(ess[id]) or 0)
+if not have and cfg.awakenCost and eAmt >= cfg.awakenCost then
+ local aOk, aRes = safeInvoke(br, 5.5, "awaken", id)
+if aOk and aRes then
+state.statusText = "Awakened Bloodline: " .. tostring(cfg.displayName or id)
+task.wait(0.3)
+ local p2, s2, t2, u2 = safeInvoke(br, 5.5, "state")
+ local ns = p2 and s2 and ((type(u2) == "table" and u2) or (type(t2) == "table" and t2))
+if type(ns) == "table" then
+bs = ns
+owned = type(bs.owned) == "table" and bs.owned or {}
+ess = type(bs.essence) == "table" and bs.essence or {}
+end
+end
+end
+end
+bestOwnedId, bestOwnedScore = nil, -1
+for _, item in ipairs(candidates) do
+ local have = owned[item.id]
+if have then
+ local scNow = scoreBloodline(item.id, tonumber(type(have) == "table" and have.purity or 0) or 0)
+if scNow > bestOwnedScore then
+bestOwnedScore = scNow
+bestOwnedId = item.id
+end
+end
+end
+if bestOwnedId and bs.active ~= bestOwnedId and (tonumber(bs.switchCooldown) or 0) <= 0 then
+safeInvoke(br, 5.5, "setActive", bestOwnedId)
+task.wait(0.25)
+end
+ local function absorbForId(targetId, maxLoops)
+ local cfg, info = BC.Bloodlines[targetId], owned[targetId]
+if not cfg or not info then return end
+ local curPur = math.floor(tonumber(type(info) == "table" and info.purity or 0) or 0)
+ local perP = tonumber(cfg.essencePerPurity) or 1
+ local eAmt = math.floor(tonumber(ess[targetId]) or 0)
+ local loops = 0
+while curPur < cap and curPur < 100 and eAmt >= perP and loops < (maxLoops or 20) do
+loops += 1
+ local rOk, rRet = safeInvoke(br, 5.5, "absorb", targetId)
+if not rOk or not rRet then break end
+eAmt -= perP
+curPur += 1
+task.wait(0.12)
+end
+end
+ local refineTarget = bestOwnedId or bs.active
+if refineTarget and owned[refineTarget] then
+absorbForId(refineTarget, 25)
+end
+for _, item in ipairs(candidates) do
+if item.id ~= refineTarget and owned[item.id] then
+absorbForId(item.id, 15)
+end
+end
+end
+E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.claimAllRewards=autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,claimAllRewards
+E.ensureCaveState,E.equipBestRoots,E.talkToNpc,E.travelTo,E.triggerPrompt=ensureCaveState,equipBestRoots,talkToNpc,travelTo,triggerPrompt

@@ -7,9 +7,9 @@ src = MASTER_PATH.read_text(encoding="utf-8")
 
 m1 = "\nlocal GROTTO_NODES = {"
 m2 = "\nlocal ensureCaveState"
-m3 = "\nlocal function autoOptimizeBloodline("
-m4 = "\nlocal function startActiveTrialLoop("
-m5 = "\nlocal function ensureCombatBuffs("
+m3 = "\nlocal function autoOptimizeRoots("
+m4 = "\nlocal function tryBreakthrough("
+m5 = "\nlocal function evadeLethalBossIfNeeded("
 markers = [m1, m2, m3, m4, m5]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"
@@ -37,74 +37,79 @@ getgenv().__TocEnv = {
 }"""
 
 p2_head = """local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local HttpService=game:GetService("HttpService")
-local SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getDangerMobs,getFlightSkillId,isCavePos,isCrawlZonePos,isInTrialOrBreakthrough,lp=E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getDangerMobs,E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isInTrialOrBreakthrough,E.lp
-local rayCeiling,rayCollidable,rayFloor,scanBestDirection,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayCeiling,E.rayCollidable,E.rayFloor,E.scanBestDirection,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local HttpService,Players,ReplicatedStorage=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage")
+local R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,getFlightSkillId,isCavePos=E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.getFlightSkillId,E.isCavePos
+local isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling,rayCollidable,rayFloor=E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor
+local safeInvoke,scanBestDirection,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.safeInvoke,E.scanBestDirection,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
 
 """
 
 p2_bridge = """
 
-E.computeCaveWaypoints,E.computeLearnedWaypoints,E.isFlightSegmentClear,E.isRouteSegmentClear,E.linkGraphNodes,E.penalizeRouteEdge=computeCaveWaypoints,computeLearnedWaypoints,isFlightSegmentClear,isRouteSegmentClear,linkGraphNodes,penalizeRouteEdge
-E.recordLearnedRoute,E.stepFlightControl=recordLearnedRoute,stepFlightControl"""
+E.autoSaveNearestShrine,E.closeShrinePanel,E.computeCaveWaypoints,E.computeLearnedWaypoints,E.getPromptPos,E.getShrineCatalog,E.isFlightSegmentClear=autoSaveNearestShrine,closeShrinePanel,computeCaveWaypoints,computeLearnedWaypoints,getPromptPos,getShrineCatalog,isFlightSegmentClear
+E.isRouteSegmentClear,E.linkGraphNodes,E.maybeAutoCaveFlightFloatingSword,E.penalizeRouteEdge,E.recordLearnedRoute,E.stepFlightControl=isRouteSegmentClear,linkGraphNodes,maybeAutoCaveFlightFloatingSword,penalizeRouteEdge,recordLearnedRoute,stepFlightControl
+E.tryShrineFastTravel,E.trySmartRespawnReturn=tryShrineFastTravel,trySmartRespawnReturn"""
 
 p3_head = """local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ProximityPromptService,ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local CAVE_ENTRANCE_POS,MAX_SURFACE_RADIUS,R,RARITY_RANK,Remotes,SEA_Y,SECT_HALL_DOOR,SECT_HALL_LAND=E.CAVE_ENTRANCE_POS,E.MAX_SURFACE_RADIUS,E.R,E.RARITY_RANK,E.Remotes,E.SEA_Y,E.SECT_HALL_DOOR,E.SECT_HALL_LAND
 local WORLD_CENTER,buildNavExcludes,clearFlightAttrs,computeCaveWaypoints,computeGridPath,computeLearnedWaypoints,ensureFlight,ensureWaterRunning=E.WORLD_CENTER,E.buildNavExcludes,E.clearFlightAttrs,E.computeCaveWaypoints,E.computeGridPath,E.computeLearnedWaypoints,E.ensureFlight,E.ensureWaterRunning
-local findEscapePoint,getChar,getDangerMobs,hasFlightClearance,isCavePos,isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow=E.findEscapePoint,E.getChar,E.getDangerMobs,E.hasFlightClearance,E.isCavePos,E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow
-local isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isTrappedInGeometry,leaveStation,linkGraphNodes=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isTrappedInGeometry,E.leaveStation,E.linkGraphNodes
-local lp,penalizeRouteEdge,rayCeiling,rayCollidable,rayFloor,recordLearnedRoute,rescueIfUnderground,safeInvoke=E.lp,E.penalizeRouteEdge,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordLearnedRoute,E.rescueIfUnderground,E.safeInvoke
-local safeRequestStreamAround,scanBestDirection,state,stepFlightControl,touchLoopBeat,unstickAnchor=E.safeRequestStreamAround,E.scanBestDirection,E.state,E.stepFlightControl,E.touchLoopBeat,E.unstickAnchor
+local findEscapePoint,getChar,getDangerMobs,getPromptPos,hasFlightClearance,isCavePos,isFlightBusyOrResidual,isFlightSegmentClear=E.findEscapePoint,E.getChar,E.getDangerMobs,E.getPromptPos,E.hasFlightClearance,E.isCavePos,E.isFlightBusyOrResidual,E.isFlightSegmentClear
+local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isTrappedInGeometry,leaveStation=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isTrappedInGeometry,E.leaveStation
+local linkGraphNodes,lp,maybeAutoCaveFlightFloatingSword,penalizeRouteEdge,rayCeiling,rayCollidable,rayFloor,recordLearnedRoute=E.linkGraphNodes,E.lp,E.maybeAutoCaveFlightFloatingSword,E.penalizeRouteEdge,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordLearnedRoute
+local rescueIfUnderground,safeInvoke,safeRequestStreamAround,scanBestDirection,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel=E.rescueIfUnderground,E.safeInvoke,E.safeRequestStreamAround,E.scanBestDirection,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel
+local trySmartRespawnReturn,unstickAnchor=E.trySmartRespawnReturn,E.unstickAnchor
 
 """
 
 p3_bridge = """
 
-E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoSaveNearestShrine,E.claimAllRewards,E.ensureCaveState,E.equipBestRoots=autoEquipBestTitle,autoOptimizeAptitude,autoSaveNearestShrine,claimAllRewards,ensureCaveState,equipBestRoots
-E.talkToNpc,E.travelTo,E.triggerPrompt=talkToNpc,travelTo,triggerPrompt"""
+E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.claimAllRewards=autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,claimAllRewards
+E.ensureCaveState,E.equipBestRoots,E.talkToNpc,E.travelTo,E.triggerPrompt=ensureCaveState,equipBestRoots,talkToNpc,travelTo,triggerPrompt"""
 
 p4_head = """local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,Remotes,SEA_Y,autoEquipBestTitle,buildNavExcludes,clearFlightAttrs,ensureCaveState,ensureFlight=E.R,E.Remotes,E.SEA_Y,E.autoEquipBestTitle,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.ensureFlight
-local equipBestRoots,firePillPause,getChar,isActivelyTraining,isFlightBusyOrResidual,isInCaveNow,isInTrialOrBreakthrough,leaveStation=E.equipBestRoots,E.firePillPause,E.getChar,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation
-local lp,pillMatchesStat,rayFloor,safeInvoke,setFlightWKey,state,toVec3,touchLoopBeat=E.lp,E.pillMatchesStat,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.toVec3,E.touchLoopBeat
-local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
+local R,Remotes,SEA_Y,autoEquipBestTitle,autoOptimizeBloodline,buildNavExcludes,clearFlightAttrs=E.R,E.Remotes,E.SEA_Y,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.buildNavExcludes,E.clearFlightAttrs
+local ensureCaveState,ensureFlight,equipBestRoots,firePillPause,getChar,isActivelyTraining,isFlightBusyOrResidual,isInCaveNow=E.ensureCaveState,E.ensureFlight,E.equipBestRoots,E.firePillPause,E.getChar,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInCaveNow
+local isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat,rayFloor,safeInvoke,setFlightWKey,state=E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state
+local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 
 """
 
 p4_bridge = """
 
-E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.clearTrialFlightAttrs,E.ensurePillBuff=autoOptimizeBloodline,autoOptimizeRoots,autoUpgradeMeridians,checkMerchantForManuals,clearTrialFlightAttrs,ensurePillBuff
-E.equipBestManual,E.evalTrialHazards,E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.seekAndAttemptTribulation,E.setTrialBlock=equipBestManual,evalTrialHazards,hasAffordableManualUpgrade,maybeMeasureStele,seekAndAttemptTribulation,setTrialBlock
-E.stepDuelTrial,E.stepFlightTrial,E.stepMountainTrial,E.stepTraversePlatforms=stepDuelTrial,stepFlightTrial,stepMountainTrial,stepTraversePlatforms"""
+E.autoOptimizeRoots,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.clearTrialFlightAttrs,E.ensurePillBuff,E.equipBestManual,E.evalTrialHazards=autoOptimizeRoots,autoUpgradeMeridians,checkMerchantForManuals,clearTrialFlightAttrs,ensurePillBuff,equipBestManual,evalTrialHazards
+E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.seekAndAttemptTribulation,E.setTrialBlock,E.stepDuelTrial,E.stepFlightTrial=hasAffordableManualUpgrade,maybeMeasureStele,seekAndAttemptTribulation,setTrialBlock,stepDuelTrial,stepFlightTrial
+E.stepMountainTrial,E.stepTraversePlatforms=stepMountainTrial,stepTraversePlatforms"""
 
 p5_head = """local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,autoOptimizeBloodline,autoSaveNearestShrine=E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoSaveNearestShrine
 local autoUpgradeMeridians,claimAllRewards,clearTrialFlightAttrs,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots=E.autoUpgradeMeridians,E.claimAllRewards,E.clearTrialFlightAttrs,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots
 local evalTrialHazards,getChar,getDangerMobs,hasAffordableManualUpgrade,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow=E.evalTrialHazards,E.getChar,E.getDangerMobs,E.hasAffordableManualUpgrade,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow
-local isInTrialOrBreakthrough,leaveStation,lp,rayFloor,rescueIfUnderground,resolvePath,safeInvoke,safeRequestStreamAround=E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.safeInvoke,E.safeRequestStreamAround
-local seekAndAttemptTribulation,setTrialBlock,state,stepDuelTrial,stepFlightTrial,stepMountainTrial,stepTraversePlatforms,syncAutoPausePills=E.seekAndAttemptTribulation,E.setTrialBlock,E.state,E.stepDuelTrial,E.stepFlightTrial,E.stepMountainTrial,E.stepTraversePlatforms,E.syncAutoPausePills
-local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local isInTrialOrBreakthrough,isLegitAnchor,leaveStation,lp,rayFloor,rescueIfUnderground,resolvePath,safeInvoke=E.isInTrialOrBreakthrough,E.isLegitAnchor,E.leaveStation,E.lp,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.safeInvoke
+local safeRequestStreamAround,seekAndAttemptTribulation,setTrialBlock,state,stepDuelTrial,stepFlightTrial,stepMountainTrial,stepTraversePlatforms=E.safeRequestStreamAround,E.seekAndAttemptTribulation,E.setTrialBlock,E.state,E.stepDuelTrial,E.stepFlightTrial,E.stepMountainTrial,E.stepTraversePlatforms
+local syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 
 """
 
 p5_bridge = """
 
-E.castSkill,E.castSkillFast,E.collectMapChests,E.collectReadyBosses,E.farmStonesForManual,E.fireSkillRemote=castSkill,castSkillFast,collectMapChests,collectReadyBosses,farmStonesForManual,fireSkillRemote
-E.hasReadyMapChest,E.isBossMob,E.isCharSkillReady,E.pickFastestStatToFarm,E.refreshSkillMeta,E.shouldFarmStonesForManual=hasReadyMapChest,isBossMob,isCharSkillReady,pickFastestStatToFarm,refreshSkillMeta,shouldFarmStonesForManual
-E.trainAtStation,E.trainWithTool,E.tryBreakthrough=trainAtStation,trainWithTool,tryBreakthrough"""
+E.SAFEZONE_SHRINE_POS,E.castSkill,E.castSkillFast,E.collectMapChests,E.collectReadyBosses,E.ensureCombatBuffs=SAFEZONE_SHRINE_POS,castSkill,castSkillFast,collectMapChests,collectReadyBosses,ensureCombatBuffs
+E.farmStonesForManual,E.fireSkillRemote,E.getUnlockedStations,E.hasReadyMapChest,E.isBossMob,E.isCharSkillReady,E.pickFastestStatToFarm=farmStonesForManual,fireSkillRemote,getUnlockedStations,hasReadyMapChest,isBossMob,isCharSkillReady,pickFastestStatToFarm
+E.refreshSkillMeta,E.setCombatBlock,E.shouldFarmStonesForManual,E.stopCombatBuffs,E.trainAtStation,E.trainWithTool=refreshSkillMeta,setCombatBlock,shouldFarmStonesForManual,stopCombatBuffs,trainAtStation,trainWithTool
+E.tryBreakthrough=tryBreakthrough"""
 
 p6_head = """local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,R,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoSaveNearestShrine=E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.R,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoSaveNearestShrine
-local autoUpgradeMeridians,castSkill,castSkillFast,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses=E.autoUpgradeMeridians,E.castSkill,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses
-local ensureCaveState,ensureFlight,equipBestManual,equipBestRoots,farmStonesForManual,fireSkillRemote,getChar,getDangerMobs=E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.equipBestRoots,E.farmStonesForManual,E.fireSkillRemote,E.getChar,E.getDangerMobs
-local hasReadyMapChest,isBossMob,isCavePos,isCharSkillReady,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash=E.hasReadyMapChest,E.isBossMob,E.isCavePos,E.isCharSkillReady,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash
-local isLegitAnchor,leaveStation,lp,maybeMeasureStele,pickFastestStatToFarm,rayCollidable,rayFloor,refreshSkillMeta=E.isLegitAnchor,E.leaveStation,E.lp,E.maybeMeasureStele,E.pickFastestStatToFarm,E.rayCollidable,E.rayFloor,E.refreshSkillMeta
-local rescueIfUnderground,resolvePath,safeInvoke,shouldFarmStonesForManual,state,syncAutoPausePills,talkToNpc,toVec3=E.rescueIfUnderground,E.resolvePath,E.safeInvoke,E.shouldFarmStonesForManual,E.state,E.syncAutoPausePills,E.talkToNpc,E.toVec3
-local touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
+local CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,R,SAFEZONE_SHRINE_POS,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots=E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.R,E.SAFEZONE_SHRINE_POS,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots
+local autoSaveNearestShrine,autoUpgradeMeridians,castSkill,castSkillFast,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests=E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.castSkill,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests
+local collectReadyBosses,ensureCaveState,ensureCombatBuffs,ensureFlight,equipBestManual,equipBestRoots,farmStonesForManual,fireSkillRemote=E.collectReadyBosses,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.equipBestManual,E.equipBestRoots,E.farmStonesForManual,E.fireSkillRemote
+local getChar,getDangerMobs,getUnlockedStations,hasReadyMapChest,isBossMob,isCavePos,isCharSkillReady,isFlyingNow,isInCaveNow=E.getChar,E.getDangerMobs,E.getUnlockedStations,E.hasReadyMapChest,E.isBossMob,E.isCavePos,E.isCharSkillReady,E.isFlyingNow,E.isInCaveNow
+local isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor,leaveStation,lp,maybeMeasureStele,pickFastestStatToFarm,rayCollidable=E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor,E.leaveStation,E.lp,E.maybeMeasureStele,E.pickFastestStatToFarm,E.rayCollidable
+local rayFloor,refreshSkillMeta,rescueIfUnderground,resolvePath,safeInvoke,setCombatBlock,shouldFarmStonesForManual,state=E.rayFloor,E.refreshSkillMeta,E.rescueIfUnderground,E.resolvePath,E.safeInvoke,E.setCombatBlock,E.shouldFarmStonesForManual,E.state
+local stopCombatBuffs,syncAutoPausePills,talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo=E.stopCombatBuffs,E.syncAutoPausePills,E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo
+local triggerPrompt,tryBreakthrough=E.triggerPrompt,E.tryBreakthrough
 
 """
 
