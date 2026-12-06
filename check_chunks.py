@@ -16,14 +16,14 @@ exported = set()
 m_env = re.search(r"getgenv\(\)\.__TocEnv\s*=\s*\{(.*?)\n\}", (d / "toc_auto_quest.lua").read_text(encoding="utf-8"), re.S)
 if m_env:
     exported.update(re.findall(r"\b([A-Za-z_]\w*)\s*=", m_env.group(1)))
-for fn in ["toc_part2.lua", "toc_part3.lua", "toc_part4.lua", "toc_part5.lua", "toc_part6.lua"]:
+for fn in ["toc_part2.lua", "toc_part3.lua", "toc_part4.lua", "toc_part5.lua", "toc_part6.lua", "toc_part7.lua"]:
     txt = (d / fn).read_text(encoding="utf-8")
     for line in txt.splitlines():
         if line.startswith("E.") and "=" in line:
             exported.update(re.findall(r"E\.([A-Za-z_]\w*)", line.split("=")[0]))
 
 # Better: inspect each chunk independently with per-chunk local scope + check every identifier >= 1 call or reference
-for fn in ["toc_auto_quest.lua", "toc_part2.lua", "toc_part3.lua", "toc_part4.lua", "toc_part5.lua", "toc_part6.lua"]:
+for fn in ["toc_auto_quest.lua", "toc_part2.lua", "toc_part3.lua", "toc_part4.lua", "toc_part5.lua", "toc_part6.lua", "toc_part7.lua"]:
     txt = (d / fn).read_text(encoding="utf-8")
     # check all E.foo reads in header
     e_reads = set(re.findall(r"\bE\.([A-Za-z_]\w*)\b", "\n".join(txt.splitlines()[:25])))
