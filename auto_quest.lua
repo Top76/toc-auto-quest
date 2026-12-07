@@ -81,6 +81,7 @@ local R = {
     BreakthroughResult = Remotes:FindFirstChild("BreakthroughResult"),
     RealmStageReached = Remotes:FindFirstChild("RealmStageReached"),
     ManualEquipResult = Remotes:FindFirstChild("ManualEquipResult"),
+    BossAnnouncement = Remotes:FindFirstChild("BossAnnouncement"),
 }
 
 local RARITY_RANK = {Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Secret = 6, Divine = 7}
@@ -133,7 +134,13 @@ local state = {
     autoSectFree = true,
     autoCombineMaps = true,
     autoRefineManuals = false,
-    skipLowChestsAtEndgame = true,
+    skipLowChestsAtEndgame = false,
+    chestCfgVer = (_prevSt and tonumber(_prevSt.chestCfgVer)) or 2,
+    bossHuntMode = (_prevSt and (_prevSt.bossHuntMode == "Selected" or _prevSt.bossHuntMode == "Missing")) and _prevSt.bossHuntMode or "Selected",
+    bossIncludeCave = not (_prevSt and _prevSt.bossIncludeCave == false),
+    bossFilter = _prevSt and type(_prevSt.bossFilter) == "table" and _prevSt.bossFilter or nil,
+    _bossSpawnDirty = false,
+    _chestSpawnDirty = false,
     qiPillChoice = _prevSt and _prevSt.qiPillChoice or "Auto",
     bodyPillChoice = _prevSt and _prevSt.bodyPillChoice or "Auto",
     pillFallbackAuto = (_prevSt and _prevSt.pillFallbackAuto == true) or false,
@@ -227,6 +234,7 @@ local state = {
     lastSectCheck = 0,
     lastMiscCheck = 0,
     lastRefineCheck = 0,
+    lastMaintAt = 0,
     lastAntiAfkPulseAt = 0,
     antiAfkPulseCount = 0,
 }
@@ -365,6 +373,67 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
         end
     end))
 end
+
+local function bindInstantSpawnWatchers()
+    local wi = workspace:FindFirstChild("WorldInheritance")
+    if wi then
+        table.insert(state.conns, wi.ChildAdded:Connect(function()
+            if not state.running then return end
+            state._chestSpawnDirty = true
+            state._chestReadyHint = true
+            state.lastChestCheck = 0
+        end))
+        table.insert(state.conns, wi.ChildRemoved:Connect(function()
+            if not state.running then return end
+            state._chestSpawnDirty = true
+            state.lastChestCheck = 0
+        end))
+    end
+    local bq = workspace:FindFirstChild("BuriedQi")
+    if bq then
+        table.insert(state.conns, bq.ChildAdded:Connect(function()
+            if not state.running then return end
+            state._chestSpawnDirty = true
+            state._chestReadyHint = true
+            state.lastChestCheck = 0
+        end))
+    end
+    local qsF = ReplicatedStorage:FindFirstChild("QiSense")
+    local presF = qsF and qsF:FindFirstChild("Presences")
+    if presF then
+        table.insert(state.conns, presF.ChildAdded:Connect(function()
+            if not state.running then return end
+            state._chestSpawnDirty = true
+            state._chestReadyHint = true
+            state.lastChestCheck = 0
+            state._bossSpawnDirty = true
+        end))
+        table.insert(state.conns, presF.ChildRemoved:Connect(function()
+            if not state.running then return end
+            state._chestSpawnDirty = true
+            state.lastChestCheck = 0
+        end))
+    end
+    local w1F = workspace:FindFirstChild("World1")
+    local msF = w1F and w1F:FindFirstChild("MobSpawns")
+    local amF = msF and msF:FindFirstChild("ActiveMobs")
+    if amF then
+        table.insert(state.conns, amF.ChildAdded:Connect(function(m)
+            if not state.running then return end
+            local rk = tostring(m:GetAttribute("MobRank") or "")
+            if rk ~= "Mob" then
+                state._bossSpawnDirty = true
+            end
+        end))
+    end
+    if R.BossAnnouncement then
+        table.insert(state.conns, R.BossAnnouncement.OnClientEvent:Connect(function()
+            if not state.running then return end
+            state._bossSpawnDirty = true
+        end))
+    end
+end
+bindInstantSpawnWatchers()
 
 local function sendAntiAfkPulse()
     state.lastAntiAfkPulseAt = os.clock()
@@ -1547,7 +1616,7 @@ local function getDangerMobs(ignoredMob)
     local list = {}
     if am then
         for _, m in ipairs(am:GetChildren()) do
-            if m ~= ignoredMob then
+            if m ~= ignoredMob and m:GetAttribute("RootedInWard") ~= true and m:GetAttribute("MobInvulnerable") ~= true then
                 local mh = m:FindFirstChildOfClass("Humanoid")
                 local mr = m:FindFirstChild("HumanoidRootPart")
                 if mh and mh.Health > 0 and mr then
@@ -3793,8 +3862,6 @@ local function analyzePhaseStrategy(cur, activeTarget, dest, wallExclude, ground
     }
 end
 
-local ensureCaveState
-
 local function findOpenLandingNearRoof(dest, fromPos, wallExclude, groundExclude, keepFlyingOpt)
     local roofHit = rayCeiling(dest + Vector3.new(0, 1.5, 0), 120, groundExclude)
         or rayFloor(dest + Vector3.new(0, 120, 0), -110, groundExclude)
@@ -3859,7 +3926,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
     if not _skipCaveCheck then
         local wantCave = isCavePos(dest)
         if wantCave ~= isInCaveNow() then
-            local ecs = ensureCaveState or (getgenv().__TocEnv and getgenv().__TocEnv.ensureCaveState)
+            local ecs = getgenv().__TocEnv and getgenv().__TocEnv.ensureCaveState
             if not ecs or not ecs(wantCave, stopCond) then
                 return false
             end
@@ -5410,7 +5477,7 @@ local function findCaveArchPrompt(wantExit)
     return nil
 end
 
-ensureCaveState = function(wantInCave, stopCond)
+local function ensureCaveState(wantInCave, stopCond)
     if (lp:GetAttribute("InCave") == true) == wantInCave and ProximityPromptService.Enabled then
         return true
     end
@@ -8507,16 +8574,25 @@ local function pickFastestStatToFarm(bInfo)
 end
 
 local BOSS_DROP_DEFS = {
-    {mob = "HeartDemon", cave = false, minHpRatio = 0.25, cd = 90, titles = {"UnshakenDaoHeart"}, skills = {"RiftSlash", "DharmaAvatar", "RiftTear"}, blood = {"HeartDemon", "WhiteTiger", "AzureDragon"}},
-    {mob = "AzureDragon", cave = false, minHpRatio = 0.25, cd = 90, titles = {"AzureDragonSlayer"}, skills = {"HeavenlyThunder", "AzureSword"}, blood = {"AzureDragon", "VermillionBird"}},
-    {mob = "SwordPatriarch", cave = false, minHpRatio = 0.25, cd = 90, blood = {"Celestial", "AzureDragon", "WhiteTiger", "VermillionBird"}},
-    {mob = "Xuemang", variants = {"SeaSerpent"}, cave = true, minHpRatio = 0.22, cd = 90, fallbackPos = Vector3.new(-24494, 513, 309), titles = {"BloodMistSlayer"}, blood = {"BloodMistPython", "VermillionBird", "TideStalker"}},
-    {mob = "SwordMasterBao", cave = false, minHpRatio = 0.25, cd = 90, titles = {"SwordHeart"}, blood = {"WhiteTiger", "Celestial", "NineTailedFox"}},
-    {mob = "GiftedSwordDisciple", cave = false, minHpRatio = 0.25, cd = 90, titles = {"SwordHeart"}, blood = {"Celestial"}},
-    {mob = "TideStalker", cave = true, minHpRatio = 0.25, cd = 90, fallbackPos = Vector3.new(-23750, 535, 650), titles = {"TideWalker"}, blood = {"TideStalker"}},
-    {mob = "BanditBossZheng", cave = false, minHpRatio = 0.25, cd = 150, onlyMissing = true, titles = {"BanditKing"}, blood = {"SpiritWolf"}},
-    {mob = "RogueSectLeader", cave = false, minHpRatio = 0.25, cd = 150, onlyMissing = true, blood = {"HeartDemon"}},
+    {mob = "HeartDemon", name = "Heart Demon", tier = "SuperBoss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-1712, 152, -386), titles = {"UnshakenDaoHeart"}, skills = {"RiftSlash", "DharmaAvatar", "RiftTear"}, blood = {"HeartDemon", "WhiteTiger", "AzureDragon"}},
+    {mob = "AzureDragon", name = "Qinglong, Azure Dragon", tier = "SuperBoss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1002, 94, -60), titles = {"AzureDragonSlayer"}, skills = {"HeavenlyThunder", "AzureSword"}, blood = {"AzureDragon", "VermillionBird"}},
+    {mob = "SwordPatriarch", name = "Zhenyu, Sword Patriarch", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1000, 93, -124), blood = {"Celestial", "AzureDragon", "WhiteTiger", "VermillionBird"}},
+    {mob = "PuppetMaster", name = "Puppet Master", tier = "Boss", cave = true, wardBoss = true, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-24790, 509, 1270), titles = {"PuppetBreaker"}},
+    {mob = "Xuemang", name = "Canglan, Sea Serpent", variants = {"SeaSerpent"}, tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-24470, 518, 250), titles = {"BloodMistSlayer"}, blood = {"BloodMistPython", "VermillionBird", "TideStalker"}},
+    {mob = "SwordMasterBao", name = "Swordmaster, Bao", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1236, 232, -232), titles = {"SwordHeart"}, blood = {"WhiteTiger", "Celestial", "NineTailedFox"}},
+    {mob = "TideStalker", name = "Tide Stalker", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-23770, 532, 700), titles = {"TideWalker"}, blood = {"TideStalker"}},
+    {mob = "GiftedSwordDisciple", name = "Gifted Sword Disciple", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(1001, 108, 108), titles = {"SwordHeart"}, blood = {"Celestial"}},
+    {mob = "BloodMistPython", name = "Blood Mist Python", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-23355, 556, 490), blood = {"BloodMistPython"}},
+    {mob = "SpiritWolf", name = "Corrupted Sword Wolf", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-1006, 66, 275), blood = {"SpiritWolf", "NineTailedFox"}},
+    {mob = "RogueSectLeader", name = "Rogue Sect Leader", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-214, 103, -334), onlyMissing = true, blood = {"HeartDemon"}},
+    {mob = "BanditBossZheng", name = "Bandit Boss, Zheng", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(14, 115, -203), onlyMissing = true, titles = {"BanditKing"}, blood = {"SpiritWolf"}},
 }
+local function isBossSelected(def)
+    if type(state.bossFilter) ~= "table" then return def.defaultOn == true end
+    local v = state.bossFilter[def.mob]
+    if v == nil then return def.defaultOn == true end
+    return v == true
+end
 
 local function getDropNeedSnapshot()
     local now, prev = os.clock(), state.dropNeedSnap
@@ -8557,23 +8633,28 @@ local function getDropNeedSnapshot()
 end
 
 local function collectReadyBosses(allowCave)
-    local _, myHum = getChar()
+    local _, myHum, myHrp = getChar()
     if not myHum or myHum.Health <= 0 then return {} end
     local myHp = myHum.MaxHealth
     local am = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("MobSpawns") and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")
-    if not am then return {} end
+    local pres = ReplicatedStorage:FindFirstChild("QiSense") and ReplicatedStorage.QiSense:FindFirstChild("Presences")
+    if not am and not pres then return {} end
     local now = os.clock()
     local inCave = isInCaveNow()
-    if allowCave == nil then
-        allowCave = inCave or (now - (state.lastCaveBossHunt or 0) >= 150)
-    end
+    local mode = state.bossHuntMode or "Selected"
     local snap = getDropNeedSnapshot()
     local dangers = getDangerMobs(nil)
     local okTC, TC = pcall(function() return require(ReplicatedStorage.Modules.TitleConfig) end)
     local titleMap = okTC and type(TC) == "table" and TC.Titles or nil
+    local qR = lp.Stats and lp.Stats:FindFirstChild("QiRealm") and tonumber(lp.Stats.QiRealm.Value) or 0
+    local pR = lp.Stats and lp.Stats:FindFirstChild("PhysiqueRealm") and tonumber(lp.Stats.PhysiqueRealm.Value) or 0
+    local myRealm = math.max(qR, pR)
     local out = {}
     for _, def in ipairs(BOSS_DROP_DEFS) do
-        if allowCave or not def.cave then
+        local isMajorBoss = (def.tier == "SuperBoss" or def.tier == "Boss")
+        local caveAllowed = not def.cave or (allowCave ~= false and state.bossIncludeCave ~= false
+            and (allowCave == true or inCave or isMajorBoss or (now - (state.lastCaveBossHunt or 0)) >= 90))
+        if caveAllowed and isBossSelected(def) then
             local needScore, majorNeed, hardNeed = 0, false, false
             for _, tid in ipairs(def.titles or {}) do
                 if not snap.titles[tid] then
@@ -8607,39 +8688,66 @@ local function collectReadyBosses(allowCave)
                     end
                 end
             end
-            if (not inCave or def.cave or majorNeed) and (not def.onlyMissing or needScore >= 25) then
+            local modeOk = (mode == "Selected") or ((not inCave or def.cave or majorNeed) and (not def.onlyMissing or needScore >= 25) and needScore > 0)
+            if modeOk and (state.bossHuntCooldowns[def.mob] or 0) <= now then
                 local mSet = {[def.mob] = true}
                 for _, v in ipairs(def.variants or {}) do mSet[v] = true end
-                local bestMob, bestHp = nil, -1
-                for _, m in ipairs(am:GetChildren()) do
-                    if mSet[m:GetAttribute("MobId")] then
-                        local mh = m:FindFirstChildOfClass("Humanoid")
-                        local mr = m:FindFirstChild("HumanoidRootPart")
-                        if mh and mh.Health > 0 and mh.MaxHealth > bestHp then
-                            local nearDanger = false
-                            if mr then
+                local bestMob, bestHp, bestPos = nil, -1, nil
+                if am then
+                    for _, m in ipairs(am:GetChildren()) do
+                        if mSet[m:GetAttribute("MobId")] then
+                            local mh = m:FindFirstChildOfClass("Humanoid")
+                            local mp = getMobPos(m)
+                            if mh and mh.Health > 0 and mp and mh.MaxHealth > bestHp then
+                                local nearDanger = false
                                 for _, dg in ipairs(dangers) do
-                                    if dg.mob ~= m and ((dg.rank == "SuperBoss" and (mr.Position - dg.pos).Magnitude < 320)
-                                        or (dg.ratio >= 5 and (mr.Position - dg.pos).Magnitude < 125)) then
+                                    local skipWard = def.wardBoss and (tostring(dg.mob:GetAttribute("MobSpawnName") or ""):sub(1, 11) == "AltarPuppet")
+                                    if dg.mob ~= m and not skipWard and ((dg.rank == "SuperBoss" and (mp - dg.pos).Magnitude < 280)
+                                        or (dg.ratio >= 5 and (mp - dg.pos).Magnitude < 115)) then
                                         nearDanger = true
                                         break
                                     end
                                 end
-                            end
-                            if not nearDanger then
-                                bestMob = m
-                                bestHp = mh.MaxHealth
+                                if not nearDanger then
+                                    bestMob = m
+                                    bestHp = mh.MaxHealth
+                                    bestPos = mp
+                                end
                             end
                         end
                     end
                 end
-                    if bestMob then
-                        local cid = tostring(bestMob:GetAttribute("MobId") or bestMob.Name)
-                        if myHp >= bestHp * def.minHpRatio and (state.bossHuntCooldowns[cid] or 0) <= now then
-                            local speedBonus = (bestHp <= myHp * 0.05 and 25) or (bestHp <= myHp * 0.40 and 12 or 0)
-                            table.insert(out, {def = def, mob = bestMob, cid = cid, hp = bestHp, fast = (bestHp <= myHp * 0.45), majorNeed = majorNeed, hardNeed = hardNeed, score = needScore + speedBonus})
+                local presCand, presPos = nil, nil
+                if not bestMob and pres then
+                    for _, cfg in ipairs(pres:GetChildren()) do
+                        if cfg:GetAttribute("Kind") == "Boss" and mSet[cfg:GetAttribute("MobId")] then
+                            local pRealm = tonumber(cfg:GetAttribute("Realm")) or 0
+                            local ppPos = toVec3(cfg:GetAttribute("Position")) or def.fallbackPos
+                            if ppPos and myRealm + 1 >= pRealm then
+                                presCand = cfg
+                                presPos = ppPos
+                                bestHp = myHp
+                                break
+                            end
                         end
                     end
+                end
+                if bestMob or presCand then
+                    local cid = bestMob and tostring(bestMob:GetAttribute("MobId") or def.mob) or def.mob
+                    local targetPos = bestPos or presPos or def.fallbackPos
+                    local cdUntil = math.max(state.bossHuntCooldowns[cid] or 0, state.bossHuntCooldowns[def.mob] or 0)
+                    if (not bestMob or myHp >= bestHp * def.minHpRatio) and cdUntil <= now then
+                        local tierScore = (def.tier == "SuperBoss" and 120) or (def.tier == "Boss" and 90) or 30
+                        local speedBonus = (bestHp <= myHp * 0.05 and 25) or (bestHp <= myHp * 0.40 and 12 or 0)
+                        local caveBonus = (def.cave == inCave) and 20 or 0
+                        local distPen = (myHrp and targetPos) and math.min(25, (targetPos - myHrp.Position).Magnitude * 0.004) or 0
+                        table.insert(out, {
+                            def = def, mob = bestMob, presence = presCand, pos = targetPos, cid = cid, hp = bestHp,
+                            fast = (bestHp <= myHp * 0.45), majorNeed = majorNeed, hardNeed = hardNeed,
+                            score = tierScore + needScore + speedBonus + caveBonus - distPen,
+                        })
+                    end
+                end
             end
         end
     end
@@ -8661,26 +8769,23 @@ end
 
 local function hasReadyOpBossHunt(forTrainInterrupt)
     if not state.autoBossHunt or state.bossRecovery or isInTrialOrBreakthrough() then return false end
-    local elapsed = os.clock() - (state.lastBossHunt or 0)
-    local minCd = forTrainInterrupt and 240 or 90
-    if elapsed < minCd then
-        if not forTrainInterrupt or elapsed < 120 then return false end
-        for _, item in ipairs(collectReadyBosses(nil)) do
-            if item.hardNeed then return true end
-        end
-        return false
-    end
     local list = collectReadyBosses(nil)
+    if #list == 0 then return false end
+    if (state.bossHuntMode or "Selected") == "Selected" then
+        return true
+    end
     if forTrainInterrupt then
+        local elapsed = os.clock() - (state.lastBossHunt or 0)
         local caveElapsed = os.clock() - (state.lastCaveBossHunt or 0)
         for _, item in ipairs(list) do
-            if item.majorNeed and (not item.def.cave or caveElapsed >= 240) then
+            if item.hardNeed and elapsed >= 60 then return true end
+            if item.majorNeed and elapsed >= 120 and (not item.def.cave or caveElapsed >= 150) then
                 return true
             end
         end
         return false
     end
-    return #list > 0
+    return true
 end
 
 local function shouldFarmStonesForManual()
@@ -8817,6 +8922,46 @@ local function isChestAllowed(tierKey, isGuarded)
     return cf[tierKey or "T1"] == true
 end
 
+local function findChestModelNear(pos, pathHint)
+    local wi = workspace:FindFirstChild("WorldInheritance")
+    if pos and wi then
+        local bestM, bestD = nil, 32
+        for _, ch in ipairs(wi:GetChildren()) do
+            if ch:IsA("Model") then
+                local body = ch:FindFirstChild("Body")
+                local cp = (body and body:IsA("BasePart") and body.Position) or ch:GetPivot().Position
+                if cp then
+                    local d = (cp - pos).Magnitude
+                    if d <= bestD then
+                        bestD = d
+                        bestM = ch
+                    end
+                end
+            end
+        end
+        return bestM
+    end
+    return pathHint and resolvePath(pathHint) or nil
+end
+
+local function isEndgameChestSkipped(tierNum, isBuried, trainMult)
+    if isBuried or state.skipLowChestsAtEndgame ~= true or not tierNum or tierNum < 1 or tierNum > 3 then
+        return false
+    end
+    local jadeCur = tonumber(lp:GetAttribute("InheritanceJade")) or 0
+    local jadeCap = tonumber(lp:GetAttribute("InheritanceJadeCap")) or 5
+    if jadeCap <= 0 or jadeCur < jadeCap then return false end
+    local effMult = math.max(tonumber(trainMult) or 0, tonumber(state.activeTrainMult) or 0, tonumber(state.peakTrainMult) or 0)
+    if effMult < 1000000 and os.clock() - (state.peakTrainMultAt or 0) >= 60 then
+        state.peakTrainMultAt = os.clock()
+        local bestQ = getUnlockedStations("Qi", nil, true)[1]
+        local bestP = getUnlockedStations("Physique", nil, true)[1]
+        state.peakTrainMult = math.max(state.peakTrainMult or 0, bestQ and tonumber(bestQ.mult) or 0, bestP and tonumber(bestP.mult) or 0)
+        effMult = math.max(effMult, state.peakTrainMult)
+    end
+    return effMult >= 1000000
+end
+
 local function scanLiveMapChests()
     local _, _, myHrp = getChar()
     local now, srvNow = os.clock(), workspace:GetServerTimeNow()
@@ -8843,6 +8988,8 @@ local function scanLiveMapChests()
                     stText = "Sealed Event"
                 elseif not isChestAllowed(tKey, isGuarded) then
                     stText = "Filtered Out"
+                elseif isEndgameChestSkipped(tierNum, false, nil) then
+                    stText = "Skipped (Jade Cap)"
                 elseif (state.chestCooldowns[key] or 0) > now then
                     stText = "Cooldown"
                 elseif isGuarded then
@@ -8863,8 +9010,8 @@ local function scanLiveMapChests()
         for _, cfg in ipairs(pres:GetChildren()) do
             if cfg:GetAttribute("Kind") == "Chest" then
                 local pathTarget = cfg:GetAttribute("Path")
-                local m = pathTarget and resolvePath(pathTarget) or nil
                 local pos = toVec3(cfg:GetAttribute("Position"))
+                local m = findChestModelNear(pos, pathTarget)
                 if not pos and m then
                     local body = m:FindFirstChild("Body")
                     pos = (body and body:IsA("BasePart") and body.Position) or (m:IsA("Model") and m:GetPivot().Position) or (m:IsA("BasePart") and m.Position) or nil
@@ -8882,7 +9029,12 @@ local function scanLiveMapChests()
                     local nmHint = cfg:GetAttribute("Name") or cfg.Name
                     local tKey, tierNum, tLabel, jade, tColor = classifyChest(m, nmHint, pathTarget, false)
                     local isEv = (cfg.Name == "SealEvent") or (pathTarget ~= nil and pathTarget:find("SealEvent", 1, true) ~= nil)
-                    local stText = isEv and "Sealed Event" or (isChestAllowed(tKey, false) and "Ready (Far)" or "Filtered Out")
+                    local key = pos and string.format("QP:%s:%d:%d", cfg.Name, math.floor(pos.X + 0.5), math.floor(pos.Z + 0.5)) or nil
+                    local stText = isEv and "Sealed Event"
+                        or (not isChestAllowed(tKey, false) and "Filtered Out")
+                        or (isEndgameChestSkipped(tierNum, false, nil) and "Skipped (Jade Cap)")
+                        or (key and (state.chestCooldowns[key] or 0) > now and "Cooldown")
+                        or "Ready (Far)"
                     table.insert(out, {
                         name = tostring(nmHint), tierKey = tKey, tier = tierNum, tierLabel = tLabel, jade = jade, color = tColor,
                         dist = calcDist(pos), status = stText, sealedEvent = isEv,
@@ -8923,22 +9075,20 @@ local function getReadyMapChests(trainMult)
     local jadeCur = tonumber(lp:GetAttribute("InheritanceJade")) or 0
     local jadeCap = tonumber(lp:GetAttribute("InheritanceJadeCap")) or 5
     local jadeCapped = (jadeCap > 0) and (jadeCur >= jadeCap)
-    local effTrainMult = math.max(tonumber(trainMult) or 0, tonumber(state.activeTrainMult) or 0, tonumber(state.peakTrainMult) or 0)
-    if jadeCapped and (state.skipLowChestsAtEndgame ~= false) and effTrainMult < 1000000 and (now - (state.peakTrainMultAt or 0) >= 60) then
-        state.peakTrainMultAt = now
-        local bestQ = getUnlockedStations("Qi", nil, true)[1]
-        local bestP = getUnlockedStations("Physique", nil, true)[1]
-        local bestM = math.max(bestQ and tonumber(bestQ.mult) or 0, bestP and tonumber(bestP.mult) or 0)
-        state.peakTrainMult = math.max(state.peakTrainMult or 0, bestM)
-        effTrainMult = math.max(effTrainMult, state.peakTrainMult)
-    end
-    local skipLowAtEndgame = jadeCapped and (state.skipLowChestsAtEndgame ~= false) and (effTrainMult >= 1000000)
     local dangers = getDangerMobs(nil)
     local am = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("MobSpawns") and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")
     local list, seenPos = {}, {}
 
+    local inCaveNow = isInCaveNow()
     local function canVisitPos(pos, ignoreGuards)
-        if not pos or isCavePos(pos) or Vector2.new(pos.X - WORLD_CENTER.X, pos.Z - WORLD_CENTER.Z).Magnitude > maxSurfRad then
+        if not pos then
+            return false
+        end
+        if isCavePos(pos) then
+            if pos.X < -28000 or pos.X > -20000 or pos.Y < 450 then
+                return false
+            end
+        elseif Vector2.new(pos.X - WORLD_CENTER.X, pos.Z - WORLD_CENTER.Z).Magnitude > maxSurfRad then
             return false
         end
         for _, dg in ipairs(dangers) do
@@ -8979,13 +9129,15 @@ local function getReadyMapChests(trainMult)
                         end
                         if safeGuards then
                             local tKey, tier, tLabel, jade = classifyChest(ch, ch.Name, nil, false)
-                            if isChestAllowed(tKey, isGuarded) and not (skipLowAtEndgame and tier >= 1 and tier <= 3) then
+                            if isChestAllowed(tKey, isGuarded) and not isEndgameChestSkipped(tier, false, trainMult) then
                                 local dist = (pos - myHrp.Position).Magnitude
                                 local jadeBonus = (jade and not jadeCapped) and 180 or 0
+                                local posCave = isCavePos(pos)
+                                local sameSideBonus = (posCave == inCaveNow) and 120 or 0
                                 table.insert(list, {
-                                    key = key, model = ch, prompt = pp, pos = pos, guarded = isGuarded, dist = dist,
+                                    key = key, model = ch, prompt = pp, pos = pos, inCave = posCave, guarded = isGuarded, dist = dist,
                                     tierKey = tKey, tier = tier, tierLabel = tLabel, jade = jade,
-                                    score = jadeBonus + tier * 35 + (isGuarded and -80 or 200) - dist * 0.03,
+                                    score = jadeBonus + sameSideBonus + tier * 35 + (isGuarded and -80 or 200) - dist * 0.03,
                                 })
                             end
                         else
@@ -9002,8 +9154,8 @@ local function getReadyMapChests(trainMult)
         for _, cfg in ipairs(pres:GetChildren()) do
             if cfg:GetAttribute("Kind") == "Chest" and cfg.Name ~= "SealEvent" then
                 local pathTarget = cfg:GetAttribute("Path")
-                local m = pathTarget and resolvePath(pathTarget) or nil
                 local pos = toVec3(cfg:GetAttribute("Position"))
+                local m = findChestModelNear(pos, pathTarget)
                 if not pos and m then
                     local body = m:FindFirstChild("Body")
                     pos = (body and body:IsA("BasePart") and body.Position) or (m:IsA("Model") and m:GetPivot().Position) or (m:IsA("BasePart") and m.Position) or nil
@@ -9017,14 +9169,16 @@ local function getReadyMapChests(trainMult)
                     if not dup and (not m or (m:IsA("Model") and not isChestUnavailable(m, srvNow))) then
                         local tKey, tierNum, tLabel, jade = classifyChest(m, cfg:GetAttribute("Name") or cfg.Name, pathTarget, false)
                         local isG = (m ~= nil) and ((m:GetAttribute("Guarded") == true and (tonumber(m:GetAttribute("GuardsLeft")) or 0) > 0) or m:GetAttribute("Sealed") == true)
-                        if isChestAllowed(tKey, isG) and not (skipLowAtEndgame and tierNum >= 1 and tierNum <= 3) then
+                        if isChestAllowed(tKey, isG) and not isEndgameChestSkipped(tierNum, false, trainMult) then
                             local dist = (pos - myHrp.Position).Magnitude
                             local jadeBonus = (jade and not jadeCapped) and 180 or 0
+                            local posCave = isCavePos(pos)
+                            local sameSideBonus = (posCave == inCaveNow) and 120 or 0
                             table.insert(list, {
-                                key = key, model = m, path = pathTarget, pos = pos, guarded = isG, dist = dist,
+                                key = key, model = m, presence = cfg, path = pathTarget, pos = pos, inCave = posCave, guarded = isG, dist = dist,
                                 nameHint = cfg:GetAttribute("Name") or cfg.Name,
                                 tierKey = tKey, tier = tierNum, tierLabel = tLabel, jade = jade,
-                                score = jadeBonus + tierNum * 35 + 120 - dist * 0.03,
+                                score = jadeBonus + sameSideBonus + tierNum * 35 + 120 - dist * 0.03,
                             })
                         end
                     end
@@ -9043,9 +9197,11 @@ local function getReadyMapChests(trainMult)
                     local tKey, tierNum, tLabel, jade = classifyChest(part, part.Name, nil, true)
                     if isChestAllowed(tKey, false) then
                         local dist = (pos - myHrp.Position).Magnitude
+                        local posCave = isCavePos(pos)
+                        local sameSideBonus = (posCave == inCaveNow) and 120 or 0
                         table.insert(list, {
-                            key = key, model = part, prompt = part:FindFirstChildWhichIsA("ProximityPrompt"), pos = pos, isBuried = true, dist = dist,
-                            tierKey = tKey, tier = tierNum, tierLabel = tLabel, jade = jade, score = 260 - dist * 0.03,
+                            key = key, model = part, prompt = part:FindFirstChildWhichIsA("ProximityPrompt"), pos = pos, inCave = posCave, isBuried = true, dist = dist,
+                            tierKey = tKey, tier = tierNum, tierLabel = tLabel, jade = jade, score = 260 + sameSideBonus - dist * 0.03,
                         })
                     end
                 end
@@ -9057,17 +9213,29 @@ local function getReadyMapChests(trainMult)
     return list
 end
 
-local function hasReadyMapChest(force, allowDuringRecovery, trainMult)
-    if not state.autoChests or (state.bossRecovery and not allowDuringRecovery) or isInTrialOrBreakthrough() or isInCaveNow() then
+local function hasReadyMapChest(force, allowDuringRecovery, trainMult, inCaveAllowed)
+    if not state.autoChests or (state.bossRecovery and not allowDuringRecovery) or isInTrialOrBreakthrough() then
         state._chestReadyHint = false
         return false
     end
+    local inCave = isInCaveNow()
     local now = os.clock()
-    if not force and not state._chestReadyHint and now - (state.lastChestCheck or 0) < 8 then
+    if not force and not state._chestReadyHint and now - (state.lastChestCheck or 0) < 2.0 then
         return false
     end
     state.lastChestCheck = now
-    local ready = #getReadyMapChests(trainMult) > 0
+    local list = getReadyMapChests(trainMult)
+    local ready = false
+    if inCave then
+        for _, item in ipairs(list) do
+            if item.inCave or (inCaveAllowed and (item.jade or item.isBuried or (item.tier or 0) >= 3 or (now - (state.lastCaveChestExit or 0) >= 90))) then
+                ready = true
+                break
+            end
+        end
+    else
+        ready = #list > 0
+    end
     state._chestReadyHint = ready
     return ready
 end
@@ -9099,19 +9267,36 @@ local function talkToNpc(npcName)
     return false
 end
 
-local function collectMapChests(allowDuringRecovery)
+local function collectMapChests(allowDuringRecovery, allowCaveExit)
     state._chestReadyHint = false
-    if not state.autoChests or (state.bossRecovery and not allowDuringRecovery) or isInTrialOrBreakthrough() or isInCaveNow() then
+    if not state.autoChests or (state.bossRecovery and not allowDuringRecovery) or isInTrialOrBreakthrough() then
         return false
     end
     local openedAny = false
-    for _ = 1, 4 do
+    for _ = 1, 8 do
         touchLoopBeat()
         if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough() then break end
-        local item = getReadyMapChests()[1]
+        local list = getReadyMapChests()
+        local item = nil
+        local curInCave = isInCaveNow()
+        for _, cand in ipairs(list) do
+            if not curInCave or allowCaveExit or cand.inCave then
+                item = cand
+                break
+            end
+        end
         if not item then break end
 
         leaveStation()
+        if curInCave and not item.inCave then
+            state.lastCaveChestExit = os.clock()
+            local gEnvC = getgenv and getgenv().__TocEnv
+            if gEnvC and gEnvC.ensureCaveState then
+                if not gEnvC.ensureCaveState(false, function() return not state.running or not state.autoQuest or not state.autoChests end) then
+                    break
+                end
+            end
+        end
         local gEnv = getgenv and getgenv().__TocEnv
         if item.guarded then
             local fightFn = gEnv and gEnv.fightMobs
@@ -9140,7 +9325,7 @@ local function collectMapChests(allowDuringRecovery)
         end
 
         if item then
-            local targetModel = item.model or (item.path and resolvePath(item.path))
+            local targetModel = item.model or findChestModelNear(item.pos, item.path)
             local rKey, _, rLabel = classifyChest(targetModel, item.nameHint, item.path, item.isBuried)
             local isG = (targetModel ~= nil and not item.isBuried) and ((targetModel:GetAttribute("Guarded") == true and (tonumber(targetModel:GetAttribute("GuardsLeft")) or 0) > 0) or targetModel:GetAttribute("Sealed") == true)
             if not isChestAllowed(rKey, isG) then
@@ -9151,15 +9336,33 @@ local function collectMapChests(allowDuringRecovery)
             end
         end
         if item then
-            local targetModel = item.model or (item.path and resolvePath(item.path))
+            local targetModel = item.model or findChestModelNear(item.pos, item.path)
+            local abortedGone = false
             local function stopCh()
                 if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough() then return true end
-                if item.isBuried then return targetModel ~= nil and not targetModel.Parent end
-                return targetModel ~= nil and isChestUnavailable(targetModel)
+                if item.isBuried then
+                    if targetModel ~= nil and not targetModel.Parent then abortedGone = true; return true end
+                    return false
+                end
+                if (not targetModel or not targetModel.Parent) and item.pos then
+                    targetModel = findChestModelNear(item.pos, item.path)
+                end
+                if targetModel ~= nil and isChestUnavailable(targetModel) then
+                    abortedGone = true
+                    return true
+                end
+                if item.presence and not item.presence.Parent and (not targetModel or not targetModel.Parent) then
+                    abortedGone = true
+                    return true
+                end
+                return false
             end
             travelTo(item.pos + Vector3.new(0, 3.5, -2.5), stopCh)
-            if not targetModel and item.path then
-                targetModel = resolvePath(item.path)
+            if abortedGone then
+                continue
+            end
+            if not targetModel and item.pos then
+                targetModel = findChestModelNear(item.pos, item.path)
             end
             if targetModel then
                 local rKey2, _, rLabel2 = classifyChest(targetModel, item.nameHint, item.path, item.isBuried)
@@ -9193,10 +9396,16 @@ local function collectMapChests(allowDuringRecovery)
                     end
                 end
             end
-            if gotIt then openedAny = true; task.wait(0.25) else state.chestCooldowns[item.key] = os.clock() + 120 end
+            if gotIt then
+                openedAny = true
+                task.wait(0.20)
+            elseif not abortedGone then
+                state.chestCooldowns[item.key] = os.clock() + 90
+            end
         end
     end
     state.lastChestCheck = os.clock()
+    state._chestSpawnDirty = false
     return openedAny
 end
 
@@ -9520,6 +9729,8 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
     local lastCheck = os.clock()
     local lastUnlockCheck = os.clock()
     local lastUpdCheck = os.clock()
+    local lastUrgentBossChk = mountedAt
+    local lastUrgentChestChk = mountedAt
     local lastDangerT = 0
     local didEntryPill = false
     state.activeTrainMult = chosen.mult or 1
@@ -9606,6 +9817,18 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
             lastCheck = os.clock()
             ensurePillBuff(statCap)
         end
+        if nowT - mountedAt >= 0.8 then
+            if state.autoBossHunt and (state._bossSpawnDirty or nowT - lastUrgentBossChk >= 1.2) then
+                state._bossSpawnDirty = false
+                lastUrgentBossChk = nowT
+                if hasReadyOpBossHunt(true) then break end
+            end
+            if state.autoChests and (state._chestSpawnDirty or nowT - lastUrgentChestChk >= 1.5) then
+                state._chestSpawnDirty = false
+                lastUrgentChestChk = nowT
+                if hasReadyMapChest(true, false, chosen.mult, true) then break end
+            end
+        end
         if os.clock() - lastUpdCheck > 18 then
             lastUpdCheck = os.clock()
             local gEnvM = getgenv and getgenv().__TocEnv
@@ -9648,7 +9871,7 @@ periodicTrainMaint = function(statCap, mult)
     if needsHeavensBlessing(statCap) then
         return true
     end
-    return hasAffordableManualUpgrade() or hasReadyOpBossHunt((mult or 1) >= 1000) or shouldFarmStonesForManual() or hasReadyMapChest(false, false, mult)
+    return hasAffordableManualUpgrade() or hasReadyOpBossHunt(true) or shouldFarmStonesForManual() or hasReadyMapChest(true, false, mult, true)
 end
 
 trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zonePreferBest)
@@ -9761,6 +9984,7 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
 
     local mountedAt = os.clock()
     local lastPillT, lastUnlockT, lastUpdT, lastDangerT, zoneInactiveSince, zoneRetryCount = os.clock(), os.clock(), os.clock(), 0, 0, 0
+    local lastUrgentBossChk, lastUrgentChestChk = mountedAt, mountedAt
     if state.running and state.autoQuest and not isInTrialOrBreakthrough() and not stopCond() then
         state.isToolTraining = true
         state.toolTrainingStat = statCap
@@ -9858,6 +10082,18 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
         if nowT - lastPillT > 4 then
             lastPillT = nowT
             ensurePillBuff(statCap)
+        end
+        if nowT - mountedAt >= 0.8 then
+            if state.autoBossHunt and (state._bossSpawnDirty or nowT - lastUrgentBossChk >= 1.2) then
+                state._bossSpawnDirty = false
+                lastUrgentBossChk = nowT
+                if hasReadyOpBossHunt(true) then break end
+            end
+            if state.autoChests and (state._chestSpawnDirty or nowT - lastUrgentChestChk >= 1.5) then
+                state._chestSpawnDirty = false
+                lastUrgentChestChk = nowT
+                if hasReadyMapChest(true, false, zoneInfo and zoneInfo.mult or 1, true) then break end
+            end
         end
         if nowT - lastUpdT > 18 then
             lastUpdT = nowT
@@ -10193,7 +10429,7 @@ local function evadeLethalBossIfNeeded(curMob, opts)
     local p = hrp.Position
     local inSect = gEnv and gEnv.isInsideSectHall and gEnv.isInsideSectHall(p)
     local inSectZone = inSect or (p.X >= 960 and p.X <= 1040 and p.Z >= -142 and p.Z <= -60 and p.Y >= 72 and p.Y <= 120)
-    local dangers = getDangerMobs(curMob)
+    local dangers = getDangerMobs(curMob or state.activeFightMob)
     local dangerNow = lp:GetAttribute("DangerKind") == "Mob"
     local hpDrop = hm.Health < hm.MaxHealth * 0.90
     if trainingChk and lp:GetAttribute("CurrentTrainingStation") ~= nil and not (hm.Health < hm.MaxHealth * 0.95) then
@@ -10326,6 +10562,19 @@ if getgenv and getgenv().__TocEnv then
     getgenv().__TocEnv.evadeLethalBossIfNeeded = evadeLethalBossIfNeeded
 end
 
+local function isWardBreakerFor(wardedMob, wardPos, cand)
+    if not cand or cand == wardedMob then return false end
+    if cand:GetAttribute("MobInvulnerable") == true or cand:GetAttribute("RootedInWard") == true then return false end
+    local spName = tostring(cand:GetAttribute("MobSpawnName") or "")
+    local mId = tostring(cand:GetAttribute("MobId") or "")
+    local cp = getMobPos(cand)
+    if wardedMob:GetAttribute("WorldInheritanceGuard") ~= nil or cand:GetAttribute("WorldInheritanceGuard") ~= nil then
+        return cand:GetAttribute("WorldInheritanceGuard") ~= nil and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 135
+    end
+    return spName:sub(1, 11) == "AltarPuppet"
+        or ((mId == "CorpsePuppet" or mId == "IronCorpse") and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 65)
+end
+
 local function findMatchingMob(mobSet, wantCave, matchFn, ignoreGuardDanger)
     local char, myHum, hrp = getChar()
     if not hrp then return nil end
@@ -10333,10 +10582,35 @@ local function findMatchingMob(mobSet, wantCave, matchFn, ignoreGuardDanger)
     if not am then return nil end
     local dangers = getDangerMobs(nil)
     local myMaxHp = myHum and myHum.MaxHealth or 100000
+    -- If caller didn't supply a matchFn (e.g. a Quest targeting a warded boss), automatically resolve surrounding ward mobs first
+    local wardedTarget, wardedPos = nil, nil
+    if not matchFn then
+        for _, m in ipairs(am:GetChildren()) do
+            local mobId = m:GetAttribute("MobId")
+            if mobSet[mobId] and (m:GetAttribute("RootedInWard") == true or m:GetAttribute("MobInvulnerable") == true) then
+                local mh = m:FindFirstChildOfClass("Humanoid")
+                local mp = getMobPos(m)
+                if mh and mh.Health > 0 and mp and (wantCave == nil or isCavePos(mp) == wantCave) then
+                    wardedTarget = m
+                    wardedPos = mp
+                    break
+                end
+            end
+        end
+    end
     local best, bestScore = nil, math.huge
     for _, m in ipairs(am:GetChildren()) do
         local mobId = m:GetAttribute("MobId")
-        if (matchFn and matchFn(m) or mobSet[mobId]) then
+        local invul = (m:GetAttribute("MobInvulnerable") == true or m:GetAttribute("RootedInWard") == true)
+        local isMatch
+        if matchFn then
+            isMatch = (matchFn(m) == true)
+        elseif wardedTarget then
+            isMatch = isWardBreakerFor(wardedTarget, wardedPos, m)
+        else
+            isMatch = (mobSet[mobId] == true)
+        end
+        if isMatch and not invul then
             local hum = m:FindFirstChildOfClass("Humanoid")
             local mPos = getMobPos(m)
             if hum and hum.Health > 0 and mPos and (wantCave == nil or isCavePos(mPos) == wantCave) then
@@ -10354,7 +10628,7 @@ local function findMatchingMob(mobSet, wantCave, matchFn, ignoreGuardDanger)
                 end
                 if dangerPenalty == 0 then
                     for _, dg in ipairs(dangers) do
-                        if dg.mob ~= m and not (ignoreGuardDanger and dg.mob:GetAttribute("WorldInheritanceGuard") ~= nil) then
+                        if dg.mob ~= m and not (ignoreGuardDanger and (dg.mob:GetAttribute("WorldInheritanceGuard") ~= nil or mobSet[dg.mob:GetAttribute("MobId")])) then
                             local md = (mPos - dg.pos).Magnitude
                             if md < dg.avoidRad then
                                 dangerPenalty = dg.rank == "SuperBoss" and 250000 or 40000
@@ -10398,6 +10672,7 @@ local function resolveMobFallback(obj, wantCave)
 end
 
 local function huntOpBossDrops(allowCave)
+    state._bossSpawnDirty = false
     local gEnv = getgenv and getgenv().__TocEnv
     local fightFn = gEnv and gEnv.fightMobs
     if not fightFn then return false end
@@ -10412,7 +10687,7 @@ local function huntOpBossDrops(allowCave)
     for _, item in ipairs(readyList) do
         touchLoopBeat()
         local def = item.def
-        if (lockCave == nil or lockCave == def.cave) and kills < 3 then
+        if (lockCave == nil or lockCave == def.cave) and kills < 3 and isBossSelected(def) then
             local mSet = {[def.mob] = true}
             for _, v in ipairs(def.variants or {}) do mSet[v] = true end
             local tracked = {}
@@ -10422,28 +10697,84 @@ local function huntOpBossDrops(allowCave)
                     if mh and mh.Health > 0 then tracked[m] = mh end
                 end
             end
-            if next(tracked) then
+            if next(tracked) or (item.presence and item.presence.Parent) then
                 if def.cave then state.lastCaveBossHunt = os.clock() end
                 lockCave = def.cave
-                local candPos = getMobPos(item.mob)
-                local targetPos = candPos or (def.cave and def.fallbackPos or nil)
+                local candPos = (item.mob and getMobPos(item.mob)) or item.pos
+                local targetPos = candPos or def.fallbackPos
                 local killed = false
+                local wardMatchFn
+                if def.wardBoss then
+                    wardMatchFn = function(m)
+                        if m:GetAttribute("MobInvulnerable") == true or m:GetAttribute("RootedInWard") == true then
+                            return false
+                        end
+                        local liveBoss = nil
+                        for tm, tmh in pairs(tracked) do
+                            if tm.Parent and tmh.Health > 0 then liveBoss = tm; break end
+                        end
+                        if not liveBoss then
+                            for _, cand in ipairs(am:GetChildren()) do
+                                if mSet[cand:GetAttribute("MobId")] then
+                                    local ch = cand:FindFirstChildOfClass("Humanoid")
+                                    if ch and ch.Health > 0 then liveBoss = cand; break end
+                                end
+                            end
+                        end
+                        if liveBoss and (liveBoss:GetAttribute("MobInvulnerable") == true or liveBoss:GetAttribute("RootedInWard") == true) then
+                            local bmPos = getMobPos(liveBoss) or targetPos
+                            local wardAlive = false
+                            for _, m2 in ipairs(am:GetChildren()) do
+                                local h2 = m2:FindFirstChildOfClass("Humanoid")
+                                if h2 and h2.Health > 0 and isWardBreakerFor(liveBoss, bmPos, m2) then
+                                    wardAlive = true
+                                    break
+                                end
+                            end
+                            if wardAlive then
+                                return isWardBreakerFor(liveBoss, bmPos, m)
+                            end
+                            return false
+                        end
+                        return mSet[m:GetAttribute("MobId")] == true
+                    end
+                end
                 fightFn({
                     mob = def.mob,
                     variants = def.variants,
+                    inCave = def.cave,
                     targetPosition = targetPos,
-                    text = "Boss Drop Hunt: " .. def.mob,
+                    ignoreGuardDanger = (def.wardBoss == true),
+                    matchFn = wardMatchFn,
+                    text = "Boss Hunt: " .. (def.name or def.mob),
                 }, function()
-                    if not state.running or not state.autoQuest or not state.autoBossHunt then return true end
+                    if not state.running or not state.autoQuest or not state.autoBossHunt or not isBossSelected(def) then return true end
                     for tm, tmh in pairs(tracked) do
                         if not tm.Parent or tmh.Health <= 0 then
                             killed = true
                             return true
                         end
                     end
+                    if not next(tracked) then
+                        for _, m in ipairs(am:GetChildren()) do
+                            if mSet[m:GetAttribute("MobId")] then
+                                local mh = m:FindFirstChildOfClass("Humanoid")
+                                if mh and mh.Health > 0 then tracked[m] = mh end
+                            end
+                        end
+                        if item.presence and not item.presence.Parent and not next(tracked) then
+                            killed = true
+                            return true
+                        end
+                    end
                     return false
                 end, nil)
-                state.bossHuntCooldowns[item.cid] = os.clock() + (def.cd or 90)
+                local cdDur = killed and (def.cd or 8) or (isBossSelected(def) and math.max(60, def.cd or 60) or 0)
+                if cdDur > 0 then
+                    local untilT = os.clock() + cdDur
+                    state.bossHuntCooldowns[item.cid] = untilT
+                    state.bossHuntCooldowns[def.mob] = untilT
+                end
                 if killed then
                     anyKilled = true
                     kills += 1
@@ -10656,10 +10987,19 @@ end
 local SETTINGS_BOOL_KEYS = {
     "autoQuest", "autoPills", "autoPausePills", "autoBreakthrough", "autoManuals", "autoUpgrade",
     "autoSaveShrine", "autoRespawnReturn", "autoFastTravel", "autoFlight", "autoScanAvoid",
-    "autoJumpTravel", "autoNoclip", "autoBossHunt", "autoChests", "autoBlockParry",
+    "autoJumpTravel", "autoNoclip", "autoBossHunt", "bossIncludeCave", "autoChests", "autoBlockParry",
     "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
     "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
 }
+
+local function ensureBossFilterDefaults()
+    state.bossFilter = type(state.bossFilter) == "table" and state.bossFilter or {}
+    for _, def in ipairs(BOSS_DROP_DEFS) do
+        if state.bossFilter[def.mob] == nil then
+            state.bossFilter[def.mob] = (def.defaultOn == true)
+        end
+    end
+end
 
 local function getSettingsFilePath()
     if isfolder and pcall(function() return isfolder("dex-explorer/bridge-files") end) and isfolder("dex-explorer/bridge-files") then
@@ -10673,6 +11013,7 @@ end
 
 local function saveUserSettings()
     if not writefile then return end
+    ensureBossFilterDefaults()
     state.autoNoclip = (state.noclipMode == "Always")
     local payload = {
         noclipMode = state.noclipMode,
@@ -10682,6 +11023,9 @@ local function saveUserSettings()
         endgameQiStation = state.endgameQiStation,
         endgameBodyStation = state.endgameBodyStation,
         chestFilter = state.chestFilter,
+        chestCfgVer = state.chestCfgVer or 2,
+        bossHuntMode = state.bossHuntMode or "Selected",
+        bossFilter = state.bossFilter,
     }
     for _, k in ipairs(SETTINGS_BOOL_KEYS) do
         payload[k] = state[k] == true
@@ -10693,6 +11037,7 @@ local function saveUserSettings()
 end
 
 local function loadUserSettings()
+    ensureBossFilterDefaults()
     if not (isfile and readfile) then return end
     local path = getSettingsFilePath()
     if not pcall(isfile, path) or not isfile(path) then return end
@@ -10704,6 +11049,23 @@ local function loadUserSettings()
         if type(dec[k]) == "boolean" then
             if k ~= "autoQuest" or getgenv().__TocStartPaused ~= true then
                 state[k] = dec[k]
+            end
+        end
+    end
+    local loadedChestVer = tonumber(dec.chestCfgVer) or 0
+    if loadedChestVer < 2 then
+        state.skipLowChestsAtEndgame = false
+        state.chestCfgVer = 2
+    else
+        state.chestCfgVer = loadedChestVer
+    end
+    if dec.bossHuntMode == "Selected" or dec.bossHuntMode == "Missing" then
+        state.bossHuntMode = dec.bossHuntMode
+    end
+    if type(dec.bossFilter) == "table" then
+        for _, def in ipairs(BOSS_DROP_DEFS) do
+            if type(dec.bossFilter[def.mob]) == "boolean" then
+                state.bossFilter[def.mob] = dec.bossFilter[def.mob]
             end
         end
     end
@@ -10737,6 +11099,9 @@ local function loadUserSettings()
                 state.chestFilter[def.key] = dec.chestFilter[def.key]
             end
         end
+    end
+    if loadedChestVer < 2 then
+        saveUserSettings()
     end
 end
 
@@ -10832,7 +11197,9 @@ local function fightMobs(obj, stopCond, questId)
     for _, id in ipairs(obj.variants or {}) do mobSet[id] = true end
 
     local wantCave = false
-    if obj.markerTargetPath and tostring(obj.markerTargetPath):find("NineBendsGrotto") then
+    if obj.inCave ~= nil then
+        wantCave = obj.inCave == true
+    elseif obj.markerTargetPath and tostring(obj.markerTargetPath):find("NineBendsGrotto") then
         wantCave = true
     elseif obj.text and tostring(obj.text):lower():find("nine bends grotto") then
         wantCave = true
@@ -11042,7 +11409,9 @@ local function fightMobs(obj, stopCond, questId)
                     end
                 end
                 while state.running and state.autoQuest and readyHum.Health > 0
-                    and not stopCond() and mob.Parent and mHum.Health > 0 do
+                    and not stopCond() and mob.Parent and mHum.Health > 0
+                    and mob:GetAttribute("RootedInWard") ~= true
+                    and mob:GetAttribute("MobInvulnerable") ~= true do
                     touchLoopBeat()
                     local char, hum, hrp = getChar()
                     if not hrp or not hum or hum ~= readyHum then
@@ -11756,13 +12125,13 @@ local function createGui()
     bodyWrap.BackgroundTransparency = 1
     bodyWrap.Parent = frame
 
-    local tabNames = {"Main", "Pills", "Train", "Chests"}
+    local tabNames = {"Main", "Pills", "Train", "Bosses", "Chests"}
     local tabButtons, tabPages = {}, {}
     local activeTab = "Main"
 
     for _, tName in ipairs(tabNames) do
         local tb = Instance.new("TextButton")
-        tb.Size = UDim2.new(0.25, -3, 1, 0)
+        tb.Size = UDim2.new(0.2, -4, 1, 0)
         tb.Font = Enum.Font.GothamBold
         tb.TextSize = 11
         tb.Text = tName
@@ -11885,6 +12254,9 @@ local function createGui()
                     pcall(syncAutoPausePills)
                 elseif key == "autoChests" and state[key] then
                     state.lastChestCheck = 0
+                    state._chestSpawnDirty = true
+                elseif key == "autoBossHunt" and state[key] then
+                    state._bossSpawnDirty = true
                 elseif key == "autoBlessing" and state[key] then
                     state.lastBlessingAttempt = 0
                 elseif key == "autoSectFree" and state[key] then
@@ -12099,8 +12471,185 @@ local function createGui()
         end
     end
 
+    local function scanLiveBosses()
+        local _, myHum, myHrp = getChar()
+        local myHp = myHum and myHum.MaxHealth or 0
+        local now, srvNow = os.clock(), workspace:GetServerTimeNow()
+        local am = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("MobSpawns") and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")
+        local pres = ReplicatedStorage:FindFirstChild("QiSense") and ReplicatedStorage.QiSense:FindFirstChild("Presences")
+        local ms = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("MobSpawns")
+        local aliveById, nextSpawnById = {}, {}
+        if am then
+            for _, m in ipairs(am:GetChildren()) do
+                local mid = m:GetAttribute("MobId")
+                local mh = m:FindFirstChildOfClass("Humanoid")
+                local mp = getMobPos(m)
+                if mid and mh and mh.Health > 0 then
+                    local d = (myHrp and mp) and math.floor((mp - myHrp.Position).Magnitude + 0.5) or -1
+                    local prev = aliveById[mid]
+                    if not prev or (d >= 0 and (prev.dist < 0 or d < prev.dist)) then
+                        aliveById[mid] = {dist = d, hp = mh.MaxHealth}
+                    end
+                end
+            end
+        end
+        if pres then
+            for _, cfg in ipairs(pres:GetChildren()) do
+                if cfg:GetAttribute("Kind") == "Boss" then
+                    local mid = cfg:GetAttribute("MobId")
+                    if mid and not aliveById[mid] then
+                        local pp = toVec3(cfg:GetAttribute("Position"))
+                        local d = (myHrp and pp) and math.floor((pp - myHrp.Position).Magnitude + 0.5) or -1
+                        aliveById[mid] = {dist = d, hp = 0}
+                    end
+                end
+            end
+        end
+        if ms then
+            for _, sp in ipairs(ms:GetDescendants()) do
+                if sp ~= am and not sp:IsDescendantOf(am) then
+                    local mid = sp:GetAttribute("MobId")
+                    local nextAt = tonumber(sp:GetAttribute("NextSpawnAt"))
+                    if mid and nextAt and nextAt > srvNow then
+                        local rem = math.floor(nextAt - srvNow)
+                        if not nextSpawnById[mid] or rem < nextSpawnById[mid] then
+                            nextSpawnById[mid] = rem
+                        end
+                    end
+                end
+            end
+        end
+        local res = {}
+        for _, def in ipairs(BOSS_DROP_DEFS) do
+            local al = aliveById[def.mob]
+            if not al and def.variants then
+                for _, v in ipairs(def.variants) do
+                    if aliveById[v] then al = aliveById[v]; break end
+                end
+            end
+            local cdRem = math.max(0, math.floor((state.bossHuntCooldowns[def.mob] or 0) - now))
+            local tooStrong = (al ~= nil and al.hp > 0 and myHp > 0 and myHp < al.hp * def.minHpRatio)
+            res[def.mob] = {
+                alive = (al ~= nil),
+                dist = al and al.dist or -1,
+                tooStrong = tooStrong,
+                nextIn = nextSpawnById[def.mob],
+                cdRem = cdRem,
+            }
+        end
+        return res
+    end
+
+    local function buildBossesTab()
+        local pg = tabPages.Bosses
+        local prevPos = pg.CanvasPosition
+        clearPage(pg)
+        ensureBossFilterDefaults()
+        local ord = 0
+        local function nxt() ord += 1; return ord end
+
+        local bAB = mkBtn(pg, nxt(), "Auto Hunt Bosses: " .. (state.autoBossHunt and "ON" or "OFF"), 24,
+            state.autoBossHunt and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(70, 70, 82))
+        bAB.Activated:Connect(function()
+            state.autoBossHunt = not state.autoBossHunt
+            if state.autoBossHunt then state._bossSpawnDirty = true end
+            saveUserSettings(); refreshMainToggles(); buildBossesTab()
+        end)
+
+        local isSelMode = ((state.bossHuntMode or "Selected") == "Selected")
+        local bHMode = mkBtn(pg, nxt(), "Hunt Mode: " .. (isSelMode and "SELECTED (ALL SPAWNS)" or "MISSING DROPS ONLY"), 24,
+            isSelMode and Color3.fromRGB(52, 120, 150) or Color3.fromRGB(160, 110, 42))
+        bHMode.Activated:Connect(function()
+            state.bossHuntMode = isSelMode and "Missing" or "Selected"
+            state._bossSpawnDirty = true
+            saveUserSettings(); buildBossesTab()
+        end)
+
+        local bCave = mkBtn(pg, nxt(), "Include Cave Bosses: " .. (state.bossIncludeCave ~= false and "ON" or "OFF"), 24,
+            state.bossIncludeCave ~= false and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(125, 65, 65))
+        bCave.Activated:Connect(function()
+            state.bossIncludeCave = (state.bossIncludeCave == false)
+            state._bossSpawnDirty = true
+            saveUserSettings(); buildBossesTab()
+        end)
+
+        local rPre = mkRow(pg, nxt(), 22)
+        local bMaj = mkBtn(rPre, 1, "Major (6)", 22, Color3.fromRGB(58, 78, 112))
+        bMaj.Size = UDim2.new(0.26, -2, 1, 0)
+        bMaj.Activated:Connect(function()
+            for _, def in ipairs(BOSS_DROP_DEFS) do state.bossFilter[def.mob] = (def.defaultOn == true) end
+            state.bossHuntCooldowns = {}; state._bossSpawnDirty = true
+            saveUserSettings(); buildBossesTab()
+        end)
+        local bAll = mkBtn(rPre, 2, "All (12)", 22, Color3.fromRGB(64, 110, 86))
+        bAll.Size = UDim2.new(0.24, -2, 1, 0)
+        bAll.Activated:Connect(function()
+            for _, def in ipairs(BOSS_DROP_DEFS) do state.bossFilter[def.mob] = true end
+            state.bossHuntCooldowns = {}; state._bossSpawnDirty = true
+            saveUserSettings(); buildBossesTab()
+        end)
+        local bNon = mkBtn(rPre, 3, "None", 22, Color3.fromRGB(98, 62, 68))
+        bNon.Size = UDim2.new(0.22, -2, 1, 0)
+        bNon.Activated:Connect(function()
+            for _, def in ipairs(BOSS_DROP_DEFS) do state.bossFilter[def.mob] = false end
+            saveUserSettings(); buildBossesTab()
+        end)
+        local bClr = mkBtn(rPre, 4, "Clear CD", 22, Color3.fromRGB(62, 60, 74))
+        bClr.Size = UDim2.new(0.28, -2, 1, 0)
+        bClr.Activated:Connect(function()
+            state.bossHuntCooldowns = {}; state.lastBossHunt = 0; state.lastCaveBossHunt = 0
+            state._bossSpawnDirty = true
+            buildBossesTab()
+        end)
+
+        mkLbl(pg, nxt(), "Select Bosses (Click to Toggle):", 20, nil, Color3.fromRGB(245, 214, 145), true)
+        local okRadar, radar = pcall(scanLiveBosses)
+        radar = (okRadar and type(radar) == "table") and radar or {}
+        for _, def in ipairs(BOSS_DROP_DEFS) do
+            local on = isBossSelected(def)
+            local info = radar[def.mob] or {}
+            local tag = (def.tier == "SuperBoss" and "[SB]" or (def.tier == "MiniBoss" and "[Mini]" or "[B]"))
+                .. (def.cave and "[Cave]" or "")
+            local stBadge
+            if info.tooStrong then
+                stBadge = "TooStrong"
+            elseif info.alive then
+                stBadge = info.dist >= 0 and ("ALIVE " .. tostring(info.dist) .. "m") or "ALIVE"
+            elseif (info.cdRem or 0) > 0 then
+                stBadge = "CD " .. tostring(info.cdRem) .. "s"
+            elseif info.nextIn and info.nextIn > 0 then
+                stBadge = info.nextIn >= 60
+                    and string.format("in %dm%02ds", math.floor(info.nextIn / 60), info.nextIn % 60)
+                    or string.format("in %ds", info.nextIn)
+            else
+                stBadge = "Wait"
+            end
+            local bg = on
+                and (info.alive and Color3.fromRGB(48, 128, 76) or Color3.fromRGB(50, 88, 66))
+                or (info.alive and Color3.fromRGB(68, 62, 46) or Color3.fromRGB(44, 43, 52))
+            local fg = (info.alive and not info.tooStrong)
+                and (on and Color3.fromRGB(220, 255, 220) or Color3.fromRGB(245, 214, 145))
+                or (on and Color3.new(1, 1, 1) or Color3.fromRGB(165, 165, 175))
+            local txt = string.format("%s%s %s | %s", on and "▶ " or "  ", def.name or def.mob, tag, stBadge)
+            local bb = mkBtn(pg, nxt(), txt, 24, bg, fg, 10)
+            bb.TextXAlignment = Enum.TextXAlignment.Left
+            bb.Activated:Connect(function()
+                local nxtOn = not isBossSelected(def)
+                state.bossFilter[def.mob] = nxtOn
+                state.bossHuntCooldowns[def.mob] = nil
+                for _, v in ipairs(def.variants or {}) do state.bossHuntCooldowns[v] = nil end
+                if nxtOn then state._bossSpawnDirty = true end
+                saveUserSettings(); buildBossesTab()
+            end)
+        end
+        task.defer(function()
+            if pg.Parent then pg.CanvasPosition = prevPos end
+        end)
+    end
+
     local function buildChestsTab()
         local pg = tabPages.Chests
+        local prevPos = pg.CanvasPosition
         clearPage(pg)
         local ord = 0
         local function nxt() ord += 1; return ord end
@@ -12109,7 +12658,7 @@ local function createGui()
             state.autoChests and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(70, 70, 82))
         bAC.Activated:Connect(function()
             state.autoChests = not state.autoChests
-            if state.autoChests then state.lastChestCheck = 0 end
+            if state.autoChests then state.lastChestCheck = 0; state._chestSpawnDirty = true end
             saveUserSettings(); refreshMainToggles(); buildChestsTab()
         end)
 
@@ -12118,7 +12667,7 @@ local function createGui()
             isAll and Color3.fromRGB(52, 120, 150) or Color3.fromRGB(160, 110, 42))
         bMode.Activated:Connect(function()
             state.chestCollectAll = not isAll
-            state.lastChestCheck = 0
+            state.lastChestCheck = 0; state._chestSpawnDirty = true
             saveUserSettings(); buildChestsTab()
         end)
 
@@ -12126,15 +12675,16 @@ local function createGui()
             state.chestIncludeGuarded ~= false and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(125, 65, 65))
         bGrd.Activated:Connect(function()
             state.chestIncludeGuarded = (state.chestIncludeGuarded == false)
-            state.lastChestCheck = 0
+            state.lastChestCheck = 0; state._chestSpawnDirty = true
             saveUserSettings(); buildChestsTab()
         end)
 
-        local bSkipLow = mkBtn(pg, nxt(), "Skip T1-3 @ >=1Mx (Jade Cap): " .. (state.skipLowChestsAtEndgame ~= false and "ON" or "OFF"), 24,
-            state.skipLowChestsAtEndgame ~= false and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(70, 70, 82))
+        local bSkipLow = mkBtn(pg, nxt(), "Skip T1-3 @ >=1Mx (Jade Cap): " .. (state.skipLowChestsAtEndgame == true and "ON" or "OFF"), 24,
+            state.skipLowChestsAtEndgame == true and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(70, 70, 82))
         bSkipLow.Activated:Connect(function()
-            state.skipLowChestsAtEndgame = (state.skipLowChestsAtEndgame == false)
-            state.lastChestCheck = 0
+            state.skipLowChestsAtEndgame = not (state.skipLowChestsAtEndgame == true)
+            state.chestCfgVer = 2
+            state.lastChestCheck = 0; state._chestSpawnDirty = true
             saveUserSettings(); buildChestsTab()
         end)
 
@@ -12189,12 +12739,16 @@ local function createGui()
             for i = 1, math.min(#live, 14) do
                 local item = live[i]
                 local c = item.color or {200, 200, 200}
-                local fg = (item.status == "Filtered Out" or item.sealedEvent) and Color3.fromRGB(155, 155, 165) or Color3.fromRGB(c[1], c[2], c[3])
+                local dimmed = (item.status == "Filtered Out" or item.status == "Skipped (Jade Cap)" or item.sealedEvent)
+                local fg = dimmed and Color3.fromRGB(155, 155, 165) or Color3.fromRGB(c[1], c[2], c[3])
                 local dStr = item.dist >= 0 and (tostring(item.dist) .. "m") or "?m"
                 local txt = string.format(" %s | %s (%s)", item.tierLabel, item.status, dStr)
                 mkLbl(pg, nxt(), txt, 22, Color3.fromRGB(34, 33, 42), fg, true)
             end
         end
+        task.defer(function()
+            if pg.Parent then pg.CanvasPosition = prevPos end
+        end)
     end
 
     local function selectTab(name)
@@ -12208,6 +12762,8 @@ local function createGui()
             task.spawn(buildPillsTab, false)
         elseif name == "Train" then
             task.spawn(buildTrainTab)
+        elseif name == "Bosses" then
+            task.spawn(buildBossesTab)
         elseif name == "Chests" then
             task.spawn(buildChestsTab)
         end
@@ -12241,6 +12797,8 @@ local function createGui()
                 lastTabRef = now
                 if activeTab == "Chests" then
                     pcall(buildChestsTab)
+                elseif activeTab == "Bosses" then
+                    pcall(buildBossesTab)
                 elseif activeTab == "Pills" then
                     pcall(buildPillsTab, false)
                 end
@@ -12362,7 +12920,18 @@ local function startMainLoop()
                 end
             else
                 pcall(rescueIfUnderground, nil)
-                runLoopMaintenance(true)
+                local urgentBoss = state.autoBossHunt and not isInTrialOrBreakthrough() and hasReadyOpBossHunt(true)
+                local urgentChest = state.autoChests and not isInTrialOrBreakthrough() and hasReadyMapChest(true, false, nil, true)
+                if urgentBoss then
+                    pcall(huntOpBossDrops)
+                end
+                if state.autoChests and not state.bossRecovery and not isInTrialOrBreakthrough() and (urgentChest or hasReadyMapChest(true, false, nil, true)) then
+                    pcall(collectMapChests, false, true)
+                end
+                if os.clock() - (state.lastMaintAt or 0) >= 10 then
+                    state.lastMaintAt = os.clock()
+                    runLoopMaintenance(true)
+                end
                 if not state.savedShrineId then
                     pcall(autoSaveNearestShrine, nil, 650)
                 end
@@ -12401,12 +12970,11 @@ local function startMainLoop()
                     nextQuest = nextQuest or pickMain("Ready") or pickSide({Ready = true, Active = true})
                         or pickSide({Available = true}, true) or pickMain("Active") or pickMain("Available", true)
 
-                    if state.autoBossHunt and not state.bossRecovery and os.clock() - (state.lastBossHunt or 0) >= 90 then
-                        state.lastBossHunt = os.clock()
+                    if state.autoBossHunt and not state.bossRecovery and hasReadyOpBossHunt(false) then
                         pcall(huntOpBossDrops)
                     end
-                    if state.autoChests and not state.bossRecovery and hasReadyMapChest(true) then
-                        pcall(collectMapChests)
+                    if state.autoChests and not state.bossRecovery and hasReadyMapChest(true, false, nil, true) then
+                        pcall(collectMapChests, false, true)
                     end
 
                     if shouldFarmStonesForManual() then
@@ -12425,13 +12993,12 @@ local function startMainLoop()
                         local didBreak = tryBreakthrough("Physique") or tryBreakthrough("Qi")
                         if not didBreak then
                             local huntedBoss = false
-                            if state.autoBossHunt and os.clock() - (state.lastBossHunt or 0) > 90 then
-                                state.lastBossHunt = os.clock()
+                            if state.autoBossHunt and hasReadyOpBossHunt(false) then
                                 local huntOk, huntResult = pcall(huntOpBossDrops)
                                 huntedBoss = huntOk and huntResult == true
                             end
-                            if state.autoChests and not state.bossRecovery and hasReadyMapChest(true) then
-                                pcall(collectMapChests)
+                            if state.autoChests and not state.bossRecovery and hasReadyMapChest(true, false, nil, true) then
+                                pcall(collectMapChests, false, true)
                             end
                             if not huntedBoss and not state.bossRecovery then
                                 local okB, bInfo = getBreakthroughInfoCached(6.0)

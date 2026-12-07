@@ -1,8 +1,14 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local Players,ReplicatedStorage=game:GetService("Players"),game:GetService("ReplicatedStorage")
-local GROTTO_NODES,R,Remotes,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs=E.GROTTO_NODES,E.R,E.Remotes,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs
-local getFlightSkillId,isCavePos,isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,lp=E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.lp
-local rayCeiling,rayCollidable,rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
+local R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,getFlightSkillId,hasGeometryOverlap=E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.getFlightSkillId,E.hasGeometryOverlap
+local isCavePos,isCrawlZonePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,lp,rayCeiling,rayCollidable=E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.lp,E.rayCeiling,E.rayCollidable
+local rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
+local function isTrappedInGeometry(pos,_wallExclude,char)return hasGeometryOverlap(pos,_wallExclude,char,0.95,0,true)end
+local function isSafeToRestoreCollision(pos,_wallExclude,char)return not hasGeometryOverlap(pos,_wallExclude,char,1.08,0.2,false)end
+local GROTTO_NODES={arch=Vector3.new(-24090,606,-2),altar=Vector3.new(-23992,602,12),entE=Vector3.new(-23964,601,12),galW=Vector3.new(-23824,601,12),galM=Vector3.new(-23796,600,40),galE=Vector3.new(-23698,599,54),galEnd=Vector3.new(-23572,594,68),den=Vector3.new(-23460,594,124),denExit=Vector3.new(-23404,590,180),ramp1=Vector3.new(-23390,576,250),ramp2=Vector3.new(-23376,558,320),coilsN=Vector3.new(-23362,552,376),
+coilsM=Vector3.new(-23348,552,432),coilsS=Vector3.new(-23446,552,530),lakeGate=Vector3.new(-23544,542,586),lakeEntry=Vector3.new(-23600,537,628),lakeE=Vector3.new(-23628,536,642),lakeCenter=Vector3.new(-23754,536,648),lakeW=Vector3.new(-23880,528,656),lakeSW=Vector3.new(-23908,528,684),hallApp=Vector3.new(-23936,537,698),hallEntry=Vector3.new(-24062,527,712),stillBreath=Vector3.new(-24104,524,698),hallCenter=Vector3.new(-24146,524,656),
+hallWest=Vector3.new(-24230,524,684),hallNW=Vector3.new(-24230,524,656),abyssRamp=Vector3.new(-24300,522,586),abyssTurn=Vector3.new(-24370,516,474),abyssSlope=Vector3.new(-24384,514,432),abyssMid=Vector3.new(-24398,514,320),abyss=Vector3.new(-24398,508,194),abyssSouth=Vector3.new(-24440,514,110),abyssYanluo=Vector3.new(-24468,514,54),veiledE=Vector3.new(-23646,541,563),veiled1=Vector3.new(-23716,542,523),veiled2=Vector3.new(-23796,541,523),
+veiled=Vector3.new(-23866,539,513),veiled4=Vector3.new(-23926,537,563),veiledW=Vector3.new(-23976,532,623),veiledExit=Vector3.new(-24006,529,673),hollowEntry=Vector3.new(-24356,522,726),hollowMid=Vector3.new(-24440,520,824),hollow=Vector3.new(-24524,517,894),hollowW=Vector3.new(-24622,517,964),coffin=Vector3.new(-24720,512,1062),coffinS=Vector3.new(-24776,511,1132),puppetEntry=Vector3.new(-24776,506,1258),puppet=Vector3.new(-24790,506,1272),}
 local function scanBestDirection(cur,dest,wallExclude,groundExclude,prefSide,inCave,prevDir,isFly,skipIdleDanger)local flatGoal=Vector3.new(dest.X-cur.X,0,dest.Z-cur.Z)local flatDist=flatGoal.Magnitude
 if flatDist<0.05 then
 return Vector3.new(0,0,-1),0,true,false,16,16,false
@@ -777,116 +783,5 @@ state.statusText=prevStatus local okRespawn=newChar~=nil and newHrp~=nil and new
 state.comboShrineTargetId=okRespawn and comboTargetId or nil
 return okRespawn
 end
-local function getPromptPos(pr)if not pr or not pr.Parent then return nil end
-if pr.Parent:IsA("BasePart")then return pr.Parent.Position end
-if pr.Parent:IsA("Attachment")then return pr.Parent.WorldPosition end
-if pr.Parent:IsA("Model")then return pr.Parent:GetPivot().Position end
-return nil
-end
-local function invokeShrineActionAt(shrineId,shrinePos,prompt,action,arg,stopCond)local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false,"NoShrineAction"end local _,_,hrp=getChar()if not hrp then return false,"NoChar"end local gEnv=getgenv and getgenv().__TocEnv
- local ttFn=gEnv and gEnv.travelTo local tpFn=gEnv and gEnv.triggerPrompt local usePos=prompt and getPromptPos(prompt)or shrinePos
-if usePos and(hrp.Position-usePos).Magnitude>11 then
-if not ttFn or not ttFn(usePos+Vector3.new(0,1.5,-3),stopCond,false,true)then
-_,_,hrp=getChar()if not hrp or(hrp.Position-usePos).Magnitude>11.5 then
-return false,"TooFar"end
-end
-end local _,hmNow,hrpNow=getChar()if isFlightBusyOrResidual(hmNow,hrpNow)then
-ensureFlight(false)end local pRef=prompt
-if not pRef or not pRef.Parent then local folder=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("SpawnShrines")if folder then
-for _,s in ipairs(folder:GetChildren())do
-if(s:GetAttribute("ShrineId")or s.Name)==shrineId then
-pRef=s:FindFirstChild("SetSpawnPrompt",true)or s:FindFirstChildWhichIsA("ProximityPrompt",true)break
-end
-end
-end
-end
-if lp:GetAttribute("ShrinePanelOpen")~=shrineId then
-if not pRef or not pRef.Enabled then
-return false,"PromptDisabled"end
-if not tpFn or not tpFn(pRef,Vector3.new(0,2,-3.5),true)then
-return false,"PromptFailed"end local tw=os.clock()while state.running and lp:GetAttribute("ShrinePanelOpen")~=shrineId and os.clock()-tw<1.2 do
-task.wait(0.04)end
-if lp:GetAttribute("ShrinePanelOpen")~=shrineId then
-closeShrinePanel()return false,"PanelNotOpen"end
-end local okCall,okSrv,msg=safeInvoke(actR,5.0,action,arg)closeShrinePanel()return okCall and(okSrv==true),msg
-end
-local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
-state.comboShrineTargetId=nil
-if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end
-if isInCaveNow()or isCavePos(dest)or lp:GetAttribute("ShrinesTaught")~=true then return false end local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false end
-if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
-or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
-return false
-end local _,_,hrp=getChar()if not hrp or isInsideSectHall(hrp.Position)then return false end
-for _,dg in ipairs(getDangerMobs(nil))do
-if(dg.pos-hrp.Position).Magnitude<=140 then
-return false
-end
-end local catalog=getShrineCatalog()local fromShrine,fromDist=nil,math.huge local toShrine,toDist=nil,math.huge
-for _,s in ipairs(catalog)do local sd=s.pos and(hrp.Position-s.pos).Magnitude or math.huge
-if sd<fromDist then
-fromDist=sd
-fromShrine=s
-end
-end
-if not fromShrine or not fromShrine.pos or fromDist>550 then return false end
-for _,s in ipairs(catalog)do
-if s.unlocked and s.id~=fromShrine.id and s.arrivalPos then local dd=(s.arrivalPos-dest).Magnitude
-if dd<toDist then
-toDist=dd
-toShrine=s
-end
-end
-end
-if not toShrine then return false end local curDist=(hrp.Position-dest).Magnitude
- local okGain=(toDist+220<curDist)and((wantCombo==toShrine.id)or(fromDist<=22 and curDist>=850 and(curDist-toDist)>=750)or(curDist>=1500 and(curDist-(fromDist+toDist))>=1250))if not okGain then return false end
-for _,dg in ipairs(getDangerMobs(nil))do
-if dg.rank=="SuperBoss"and(dg.pos-fromShrine.pos).Magnitude<=180 then
-return false
-end
-end local prevStatus=state.statusText local needWait=math.max(0,4.25-(os.clock()-(state.lastShrineTravelAt or 0)),6.35-(os.clock()-(state.lastCharSpawnAt or 0)),6.35-(os.clock()-(state.lastHurtAt or 0)))local allowWait=(wantCombo==toShrine.id)or(fromDist<=30 and(curDist-toDist)>=1800)if needWait>0.15 and(not allowWait or needWait>6.5)then
-return false
-end local gEnv=getgenv and getgenv().__TocEnv local ttFn=gEnv and gEnv.travelTo
-if lp:GetAttribute("Skill_FloatingSword_Active")==true then
-pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=hrp.Position,aimDirection=hrp.CFrame.LookVector,targetPosition=hrp.Position+hrp.CFrame.LookVector*10,targetInstance=nil,})end)end
-if fromDist>11 then
-state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."if not ttFn or not ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)then
-state.statusText=prevStatus
-return false
-end
-end local unlockAt=math.max((state.lastShrineTravelAt or 0)+4.25,(state.lastCharSpawnAt or 0)+6.35,(state.lastHurtAt or 0)+6.35)local tpFn=gEnv and gEnv.triggerPrompt local preOpenTried=false
-while state.running and state.autoQuest and os.clock()<unlockAt do
-if(stopCond and stopCond())or isInTrialOrBreakthrough()or lp:GetAttribute("DangerKind")~=nil or lp:GetAttribute("InCombat")==true then
-closeShrinePanel()state.statusText=prevStatus
-return false
-end
-touchLoopBeat()if not preOpenTried and tpFn and lp:GetAttribute("ShrinePanelOpen")~=fromShrine.id and(unlockAt-os.clock())>=0.35 then local _,hmPre,hrpPre=getChar()if hrpPre and(hrpPre.Position-fromShrine.pos).Magnitude<=11.5 then
-if isFlightBusyOrResidual(hmPre,hrpPre)then
-ensureFlight(false)end local pPre=fromShrine.prompt
-if(not pPre or not pPre.Parent)then local folder=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("SpawnShrines")if folder then
-for _,s in ipairs(folder:GetChildren())do
-if(s:GetAttribute("ShrineId")or s.Name)==fromShrine.id then
-pPre=s:FindFirstChild("SetSpawnPrompt",true)or s:FindFirstChildWhichIsA("ProximityPrompt",true)break
-end
-end
-end
-end
-if pPre and pPre.Parent and pPre.Enabled then
-preOpenTried=true
-tpFn(pPre,Vector3.new(0,2,-3.5),true)end
-end
-end
-state.statusText=string.format("Fast Travel ready in %.1fs -> %s",math.max(0.1,unlockAt-os.clock()),tostring(toShrine.id))task.wait(0.08)unlockAt=math.max((state.lastShrineTravelAt or 0)+4.25,(state.lastCharSpawnAt or 0)+6.35,(state.lastHurtAt or 0)+6.35)end
-if(stopCond and stopCond())or not state.running or not state.autoQuest then
-closeShrinePanel()state.statusText=prevStatus
-return false
-end
-state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)if okTravel then
-state.lastShrineTravelAt=os.clock()task.wait(0.15)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
-state.lastHurtAt=os.clock()end
-state.statusText=prevStatus
-return okTravel
-end
-E.computeCaveWaypoints,E.computeGridPath,E.getPromptPos,E.invokeShrineActionAt,E.isFlightSegmentClear,E.isRouteSegmentClear,E.maybeAutoCaveFlightFloatingSword,E.scanBestDirection=computeCaveWaypoints,computeGridPath,getPromptPos,invokeShrineActionAt,isFlightSegmentClear,isRouteSegmentClear,maybeAutoCaveFlightFloatingSword,scanBestDirection
-E.stepFlightControl,E.tryShrineFastTravel,E.trySmartRespawnReturn=stepFlightControl,tryShrineFastTravel,trySmartRespawnReturn
+E.GROTTO_NODES,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.getShrineCatalog,E.isFlightSegmentClear,E.isRouteSegmentClear,E.isSafeToRestoreCollision=GROTTO_NODES,closeShrinePanel,computeCaveWaypoints,computeGridPath,getShrineCatalog,isFlightSegmentClear,isRouteSegmentClear,isSafeToRestoreCollision
+E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword,E.scanBestDirection,E.stepFlightControl,E.trySmartRespawnReturn=isTrappedInGeometry,maybeAutoCaveFlightFloatingSword,scanBestDirection,stepFlightControl,trySmartRespawnReturn
