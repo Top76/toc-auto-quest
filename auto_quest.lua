@@ -8432,13 +8432,17 @@ end
 local function findQiAreaPart(areaName)
     if not areaName then return nil end
     local w1 = workspace:FindFirstChild("World1")
-    local qa = w1 and w1:FindFirstChild("QiAreas")
-    if not qa then return nil end
-    local exact = qa:FindFirstChild(areaName)
-    if exact and exact:IsA("BasePart") then return exact end
-    for _, ch in ipairs(qa:GetChildren()) do
-        if ch:IsA("BasePart") and (ch.Name == areaName or ch:GetAttribute("FollowsPlaced") == areaName) then
-            return ch
+    if not w1 then return nil end
+    for _, folderName in ipairs({ "QiAreas", "PhysiqueAreas" }) do
+        local qa = w1:FindFirstChild(folderName)
+        if qa then
+            local exact = qa:FindFirstChild(areaName)
+            if exact and exact:IsA("BasePart") then return exact end
+            for _, ch in ipairs(qa:GetChildren()) do
+                if ch:IsA("BasePart") and (ch.Name == areaName or ch:GetAttribute("FollowsPlaced") == areaName) then
+                    return ch
+                end
+            end
         end
     end
     return nil
@@ -8472,6 +8476,14 @@ end
 local function isOpenSkyStandable(worldPos)
     if not worldPos then return false end
     local groundEx = buildZoneRayExcludes()
+    local inCave = isCavePos(worldPos)
+    if inCave then
+        if rayCollidable(worldPos + Vector3.new(0, 1.8, 0), Vector3.new(0, 6.2, 0), groundEx) ~= nil then
+            return false
+        end
+        local fl = rayFloor(worldPos + Vector3.new(0, 4, 0), -18, groundEx)
+        return fl ~= nil and fl.Position.Y >= 475
+    end
     if rayCollidable(worldPos + Vector3.new(0, 2.2, 0), Vector3.new(0, 260, 0), groundEx) ~= nil then
         return false
     end
@@ -8568,10 +8580,12 @@ local function resolveZoneStandPos(zoneInfo, refPos, avoidPosList)
         local h = part.Size * 0.5
         local groundEx = buildZoneRayExcludes()
         local dangers = getDangerMobs(nil)
+        local inCavePart = isCavePos(part.Position)
+        local ceilLim = inCavePart and 6.5 or 240
         local margin = math.min(10, h.X * 0.22, h.Z * 0.22)
         local spanX, spanZ = math.max(4, h.X - margin), math.max(4, h.Z - margin)
         local stepX, stepZ = math.max(10, spanX / 4), math.max(10, spanZ / 4)
-        local topY = math.max(part.Position.Y + h.Y + 140, 520)
+        local topY = inCavePart and (part.Position.Y + math.min(h.Y, 22)) or math.max(part.Position.Y + h.Y + 140, 520)
         local botY = part.Position.Y - h.Y - 25
         local bestPos, bestScore = nil, -math.huge
         local bestLoosePos, bestLooseScore = nil, -math.huge
@@ -8587,6 +8601,7 @@ local function resolveZoneStandPos(zoneInfo, refPos, avoidPosList)
             local wp = part.CFrame:PointToWorldSpace(Vector3.new(lx, 0, lz))
             local hit, hitEx = rayZoneSurface(wp.X, topY, botY, wp.Z, groundEx)
             if not hit or hit.Normal.Y < 0.72 then return end
+            if inCavePart and hit.Position.Y < 475 then return end
             local sp = hit.Position + Vector3.new(0, 3.2, 0)
             if not isPointInsideZone(sp, zoneInfo, 6) or not notAvoided(sp) then return end
             for _, dg in ipairs(dangers) do
@@ -8596,14 +8611,14 @@ local function resolveZoneStandPos(zoneInfo, refPos, avoidPosList)
             local distRef = refPos and Vector2.new(sp.X - refPos.X, sp.Z - refPos.Z).Magnitude or 0
             local score = (isSolid and 160 or 0) + hit.Normal.Y * 60 + (hit.Normal.Y >= 0.92 and 25 or 0)
                 - (sp.Y - (part.Position.Y - h.Y)) * 0.40 - distRef * 0.25
-            if rayCollidable(sp + Vector3.new(0, 2.2, 0), Vector3.new(0, 240, 0), hitEx) ~= nil then return end
+            if rayCollidable(sp + Vector3.new(0, 2.2, 0), Vector3.new(0, ceilLim, 0), hitEx) ~= nil then return end
             if score > bestLooseScore then
                 bestLooseScore = score
                 bestLoosePos = sp
             end
             if hit.Normal.Y < 0.84 then return end
             for i = 2, #skyOffsets do
-                if rayCollidable(sp + skyOffsets[i] + Vector3.new(0, 2.4, 0), Vector3.new(0, 240, 0), hitEx) ~= nil then
+                if rayCollidable(sp + skyOffsets[i] + Vector3.new(0, 2.4, 0), Vector3.new(0, ceilLim, 0), hitEx) ~= nil then
                     return
                 end
             end
@@ -9760,8 +9775,10 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
     local grottoHint = type(markerPath) == "string" and markerPath:find("NineBendsGrotto", 1, true) ~= nil
     if isInCaveNow() and not grottoHint then
         local curR = readCurProgress()
+        local bestPre = getUnlockedStations(statCap, filterSet)[1]
+        local bestInCave = bestPre and bestPre.inCave == true
         local wantExit = (targetPos ~= nil and not isCavePos(targetPos))
-            or (statCap == "Physique" and (not filterSet or filterSet.GrottoPillar ~= true) and curR >= 4)
+            or (not bestInCave and statCap == "Physique" and (not filterSet or filterSet.GrottoPillar ~= true) and curR >= 4)
         if wantExit then
             leaveStation()
             ensureCaveState(false, stopCond)
@@ -10284,6 +10301,16 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
     local char, hum = getChar()
     if not char or not hum then return false end
     local tool = lp.Backpack:FindFirstChild(toolName) or char:FindFirstChild(toolName)
+    if not tool then
+        local wtTool = os.clock()
+        while state.running and state.autoQuest and not stopCond() and os.clock() - wtTool < 1.8 do
+            task.wait(0.1)
+            char, hum = getChar()
+            if not char or not hum then return false end
+            tool = lp.Backpack:FindFirstChild(toolName) or char:FindFirstChild(toolName)
+            if tool then break end
+        end
+    end
     if not tool then return false end
 
     autoEquipBestTitle(statCap)

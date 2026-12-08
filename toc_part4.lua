@@ -386,24 +386,8 @@ if curP<cap and curP<100 and eAmt>=pCost*12 then
 needExtraPurify=true
 end
 end
-end local evoTargetId=nil
-if state.autoPathLaw and not state.bossRecovery then local eLines=state._pathSnap and state._pathSnap.evo and state._pathSnap.evo.lines
-if type(eLines)=="table"then local bestHunts,bestCost=-1,math.huge
-for bId,ln in pairs(eLines)do
-if type(ln)=="table"and ln.owned and not ln.evolved and owned[bId]and(tonumber(ln.purity)or 0)>=60
-and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local h=tonumber(ln.hunts)or 0 local c=tonumber(ln.cost)or 9999
-if h>bestHunts or(h==bestHunts and c<bestCost)then
-bestHunts=h
-bestCost=c
-evoTargetId=bId
-end
-end
-end
-end
-end
-if evoTargetId and context=="Combat"then
-bestOwnedId=evoTargetId local hInfo=owned[evoTargetId]bestOwnedScore=scoreBloodline(evoTargetId,tonumber(type(hInfo)=="table"and hInfo.purity or 0)or 0)end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
-if bestOwnedId and bs.active~=bestOwnedId and(evoTargetId==bestOwnedId or bestOwnedScore>actScore*1.01)and(tonumber(bs.switchCooldown)or 0)<=0 then
+end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
+if bestOwnedId and bs.active~=bestOwnedId and bestOwnedScore>actScore*1.01 and(tonumber(bs.switchCooldown)or 0)<=0 then
 needSwitch=true
 end local purifyTarget=bestOwnedId or bs.active
 if purifyTarget and owned[purifyTarget]then local cfg=BC.Bloodlines[purifyTarget]local info=owned[purifyTarget]local curPur=math.floor(tonumber(type(info)=="table"and info.purity or 0)or 0)local perP=cfg and tonumber(cfg.essencePerPurity)or 1 local eAmt=math.floor(tonumber(ess[purifyTarget])or 0)local _,_,cHrp=getChar()local bloodAltar=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("BloodlineAltar")
@@ -430,14 +414,10 @@ owned=type(bs.owned)=="table"and bs.owned or{}ess=type(bs.essence)=="table"and b
 end
 end
 end
-if evoTargetId and context=="Combat"then
-bestOwnedId=evoTargetId
-else
 bestOwnedId,bestOwnedScore=nil,-1
 for _,item in ipairs(candidates)do local have=owned[item.id]if have then local scNow=scoreBloodline(item.id,tonumber(type(have)=="table"and have.purity or 0)or 0)if scNow>bestOwnedScore then
 bestOwnedScore=scNow
 bestOwnedId=item.id
-end
 end
 end
 end

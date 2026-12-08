@@ -3057,24 +3057,8 @@ if curP<cap and curP<100 and eAmt>=pCost*12 then
 needExtraPurify=true
 end
 end
-end local evoTargetId=nil
-if state.autoPathLaw and not state.bossRecovery then local eLines=state._pathSnap and state._pathSnap.evo and state._pathSnap.evo.lines
-if type(eLines)=="table"then local bestHunts,bestCost=-1,math.huge
-for bId,ln in pairs(eLines)do
-if type(ln)=="table"and ln.owned and not ln.evolved and owned[bId]and(tonumber(ln.purity)or 0)>=60
-and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local h=tonumber(ln.hunts)or 0 local c=tonumber(ln.cost)or 9999
-if h>bestHunts or(h==bestHunts and c<bestCost)then
-bestHunts=h
-bestCost=c
-evoTargetId=bId
-end
-end
-end
-end
-end
-if evoTargetId and context=="Combat"then
-bestOwnedId=evoTargetId local hInfo=owned[evoTargetId]bestOwnedScore=scoreBloodline(evoTargetId,tonumber(type(hInfo)=="table"and hInfo.purity or 0)or 0)end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
-if bestOwnedId and bs.active~=bestOwnedId and(evoTargetId==bestOwnedId or bestOwnedScore>actScore*1.01)and(tonumber(bs.switchCooldown)or 0)<=0 then
+end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
+if bestOwnedId and bs.active~=bestOwnedId and bestOwnedScore>actScore*1.01 and(tonumber(bs.switchCooldown)or 0)<=0 then
 needSwitch=true
 end local purifyTarget=bestOwnedId or bs.active
 if purifyTarget and owned[purifyTarget]then local cfg=BC.Bloodlines[purifyTarget]local info=owned[purifyTarget]local curPur=math.floor(tonumber(type(info)=="table"and info.purity or 0)or 0)local perP=cfg and tonumber(cfg.essencePerPurity)or 1 local eAmt=math.floor(tonumber(ess[purifyTarget])or 0)local _,_,cHrp=getChar()local bloodAltar=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("BloodlineAltar")
@@ -3101,14 +3085,10 @@ owned=type(bs.owned)=="table"and bs.owned or{}ess=type(bs.essence)=="table"and b
 end
 end
 end
-if evoTargetId and context=="Combat"then
-bestOwnedId=evoTargetId
-else
 bestOwnedId,bestOwnedScore=nil,-1
 for _,item in ipairs(candidates)do local have=owned[item.id]if have then local scNow=scoreBloodline(item.id,tonumber(type(have)=="table"and have.purity or 0)or 0)if scNow>bestOwnedScore then
 bestOwnedScore=scNow
 bestOwnedId=item.id
-end
 end
 end
 end
@@ -3431,9 +3411,9 @@ __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local MANUAL_BUY_PRIORITY,R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,ensureFlight,equipBestManual,firePillPause=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.firePillPause
-local getBreakthroughInfoCached,getChar,getDangerMobs,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation
-local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills
-local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local getBreakthroughInfoCached,getChar,getDangerMobs,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInTrialOrBreakthrough=E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough
+local leaveStation,lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,rayCollidable,rayFloor,safeInvoke,setFlightWKey,state=E.leaveStation,E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state
+local syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function checkMerchantForManuals(forceVisit)if not state.autoManuals or isInTrialOrBreakthrough()then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
 if stones<20000 then return end local function getMp()
  local sh=workspace.World1:FindFirstChild("Shops")local pv=sh and sh:FindFirstChild("PillPavilion")return pv and pv.Counter:FindFirstChild("MerchantPrompt")end local mp=getMp()
@@ -4360,11 +4340,13 @@ local function buildZoneRayExcludes()local _,groundEx=buildNavExcludes()local ma
 table.insert(groundEx,mapTerrain.Foliages)end
 return groundEx
 end
-local function findQiAreaPart(areaName)if not areaName then return nil end local w1=workspace:FindFirstChild("World1")
- local qa=w1 and w1:FindFirstChild("QiAreas")if not qa then return nil end local exact=qa:FindFirstChild(areaName)if exact and exact:IsA("BasePart")then return exact end
+local function findQiAreaPart(areaName)if not areaName then return nil end local w1=workspace:FindFirstChild("World1")if not w1 then return nil end
+for _,folderName in ipairs({"QiAreas","PhysiqueAreas"})do local qa=w1:FindFirstChild(folderName)if qa then local exact=qa:FindFirstChild(areaName)if exact and exact:IsA("BasePart")then return exact end
 for _,ch in ipairs(qa:GetChildren())do
 if ch:IsA("BasePart")and(ch.Name==areaName or ch:GetAttribute("FollowsPlaced")==areaName)then
 return ch
+end
+end
 end
 end
 return nil
@@ -4379,7 +4361,13 @@ end
 table.insert(ex,inst)end
 return nil,ex
 end
-local function isOpenSkyStandable(worldPos)if not worldPos then return false end local groundEx=buildZoneRayExcludes()if rayCollidable(worldPos+Vector3.new(0,2.2,0),Vector3.new(0,260,0),groundEx)~=nil then
+local function isOpenSkyStandable(worldPos)if not worldPos then return false end local groundEx=buildZoneRayExcludes()
+ local inCave=isCavePos(worldPos)if inCave then
+if rayCollidable(worldPos+Vector3.new(0,1.8,0),Vector3.new(0,6.2,0),groundEx)~=nil then
+return false
+end local fl=rayFloor(worldPos+Vector3.new(0,4,0),-18,groundEx)return fl~=nil and fl.Position.Y>=475
+end
+if rayCollidable(worldPos+Vector3.new(0,2.2,0),Vector3.new(0,260,0),groundEx)~=nil then
 return false
 end local fl=rayFloor(worldPos+Vector3.new(0,4,0),-18,groundEx)if fl then return true end
 return math.abs(worldPos.Y-SEA_Y)<=6
@@ -4420,21 +4408,22 @@ return Vector3.new(rc.X,SEA_Y+2,rc.Z)+dir*rTarget
 end
 if refPos and isPointInsideZone(refPos,zoneInfo,6)and isOpenSkyStandable(refPos)and notAvoided(refPos)then
 return refPos
-end local part=findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)if part then local h=part.Size*0.5 local groundEx=buildZoneRayExcludes()local dangers=getDangerMobs(nil)local margin=math.min(10,h.X*0.22,h.Z*0.22)local spanX,spanZ=math.max(4,h.X-margin),math.max(4,h.Z-margin)local stepX,stepZ=math.max(10,spanX/4),math.max(10,spanZ/4)local topY=math.max(part.Position.Y+h.Y+140,520)local botY=part.Position.Y-h.Y-25
- local bestPos,bestScore=nil,-math.huge local bestLoosePos,bestLooseScore=nil,-math.huge local skyOffsets={Vector3.zero,Vector3.new(7,0,0),Vector3.new(-7,0,0),Vector3.new(0,0,7),Vector3.new(0,0,-7),}local function evalLocal(lx,lz)local wp=part.CFrame:PointToWorldSpace(Vector3.new(lx,0,lz))local hit,hitEx=rayZoneSurface(wp.X,topY,botY,wp.Z,groundEx)if not hit or hit.Normal.Y<0.72 then return end local sp=hit.Position+Vector3.new(0,3.2,0)
-if not isPointInsideZone(sp,zoneInfo,6)or not notAvoided(sp)then return end
+end local part=findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)if part then local h=part.Size*0.5 local groundEx=buildZoneRayExcludes()local dangers=getDangerMobs(nil)local inCavePart=isCavePos(part.Position)local ceilLim=inCavePart and 6.5 or 240 local margin=math.min(10,h.X*0.22,h.Z*0.22)local spanX,spanZ=math.max(4,h.X-margin),math.max(4,h.Z-margin)local stepX,stepZ=math.max(10,spanX/4),math.max(10,spanZ/4)
+ local topY=inCavePart and(part.Position.Y+math.min(h.Y,22))or math.max(part.Position.Y+h.Y+140,520)local botY=part.Position.Y-h.Y-25 local bestPos,bestScore=nil,-math.huge local bestLoosePos,bestLooseScore=nil,-math.huge local skyOffsets={Vector3.zero,Vector3.new(7,0,0),Vector3.new(-7,0,0),Vector3.new(0,0,7),Vector3.new(0,0,-7),}local function evalLocal(lx,lz)local wp=part.CFrame:PointToWorldSpace(Vector3.new(lx,0,lz))
+ local hit,hitEx=rayZoneSurface(wp.X,topY,botY,wp.Z,groundEx)if not hit or hit.Normal.Y<0.72 then return end
+if inCavePart and hit.Position.Y<475 then return end local sp=hit.Position+Vector3.new(0,3.2,0)if not isPointInsideZone(sp,zoneInfo,6)or not notAvoided(sp)then return end
 for _,dg in ipairs(dangers)do
 if dg.rank=="SuperBoss"and(dg.pos-sp).Magnitude<=245 then return end
 end local isSolid=(hit.Material~=Enum.Material.Water)local distRef=refPos and Vector2.new(sp.X-refPos.X,sp.Z-refPos.Z).Magnitude or 0 local score=(isSolid and 160 or 0)+hit.Normal.Y*60+(hit.Normal.Y>=0.92 and 25 or 0)
 -(sp.Y-(part.Position.Y-h.Y))*0.40-distRef*0.25
-if rayCollidable(sp+Vector3.new(0,2.2,0),Vector3.new(0,240,0),hitEx)~=nil then return end
+if rayCollidable(sp+Vector3.new(0,2.2,0),Vector3.new(0,ceilLim,0),hitEx)~=nil then return end
 if score>bestLooseScore then
 bestLooseScore=score
 bestLoosePos=sp
 end
 if hit.Normal.Y<0.84 then return end
 for i =2,#skyOffsets do
-if rayCollidable(sp+skyOffsets[i]+Vector3.new(0,2.4,0),Vector3.new(0,240,0),hitEx)~=nil then
+if rayCollidable(sp+skyOffsets[i]+Vector3.new(0,2.4,0),Vector3.new(0,ceilLim,0),hitEx)~=nil then
 return
 end
 end
@@ -5037,7 +5026,7 @@ return curRealm,curStage
 end local expectedTool=(statCap=="Qi")and "Qi Gathering"or "Body Tempering"if readCurProgress()>=1 and os.clock()-(state.lastCharSpawnAt or 0)<3.5 and not hasTrainingTool(expectedTool)then local wtT=os.clock()while state.running and os.clock()-wtT<1.2 and not hasTrainingTool(expectedTool)do
 task.wait(0.05)end
 end local grottoHint=type(markerPath)=="string"and markerPath:find("NineBendsGrotto",1,true)~=nil
-if isInCaveNow()and not grottoHint then local curR=readCurProgress()local wantExit=(targetPos~=nil and not isCavePos(targetPos))or(statCap=="Physique"and(not filterSet or filterSet.GrottoPillar~=true)and curR>=4)if wantExit then
+if isInCaveNow()and not grottoHint then local curR=readCurProgress()local bestPre=getUnlockedStations(statCap,filterSet)[1]local bestInCave=bestPre and bestPre.inCave==true local wantExit=(targetPos~=nil and not isCavePos(targetPos))or(not bestInCave and statCap=="Physique"and(not filterSet or filterSet.GrottoPillar~=true)and curR>=4)if wantExit then
 leaveStation()ensureCaveState(false,stopCond)task.wait(0.35)end
 end local function findChosenStation()local curRealm,curStage=readCurProgress()local sawLockedTarget=false local markerCand=nil
 if markerPath then local targetInst=resolvePath(markerPath)if targetInst then local pr=targetInst:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and pr.Parent then local reqRealm=pr.Parent:GetAttribute("StationRealm")or 0 local reqStage=pr.Parent:GetAttribute("RequiredStage")or 1
@@ -5316,7 +5305,13 @@ end
 end
 maybeSaveTrainShrine(landPos)state.rushMountUntil=nil
 end local _,hmPre,rpPre=getChar()if isFlightBusyOrResidual(hmPre,rpPre)then
-ensureFlight(false)end local char,hum=getChar()if not char or not hum then return false end local tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if not tool then return false end
+ensureFlight(false)end local char,hum=getChar()if not char or not hum then return false end local tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if not tool then
+ local wtTool=os.clock()while state.running and state.autoQuest and not stopCond()and os.clock()-wtTool<1.8 do
+task.wait(0.1)char,hum=getChar()if not char or not hum then return false end
+tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if tool then break end
+end
+end
+if not tool then return false end
 autoEquipBestTitle(statCap)autoOptimizeBloodline(statCap)equipBestRoots(statCap)equipBestManual(statCap)hum:EquipTool(tool)if zoneInfo and zoneInfo.mult then
 state.statusText=string.format("Training %s @ %s (x%s)",statCap,tostring(zoneInfo.areaName or zoneInfo.stationType),tostring(zoneInfo.mult))elseif zoneInfo and zoneInfo.areaName then
 state.statusText="Training "..statCap.." @ "..tostring(zoneInfo.areaName)else
@@ -6632,20 +6627,11 @@ safeInvoke(R.PathRequest,5.5,"SetForm",{skill=sid,on=true})end
 end
 end
 end local eTbl=state._pathSnap.evo
-if type(eTbl)=="table"and type(eTbl.lines)=="table"then local function tryEvolveLine(lineId,ln)if type(ln)=="table"and ln.owned and not ln.evolved
+if type(eTbl)=="table"and eTbl.active and type(eTbl.lines)=="table"then local ln=eTbl.lines[eTbl.active]if type(ln)=="table"and ln.owned and not ln.evolved
 and(tonumber(ln.purity)or 0)>=60 and(tonumber(ln.hunts)or 0)>=150
-and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",lineId==eTbl.active and nil or lineId))if okEv then
+and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",nil))if okEv then
 didAct=true
-state.statusText="Evolved Bloodline: "..tostring(lineId)task.wait(0.25)return true
-end
-end
-return false
-end
-if eTbl.active and eTbl.lines[eTbl.active]then
-tryEvolveLine(eTbl.active,eTbl.lines[eTbl.active])end
-for bId,ln in pairs(eTbl.lines)do
-if bId~=eTbl.active then
-tryEvolveLine(bId,ln)end
+state.statusText="Evolved Bloodline: "..tostring(eTbl.active)task.wait(0.25)end
 end
 end
 if didAct then

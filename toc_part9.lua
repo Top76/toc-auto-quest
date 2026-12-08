@@ -284,20 +284,11 @@ safeInvoke(R.PathRequest,5.5,"SetForm",{skill=sid,on=true})end
 end
 end
 end local eTbl=state._pathSnap.evo
-if type(eTbl)=="table"and type(eTbl.lines)=="table"then local function tryEvolveLine(lineId,ln)if type(ln)=="table"and ln.owned and not ln.evolved
+if type(eTbl)=="table"and eTbl.active and type(eTbl.lines)=="table"then local ln=eTbl.lines[eTbl.active]if type(ln)=="table"and ln.owned and not ln.evolved
 and(tonumber(ln.purity)or 0)>=60 and(tonumber(ln.hunts)or 0)>=150
-and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",lineId==eTbl.active and nil or lineId))if okEv then
+and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",nil))if okEv then
 didAct=true
-state.statusText="Evolved Bloodline: "..tostring(lineId)task.wait(0.25)return true
-end
-end
-return false
-end
-if eTbl.active and eTbl.lines[eTbl.active]then
-tryEvolveLine(eTbl.active,eTbl.lines[eTbl.active])end
-for bId,ln in pairs(eTbl.lines)do
-if bId~=eTbl.active then
-tryEvolveLine(bId,ln)end
+state.statusText="Evolved Bloodline: "..tostring(eTbl.active)task.wait(0.25)end
 end
 end
 if didAct then
