@@ -455,7 +455,7 @@ return false
 end)if not trained then task.wait(2)end
 end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
-"autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoMendWeapon","autoBossTickets","autoSoulProj",}
+"autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3",}
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
@@ -468,7 +468,7 @@ return "dex-explorer/bridge-files/toc_settings.json"end
 return "toc_settings.json"end
 local function saveUserSettings()if not writefile then return end
 ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
-forgeRunePreset=state.forgeRunePreset or "Balanced",}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+forgeRunePreset=state.forgeRunePreset or "Balanced",replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
 payload[k]=state[k]==true
 end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
 pcall(writefile,getSettingsFilePath(),encoded)end
@@ -519,6 +519,10 @@ end
 if dec.forgeRunePreset=="Balanced"or dec.forgeRunePreset=="Cultivation"or dec.forgeRunePreset=="Combat"then
 state.forgeRunePreset=dec.forgeRunePreset
 end
+if type(dec.replayDate)=="string"then state.replayDate=dec.replayDate end
+if type(dec.replayCounts)=="table"then state.replayCounts=dec.replayCounts end local todayStr=os.date("!%Y-%m-%d")if state.replayDate~=todayStr then
+state.replayDate=todayStr
+state.replayCounts={}state.replayCooldowns={}end
 if loadedChestVer<2 then
 saveUserSettings()end
 end

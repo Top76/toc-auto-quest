@@ -2,11 +2,147 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots
 local autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests=E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests
-local ensureBossFilterDefaults,ensureFlight,ensurePillBuff,farmStonesForManual,fightMobs,getBreakthroughInfoCached,getChar,getMobPos,getQuestById,getQuestStateCached=E.ensureBossFilterDefaults,E.ensureFlight,E.ensurePillBuff,E.farmStonesForManual,E.fightMobs,E.getBreakthroughInfoCached,E.getChar,E.getMobPos,E.getQuestById,E.getQuestStateCached
-local getUnlockedStations,getUpdate1Snapshot,grindPathAndLaw,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isBossSelected,isInTrialOrBreakthrough,leaveStation=E.getUnlockedStations,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isBossSelected,E.isInTrialOrBreakthrough,E.leaveStation
-local loadUserSettings,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,processQuest,recoverForBoss,rescueIfUnderground,runAutoMining,runForgeUpgradeCycle=E.loadUserSettings,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.processQuest,E.recoverForBoss,E.rescueIfUnderground,E.runAutoMining,E.runForgeUpgradeCycle
-local safeInvoke,saveUserSettings,scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state,stepSoulProjection,syncAutoPausePills,toVec3,touchLoopBeat=E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state,E.stepSoulProjection,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local trainAtStation,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.trainAtStation,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
+local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePathWeaponReady,ensurePillBuff,farmStonesForManual,fightMobs,gatherSpiritWood,getBreakthroughInfoCached,getChar=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePathWeaponReady,E.ensurePillBuff,E.farmStonesForManual,E.fightMobs,E.gatherSpiritWood,E.getBreakthroughInfoCached,E.getChar
+local getMobPos,getQuestById,getQuestStateCached,getUnlockedStations,getUpdate1Snapshot,grindPathAndLaw,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining=E.getMobPos,E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining
+local isBossSelected,isInCaveNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,processQuest=E.isBossSelected,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.processQuest
+local recoverForBoss,rescueIfUnderground,runAutoMining,runForgeUpgradeCycle,safeInvoke,saveUserSettings,scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state=E.recoverForBoss,E.rescueIfUnderground,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state
+local stepSoulProjection,syncAutoPausePills,toVec3,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.stepSoulProjection,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
+local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
+if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
+return false
+end
+do local gEnv=getgenv and getgenv().__TocEnv
+if gEnv then
+gEnv.hasUrgentUpdate1Work=hasUrgentUpdate1Work
+gEnv.gatherSpiritWood=gatherSpiritWood
+gEnv.ensurePathWeaponReady=ensurePathWeaponReady
+end
+end
+local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
+state.replayDate=today
+state.replayCounts={}state.replayCooldowns={}end
+state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
+local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
+end
+local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
+if state.bossRecovery or isInTrialOrBreakthrough()then return false end
+syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
+return false
+end
+if(state.replayCooldowns[bossKey]or 0)>os.clock()then
+return false
+end
+if bossKey=="Yanluo"then
+if state.replayYanluo==false then return false end
+return lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("InYanluoArena")==nil
+elseif bossKey=="HeartDemon"then
+if state.replayHeartDemon==false then return false end
+if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=workspace:FindFirstChild("World1")
+ local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and lp.Stats.QiRealm.Value or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and lp.Stats.PhysiqueRealm.Value or 0
+return tNpcs~=nil and math.max(qR,pR)>=10
+end
+return false
+end
+local function runSingleBossReplay(bossKey,ignoreMaster)if not isBossReplayReady(bossKey,ignoreMaster)then return false end local gEnv=getgenv and getgenv().__TocEnv
+ local fightFn=gEnv and gEnv.fightMobs
+if not fightFn then return false end
+syncReplayDay()if bossKey=="Yanluo"then
+leaveStation()state.statusText=string.format("Boss Replay: Yanluo (%d/3)",getReplayCount("Yanluo")+1)if not ensureCaveState(true)then
+state.replayCooldowns.Yanluo=os.clock()+30
+return false
+end
+if not travelTo(Vector3.new(-24465,517,56))then
+state.replayCooldowns.Yanluo=os.clock()+30
+return false
+end local w1=workspace:FindFirstChild("World1")local yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")local yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if not yPrompt or not yPrompt.Enabled then
+state.replayCooldowns.Yanluo=os.clock()+45
+return false
+end
+triggerPrompt(yPrompt)local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
+touchLoopBeat()if lp:GetAttribute("InYanluoArena")~=nil then break end
+task.wait(0.2)end
+if lp:GetAttribute("InYanluoArena")==nil then
+state.replayCooldowns.Yanluo=os.clock()+45
+return false
+end local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local wtMob=os.clock()local bossMob=nil
+while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtMob<20 do
+touchLoopBeat()if am then
+for _,m in ipairs(am:GetChildren())do
+if m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)then local mh=m:FindFirstChildOfClass("Humanoid")if mh and mh.Health>0 then
+bossMob=m
+break
+end
+end
+end
+end
+if bossMob then break end
+task.wait(0.25)end local killed=false local fightEnd=os.clock()+140
+if bossMob then
+fightFn({mob="YanluoJudgment",inCave=true,ignoreGuardDanger=true,matchFn=function(m)return m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)end,text="Boss Replay: Yanluo Judgment",},function()if not state.running or lp:GetAttribute("InYanluoArena")==nil or os.clock()>=fightEnd then
+return true
+end
+if not bossMob.Parent then
+killed=true
+return true
+end local mh=bossMob:FindFirstChildOfClass("Humanoid")if mh and mh.Health<=0 then
+killed=true
+return true
+end
+return false
+end,nil)end local wtExit=os.clock()while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtExit<14 do
+touchLoopBeat()task.wait(0.25)end
+if killed or lp:GetAttribute("InYanluoArena")==nil then
+state.replayCounts.Yanluo=getReplayCount("Yanluo")+1
+state.replayCooldowns.Yanluo=os.clock()+6
+return true
+end
+state.replayCooldowns.Yanluo=os.clock()+30
+return false
+elseif bossKey=="HeartDemon"then
+leaveStation()state.statusText=string.format("Boss Replay: Tribulation Demon (%d/3)",getReplayCount("HeartDemon")+1)if isInCaveNow()and not ensureCaveState(false)then
+state.replayCooldowns.HeartDemon=os.clock()+30
+return false
+end local w1=workspace:FindFirstChild("World1")local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local npc=tNpcs and(tNpcs:FindFirstChild("MahayanaElder")or tNpcs:GetChildren()[1])local nPos=npc and(npc:IsA("Model")and npc:GetPivot().Position or(npc:IsA("BasePart")and npc.Position))if not npc or not nPos then
+state.replayCooldowns.HeartDemon=os.clock()+60
+return false
+end
+if not travelTo(nPos+Vector3.new(0,2,0))then
+state.replayCooldowns.HeartDemon=os.clock()+30
+return false
+end local tribId=npc:GetAttribute("TribulationId")or "Mahayana"local gotDlg,canDemon=false,true local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"then
+gotDlg=true
+if type(payload.tribulationId)=="string"then tribId=payload.tribulationId end
+if payload.canFaceDemon~=nil then canDemon=(payload.canFaceDemon==true)end
+end
+end)local pr=npc:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then
+triggerPrompt(pr)local wtD=os.clock()while not gotDlg and os.clock()-wtD<1.5 do task.wait(0.05)end
+end
+if dlgConn then dlgConn:Disconnect()end
+if gotDlg and not canDemon then
+state.replayCooldowns.HeartDemon=os.clock()+90
+return false
+end local fhd=R.FaceHeartDemon
+if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
+pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
+touchLoopBeat()if lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then break end
+task.wait(0.2)end
+if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then
+state.replayCooldowns.HeartDemon=os.clock()+45
+return false
+end local wtDone=os.clock()while state.running and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough())and os.clock()-wtDone<150 do
+touchLoopBeat()task.wait(0.3)end
+state.replayCounts.HeartDemon=getReplayCount("HeartDemon")+1
+state.replayCooldowns.HeartDemon=os.clock()+6
+return true
+end
+return false
+end
+local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
+if isBossReplayReady("Yanluo",ignoreMaster)then
+return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
+return runSingleBossReplay("HeartDemon",ignoreMaster)end
+return false
+end
 local function fmtMult(m)m=tonumber(m)or 1
 if m>=1000000 then
 return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
@@ -74,7 +210,7 @@ rl.Padding=UDim.new(0,4)return r
 end local mainRefreshers={}local function refreshMainToggles()for _,fn in ipairs(mainRefreshers)do fn()end
 end local mainPage=tabPages.Main local mainOrd=0 local NOCLIP_MODES={"Smart","Always","Off"}local NOCLIP_STYLE={Smart={text="Noclip: SMART",bg=Color3.fromRGB(42,132,148)},Always={text="Noclip: ALWAYS",bg=Color3.fromRGB(184,118,38)},Off={text="Noclip: OFF",bg=Color3.fromRGB(70,70,82)},}for _,t in ipairs({{"Auto Quest","autoQuest"},{"Auto Pills","autoPills"},{"Auto Pause Pills","autoPausePills"},
 {"Auto Breakthrough","autoBreakthrough"},{"Auto Buy Manuals/Pills","autoManuals"},{"Auto Apt/Roots/Gear","autoUpgrade"},{"Auto Save Spawn","autoSaveShrine"},{"Smart Respawn Return","autoRespawnReturn"},{"Fast Travel Shrines","autoFastTravel"},{"Auto Flight (High)","autoFlight"},{"Scan & Avoid","autoScanAvoid"},{"Jump & Dash Boost","autoJumpTravel"},{"Noclip Mode","noclipMode"},
-{"Hunt OP Boss Drops","autoBossHunt"},{"Auto Collect Chests","autoChests"},{"Auto Block & Parry","autoBlockParry"},{"Cave Flight","autoCaveFlight"},{"Auto Heaven's Blessing","autoBlessing"},{"Auto Sect Daily (Free)","autoSectFree"},{"Auto Combine Maps","autoCombineMaps"},{"Auto Refine Manuals","autoRefineManuals"},})do
+{"Hunt OP Boss Drops","autoBossHunt"},{"Boss Fight Replays","autoBossReplays"},{"Auto Collect Chests","autoChests"},{"Auto Block & Parry","autoBlockParry"},{"Cave Flight","autoCaveFlight"},{"Auto Heaven's Blessing","autoBlessing"},{"Auto Sect Daily (Free)","autoSectFree"},{"Auto Combine Maps","autoCombineMaps"},{"Auto Refine Manuals","autoRefineManuals"},})do
 mainOrd+=1 local label,key=t[1],t[2]local btn=mkBtn(mainPage,mainOrd,"",24)local function ref()if key=="noclipMode"then local stDef=NOCLIP_STYLE[state.noclipMode]or NOCLIP_STYLE.Smart
 btn.BackgroundColor3=stDef.bg
 btn.Text=stDef.text
@@ -190,7 +326,14 @@ clearPage(pg)ensureBossFilterDefaults()local ord=0 local function nxt()ord+=1;re
 if state.autoBossHunt then state._bossSpawnDirty=true end
 saveUserSettings();refreshMainToggles();buildBossesTab()end)local isSelMode=((state.bossHuntMode or "Selected")=="Selected")local bHMode=mkBtn(pg,nxt(),"Hunt Mode: "..(isSelMode and "SELECTED (ALL SPAWNS)"or "MISSING DROPS ONLY"),24,isSelMode and Color3.fromRGB(52,120,150)or Color3.fromRGB(160,110,42))bHMode.Activated:Connect(function()state.bossHuntMode=isSelMode and "Missing"or "Selected"state._bossSpawnDirty=true
 saveUserSettings();buildBossesTab()end)local bCave=mkBtn(pg,nxt(),"Include Cave Bosses: "..(state.bossIncludeCave~=false and "ON"or "OFF"),24,state.bossIncludeCave~=false and Color3.fromRGB(52,140,82)or Color3.fromRGB(125,65,65))bCave.Activated:Connect(function()state.bossIncludeCave=(state.bossIncludeCave==false)state._bossSpawnDirty=true
-saveUserSettings();buildBossesTab()end)local rPre=mkRow(pg,nxt(),22)local bMaj=mkBtn(rPre,1,"Major (6)",22,Color3.fromRGB(58,78,112))bMaj.Size=UDim2.new(0.26,-2,1,0)bMaj.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =(def.defaultOn ==true)end
+saveUserSettings();buildBossesTab()end)mkLbl(pg,nxt(),"Boss Fight Replays (First 3 Fights Give Drops):",20,nil,Color3.fromRGB(245,214,145),true)local bRep=mkBtn(pg,nxt(),"Boss Fight Replays: "..(state.autoBossReplays and "ON"or "OFF"),24,state.autoBossReplays and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bRep.Activated:Connect(function()state.autoBossReplays=not state.autoBossReplays
+saveUserSettings();refreshMainToggles();buildBossesTab()end)local rRep=mkRow(pg,nxt(),22)local yCnt=getReplayCount("Yanluo")local bRepY=mkBtn(rRep,1,string.format("Yanluo (%d/3): %s",yCnt,state.replayYanluo~=false and "ON"or "OFF"),22,state.replayYanluo~=false and Color3.fromRGB(52,120,150)or Color3.fromRGB(70,70,82))bRepY.Size=UDim2.new(0.35,-2,1,0)bRepY.Activated:Connect(function()state.replayYanluo=(state.replayYanluo==false)
+saveUserSettings();buildBossesTab()end)local dCnt=getReplayCount("HeartDemon")local bRepD=mkBtn(rRep,2,string.format("Demon (%d/3): %s",dCnt,state.replayHeartDemon~=false and "ON"or "OFF"),22,state.replayHeartDemon~=false and Color3.fromRGB(52,120,150)or Color3.fromRGB(70,70,82))bRepD.Size=UDim2.new(0.35,-2,1,0)bRepD.Activated:Connect(function()state.replayHeartDemon=(state.replayHeartDemon==false)saveUserSettings();buildBossesTab()end)
+ local bRepLim=mkBtn(rRep,3,state.replayLimit3~=false and "Stop @ 3"or "Unlimited",22,state.replayLimit3~=false and Color3.fromRGB(160,110,42)or Color3.fromRGB(92,68,138))bRepLim.Size=UDim2.new(0.30,-2,1,0)bRepLim.Activated:Connect(function()state.replayLimit3=(state.replayLimit3==false)saveUserSettings();buildBossesTab()end)local rRepAct=mkRow(pg,nxt(),22)local bRepRst=mkBtn(rRepAct,1,"Reset 3/3 Count",22,Color3.fromRGB(62,60,74))
+bRepRst.Size=UDim2.new(0.45,-2,1,0)bRepRst.Activated:Connect(function()state.replayCounts={}state.replayCooldowns={}saveUserSettings();buildBossesTab()end)local bRepNow=mkBtn(rRepAct,2,"Run Replay Now",22,Color3.fromRGB(52,140,82))bRepNow.Size=UDim2.new(0.55,-2,1,0)bRepNow.Activated:Connect(function()if state._manualU1Task then return end
+state._manualU1Task=true
+task.spawn(function()pcall(runBossReplays,true)state._manualU1Task=nil
+saveUserSettings()pcall(buildBossesTab)end)end)local rPre=mkRow(pg,nxt(),22)local bMaj=mkBtn(rPre,1,"Major (6)",22,Color3.fromRGB(58,78,112))bMaj.Size=UDim2.new(0.26,-2,1,0)bMaj.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =(def.defaultOn ==true)end
 state.bossHuntCooldowns={};state._bossSpawnDirty=true
 saveUserSettings();buildBossesTab()end)local bAll=mkBtn(rPre,2,"All ("..#BOSS_DROP_DEFS..")",22,Color3.fromRGB(64,110,86))bAll.Size=UDim2.new(0.24,-2,1,0)bAll.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =true end
 state.bossHuntCooldowns={};state._bossSpawnDirty=true
@@ -347,6 +490,8 @@ state.statusText="Boss training error: "..tostring(err)task.wait(5)end
 else
 pcall(rescueIfUnderground,nil)local gateGrindActive=state.autoPathLaw and(state._needLooseGate or state._needUndyingGate)local urgentBoss=state.autoBossHunt and not isInTrialOrBreakthrough()and hasReadyOpBossHunt(true,gateGrindActive)local urgentChest=state.autoChests and not gateGrindActive and not isInTrialOrBreakthrough()and hasReadyMapChest(true,false,nil,true)pcall(checkAndMendGear)pcall(tryUseBossSummonTickets)if urgentBoss then
 pcall(huntOpBossDrops,nil,gateGrindActive)end
+if state.autoBossReplays and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()then
+pcall(runBossReplays,false)end
 if state.autoChests and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()and(urgentChest or hasReadyMapChest(true,false,nil,true))then
 pcall(collectMapChests,false,true)end
 if os.clock()-(state.lastMaintAt or 0)>=10 then

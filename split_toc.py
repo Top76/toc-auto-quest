@@ -14,7 +14,7 @@ markers = [
     "\nlocal BOSS_DROP_DEFS = {",
     "\nlocal function ensureCombatBuffs(",
     "\nlocal function isObjComplete(",
-    "\nlocal function fmtMult(",
+    "\nlocal function hasUrgentUpdate1Work(",
 ]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"

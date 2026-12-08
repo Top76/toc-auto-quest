@@ -780,16 +780,5 @@ unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Return"))task.wait(0.25)end
 end
 return true
 end
-local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
-if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
-return false
-end
-do local gEnv=getgenv and getgenv().__TocEnv
-if gEnv then
-gEnv.hasUrgentUpdate1Work=hasUrgentUpdate1Work
-gEnv.gatherSpiritWood=gatherSpiritWood
-gEnv.ensurePathWeaponReady=ensurePathWeaponReady
-end
-end
-E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensurePathWeaponReady,E.gatherSpiritWood,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasUrgentUpdate1Work=autoUpgradePathsAndLaws,checkAndMendGear,ensurePathWeaponReady,gatherSpiritWood,getQuestById,getUpdate1Snapshot,grindPathAndLaw,hasUrgentUpdate1Work
-E.processQuest,E.runAutoMining,E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=processQuest,runAutoMining,runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets
+E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensurePathWeaponReady,E.gatherSpiritWood,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.processQuest=autoUpgradePathsAndLaws,checkAndMendGear,ensurePathWeaponReady,gatherSpiritWood,getQuestById,getUpdate1Snapshot,grindPathAndLaw,processQuest
+E.runAutoMining,E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=runAutoMining,runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets

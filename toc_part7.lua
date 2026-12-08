@@ -77,7 +77,7 @@ majorNeed=true
 hardNeed=true
 end
 end
-if def.mob=="YanluoKing"and(state._needLooseGate or lp:GetAttribute("YanluoJudgmentReady")==true)then
+if def.mob=="YanluoKing"and(state._needLooseGate or(lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("YanluoJudgmentReplay")~=true))then
 needScore+=50;majorNeed=true
 end
 if def.mob=="AzureDragon"and state._needLawThunder then
