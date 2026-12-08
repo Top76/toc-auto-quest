@@ -5,26 +5,31 @@ d = pathlib.Path(__file__).resolve().parent
 MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
 
-m1 = "\nlocal function isTrappedInGeometry("
-m2 = "\nlocal function getPromptPos("
-m3 = "\nlocal function finishDialogue("
-m4 = "\nlocal function checkMerchantForManuals("
-m5 = "\nlocal function getUnlockedStations("
-m6 = "\nlocal function refreshSkillMeta("
-m7 = "\nlocal function isObjComplete("
-markers = [m1, m2, m3, m4, m5, m6, m7]
+markers = [
+    "\nlocal function isNearStuckPocket(",
+    "\nlocal function getPromptPos(",
+    "\nlocal function finishDialogue(",
+    "\nlocal function checkMerchantForManuals(",
+    "\nlocal function getUnlockedStations(",
+    "\nlocal BOSS_DROP_DEFS = {",
+    "\nlocal function ensureCombatBuffs(",
+    "\nlocal function isObjComplete(",
+    "\nlocal function fmtMult(",
+]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"
-i1, i2, i3, i4, i5, i6, i7 = idx
 
 # Symbols dynamically looked up via getgenv().__TocEnv at runtime or during live tests
 DYNAMIC_EXPORTS = {
-    "travelTo", "triggerPrompt", "ensureCaveState", "tryShrineFastTravel", "evadeLethalBossIfNeeded",
+    "travelTo", "triggerPrompt", "ensureCaveState", "ensureYellowSpringsState", "tryShrineFastTravel", "evadeLethalBossIfNeeded",
     "isFlyingNow", "ensureFlight", "equipBestManual", "castSkillFast", "castSkill", "isChestAllowed",
     "fightMobs", "huntOpBossDrops", "trainWithTool", "maybeSaveTrainShrine", "periodicTrainMaint",
     "isInsideSectHall", "WORLD_CENTER", "MAX_SURFACE_RADIUS", "buildNavExcludes", "hasFlightClearance",
     "SECT_HALL_DOOR", "SECT_HALL_LAND", "state", "GROTTO_NODES", "computeCaveWaypoints",
     "computeGridPath", "pickClearApproachPos", "CAVE_GALLERY_POS",
+    "hasUrgentUpdate1Work", "autoUpgradePathsAndLaws", "grindPathAndLaw",
+    "runAutoMining", "runForgeUpgradeCycle", "checkAndMendGear",
+    "stepSoulProjection", "getUpdate1Snapshot", "gatherSpiritWood", "ensurePathWeaponReady",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
@@ -200,24 +205,17 @@ def compact_chunk(text):
     return "\n".join(out_lines) + "\n"
 
 
-bodies = [
-    src[:i1],
-    src[i1 + 1:i2],
-    src[i2 + 1:i3],
-    src[i3 + 1:i4],
-    src[i4 + 1:i5],
-    src[i5 + 1:i6],
-    src[i6 + 1:i7],
-    src[i7 + 1:],
-]
+bounds = [0] + [i + 1 for i in idx] + [len(src)]
+bodies = [src[bounds[k]:bounds[k + 1]] for k in range(len(bounds) - 1)]
+n_chunks = len(bodies)
 
 defined = [top_level_decls(b) for b in bodies]
 all_prev = [set()]
-for k in range(1, 8):
+for k in range(1, n_chunks):
     all_prev.append(all_prev[-1] | defined[k - 1])
 
 needed_imports = [([], [])]
-for k in range(1, 8):
+for k in range(1, n_chunks):
     locs = chunk_declared_locals(bodies[k])
     refs = referenced_idents(bodies[k])
     imp = (refs - locs) & all_prev[k]
@@ -226,24 +224,15 @@ for k in range(1, 8):
     needed_imports.append((sorted(svcs), sorted(imp)))
 
 needed_by_later = set()
-for k in range(1, 8):
+for k in range(1, n_chunks):
     needed_by_later |= set(needed_imports[k][1])
 
 exports = [
     sorted(defined[j] & ((needed_by_later | DYNAMIC_EXPORTS) - set(SERVICES)))
-    for j in range(7)
+    for j in range(n_chunks - 1)
 ]
 
-chunk_names = [
-    "toc_auto_quest.lua",
-    "toc_part2.lua",
-    "toc_part3.lua",
-    "toc_part4.lua",
-    "toc_part5.lua",
-    "toc_part6.lua",
-    "toc_part7.lua",
-    "toc_part8.lua",
-]
+chunk_names = ["toc_auto_quest.lua"] + [f"toc_part{i}.lua" for i in range(2, n_chunks + 1)]
 
 chunks = []
 for k, name in enumerate(chunk_names):
@@ -260,7 +249,7 @@ for k, name in enumerate(chunk_names):
     bridge = ""
     if k == 0:
         bridge = "\n\ngetgenv().__TocEnv = {\n    " + ", ".join(f"{x} = {x}" for x in exports[0]) + "\n}"
-    elif k < 7 and exports[k]:
+    elif k < n_chunks - 1 and exports[k]:
         lines_b = []
         for start in range(0, len(exports[k]), 8):
             grp = exports[k][start:start + 8]
@@ -279,7 +268,7 @@ def count_top_level_locals(text):
     return total
 
 
-combined = ["-- TOC Full Auto (all 8 parts combined)\nlocal __r\n"]
+combined = [f"-- TOC Full Auto (all {n_chunks} parts combined)\nlocal __r\n"]
 for idx_chunk, (name, text) in enumerate(chunks, 1):
     (d / name).write_text(text, encoding="utf-8", newline="\n")
     b = len(text.encode("utf-8"))

@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local MANUAL_BUY_PRIORITY,R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,equipBestManual,firePillPause,getBreakthroughInfoCached=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.equipBestManual,E.firePillPause,E.getBreakthroughInfoCached
-local getChar,getDangerMobs,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation,lp=E.getChar,E.getDangerMobs,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation,E.lp
-local needsManualUpgrade,pickClearApproachPos,pillMatchesStat,rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3=E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3
-local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local MANUAL_BUY_PRIORITY,R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,ensureFlight,equipBestManual,firePillPause=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.firePillPause
+local getBreakthroughInfoCached,getChar,getDangerMobs,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation
+local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills
+local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function checkMerchantForManuals(forceVisit)if not state.autoManuals or isInTrialOrBreakthrough()then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
 if stones<20000 then return end local function getMp()
  local sh=workspace.World1:FindFirstChild("Shops")local pv=sh and sh:FindFirstChild("PillPavilion")return pv and pv.Counter:FindFirstChild("MerchantPrompt")end local mp=getMp()
@@ -607,7 +607,44 @@ setTrialBlock(trial,false)if hum then
 stepTraversePlatforms(trial,hum,hrp)end
 elseif trial.engine=="Flight"or trial.trialId=="GravityFormation"then
 setTrialBlock(trial,false)stepFlightTrial(trial,hum,hrp,now)elseif trial.engine=="Mountain"or trial.trialId=="StoneSage"then
-setTrialBlock(trial,false)lastAttack=stepMountainTrial(trial,hum,hrp,now,lastAttack)elseif(trial.engine=="Insight"or trial.trialId=="InkWash")and not(trial.go and hum)then
+setTrialBlock(trial,false)lastAttack=stepMountainTrial(trial,hum,hrp,now,lastAttack)elseif trial.engine=="Rebirth"or trial.trialId=="HundredDeaths"then
+setTrialBlock(trial,false)if hum and not isFlightBusyOrResidual(hum,hrp)and math.abs(hum.WalkSpeed-38)>0.1 then
+hum.WalkSpeed=38
+end local bloodTarget,bloodDist=nil,math.huge
+if type(trial.bloodMotes)=="table"then
+for _,bm in ipairs(trial.bloodMotes)do
+if not bm.taken and typeof(bm.pos)=="Vector3"then local dist=Vector2.new(bm.pos.X-hrp.Position.X,bm.pos.Z-hrp.Position.Z).Magnitude
+if dist<bloodDist then
+bloodDist=dist
+bloodTarget=bm.pos
+end
+end
+end
+end
+if not bloodTarget then local atF=workspace:FindFirstChild("ActiveTrial")if atF then
+for _,d in ipairs(atF:GetDescendants())do
+if d:IsA("BasePart")and d.Parent then local nl=d.Name:lower()local isBloodMote=d.Name=="BloodMote"local pe=isBloodMote and d:FindFirstChildOfClass("ParticleEmitter")or nil local moteAlive=isBloodMote and(not pe or pe.Enabled)local isDrop=moteAlive or(d.Transparency<0.95 and(nl:find("drop",1,true)or nl:find("blood",1,true)or(d.Shape==Enum.PartType.Ball and d.Color.R>0.65 and d.Color.G<0.4)))
+if isDrop and math.abs(d.Position.Y-hrp.Position.Y)<=18 then local dist=Vector2.new(d.Position.X-hrp.Position.X,d.Position.Z-hrp.Position.Z).Magnitude
+if dist<bloodDist then
+bloodDist=dist
+bloodTarget=d.Position
+end
+end
+end
+end
+end
+end
+if bloodTarget and hum then
+hum:MoveTo(Vector3.new(bloodTarget.X,hrp.Position.Y,bloodTarget.Z))else local needBlock,lookTarget,holdStill,absorbTarget,dodgeVec=evalTrialHazards(trial,hum,hrp,now)if holdStill then
+if hum then hum:MoveTo(hrp.Position)end
+setTrialBlock(trial,needBlock)elseif dodgeVec.Magnitude>0.1 and hum then
+hum:MoveTo(hrp.Position+dodgeVec.Unit*11)elseif absorbTarget and hum then
+hum:MoveTo(absorbTarget)elseif needBlock and lookTarget then
+if Vector3.new(lookTarget.X-hrp.Position.X,0,lookTarget.Z-hrp.Position.Z).Magnitude>0.1 then
+hrp.CFrame=CFrame.lookAt(hrp.Position,Vector3.new(lookTarget.X,hrp.Position.Y,lookTarget.Z))end
+setTrialBlock(trial,true)end
+end
+elseif(trial.engine=="Insight"or trial.trialId=="InkWash")and not(trial.go and hum)then
 setTrialBlock(trial,false)else local isIns=trial.engine=="Insight"or trial.trialId=="InkWash"local needBlock,lookTarget,holdStill,absorbTarget,dodgeVec=evalTrialHazards(trial,hum,hrp,now)if holdStill then
 if hum then hum:MoveTo(hrp.Position)end
 setTrialBlock(trial,needBlock)elseif needBlock then
@@ -737,6 +774,13 @@ d.openUntil=a3.openUntil or 0
 end
 if a3.broken then d.broken=true end
 end
+elseif kind=="Shatter"and type(a3.motes)=="table"then
+trial.bloodMotes={}for mi,mp in ipairs(a3.motes)do
+trial.bloodMotes[mi]={pos=toVec3(mp)or mp,taken=false}end
+elseif kind=="Gathered"and a3.index and trial.bloodMotes and trial.bloodMotes[a3.index]then
+trial.bloodMotes[a3.index].taken=true
+elseif kind=="Reform"or kind=="Dawn"then
+trial.bloodMotes=nil
 elseif kind=="Ending"or kind=="Result"then
 trial.active=false
 setTrialBlock(trial,false)clearTrialFlightAttrs()end
@@ -830,6 +874,14 @@ local function tryBreakthrough(pathType)if not state.autoBreakthrough then retur
 task.wait(0.2)end local ok,info=getBreakthroughInfoCached(4.0)if not ok or type(info)~="table"then return false end local entry=info[pathType]if not entry then return false end local srvNow=workspace:GetServerTimeNow()
  local prevRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(pathType.."Realm")and lp.Stats[pathType.."Realm"].Value or 0
 if isInTrialOrBreakthrough()then
+elseif pathType=="Qi"and entry.canBreakthrough~=true and lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("InYanluoArena")==nil then local w1=workspace:FindFirstChild("World1")local yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")local yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if yPrompt or(tonumber(entry.percent)or 0)>=1 then
+leaveStation()state.statusText="Facing Yanluo's Judgment..."if ensureCaveState(true)then
+if travelTo(Vector3.new(-24465,517,56))then
+w1=workspace:FindFirstChild("World1")yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if yPrompt and yPrompt.Enabled then
+triggerPrompt(yPrompt)end
+end
+end
+end
 elseif type(lp:GetAttribute("SeekingTribulation"))=="string"then
 leaveStation()seekAndAttemptTribulation(lp:GetAttribute("SeekingTribulation"))elseif entry.requiresTribulation==true and entry.canAttemptTribulation==true then
 if entry.cooldownEndsAt and srvNow<entry.cooldownEndsAt then return false end
@@ -838,6 +890,16 @@ if entry.cooldownEndsAt and srvNow<entry.cooldownEndsAt then
 return false
 end
 leaveStation()invalidateBreakthroughCache()state.statusText="Breaking through ("..pathType..")!"R.RequestBreakthrough:FireServer(pathType)else
+if pathType=="Qi"and(entry.percent or 0)>=1 then
+if tostring(entry.nextRealm or "")=="Loose Immortal"then local msg=tostring(entry.reason or "").." "..tostring(entry.blockedMessage or "")if msg:lower():find("law",1,true)or msg:lower():find("path",1,true)or msg:lower():find("yanluo",1,true)then
+state._needLooseGate=true
+end
+else
+state._needLooseGate=false
+end
+elseif pathType=="Physique"and(entry.percent or 0)>=1 and tostring(entry.nextRealm or "")=="Undying Body"then
+state._needUndyingGate=true
+end
 return false
 end local t=os.clock()local sawStarted=false
 while os.clock()-t<240 and state.running do

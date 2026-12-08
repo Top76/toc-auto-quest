@@ -224,9 +224,19 @@ end
 local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
 if not state.running or not state.autoQuest then return false end local wt=os.clock()while state.running and state.autoQuest and(not ProximityPromptService.Enabled)and os.clock()-wt<15 do
 task.wait(0.1)end local char,hum,hrp=getChar()if not hrp then return false end
+if state.combatBlocking or lp:GetAttribute("IsBlocking")==true or lp:GetAttribute("Skill_Block_Active")==true then
+state.combatBlocking=false
+state.combatBlockAt=0
+pcall(function()R.RequestSkill:FireServer("Block","Stop")end)end
 leaveStation()unstickAnchor(hum,hrp)if hrp.Anchored and not isFlyingNow()then return false end
 if not _skipCaveCheck then local wantCave=isCavePos(dest)if wantCave~=isInCaveNow()then local ecs=getgenv().__TocEnv and getgenv().__TocEnv.ensureCaveState
 if not ecs or not ecs(wantCave,stopCond)then
+return false
+end
+char,hum,hrp=getChar()if not hrp then return false end
+end
+if wantCave then local eys=getgenv().__TocEnv and getgenv().__TocEnv.ensureYellowSpringsState
+if eys and not eys(dest.X<=-25100 and dest.Y>=450,stopCond)then
 return false
 end
 char,hum,hrp=getChar()if not hrp then return false end

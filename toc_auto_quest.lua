@@ -28,7 +28,10 @@ GetManualState=Remotes:WaitForChild("GetManualState"),RequestEquipManual=Remotes
 GetRewardsState=Remotes:WaitForChild("GetRewardsState"),ClaimReward=Remotes:WaitForChild("ClaimReward"),GetTalentState=Remotes:WaitForChild("GetTalentState"),RequestRollAptitude=Remotes:WaitForChild("RequestRollAptitude"),TalentRollResult=Remotes:WaitForChild("TalentRollResult"),AptitudeRevealFinished=Remotes:WaitForChild("AptitudeRevealFinished"),GetRootState=Remotes:WaitForChild("GetRootState"),EquipRoot=Remotes:WaitForChild("EquipRoot"),
 RootAltarInfo=Remotes:FindFirstChild("RootAltarInfo"),RootAltarAwaken=Remotes:WaitForChild("RootAltarAwaken"),RootAltarLeave=Remotes:WaitForChild("RootAltarLeave"),EquipTitle=Remotes:FindFirstChild("EquipTitle"),SetBonusTitle=Remotes:FindFirstChild("SetBonusTitle"),GetTitleState=Remotes:FindFirstChild("GetTitleState"),BloodlineRequest=Remotes:FindFirstChild("BloodlineRequest"),MobActionFX=Remotes:FindFirstChild("MobActionFX"),
 BlockFX=Remotes:FindFirstChild("BlockFX"),ShowTribulationDialogue=Remotes:FindFirstChild("ShowTribulationDialogue"),FaceHeartDemon=Remotes:FindFirstChild("FaceHeartDemon"),ShrineAction=Remotes:FindFirstChild("ShrineAction"),BlessingAction=Remotes:FindFirstChild("BlessingAction"),SectRequest=Remotes:FindFirstChild("SectRequest"),MiscRequest=Remotes:FindFirstChild("MiscRequest"),RequestRefineManual=Remotes:FindFirstChild("RequestRefineManual"),
-BreakthroughResult=Remotes:FindFirstChild("BreakthroughResult"),RealmStageReached=Remotes:FindFirstChild("RealmStageReached"),ManualEquipResult=Remotes:FindFirstChild("ManualEquipResult"),BossAnnouncement=Remotes:FindFirstChild("BossAnnouncement"),}
+BreakthroughResult=Remotes:FindFirstChild("BreakthroughResult"),RealmStageReached=Remotes:FindFirstChild("RealmStageReached"),ManualEquipResult=Remotes:FindFirstChild("ManualEquipResult"),BossAnnouncement=Remotes:FindFirstChild("BossAnnouncement"),Evasive=Remotes:FindFirstChild("Evasive"),GetBossSummons=Remotes:FindFirstChild("GetBossSummons"),RequestBossSummon=Remotes:FindFirstChild("RequestBossSummon"),
+YanluoArena=Remotes:FindFirstChild("YanluoArena"),CaveTravel=Remotes:FindFirstChild("CaveTravel"),PathRequest=ReplicatedStorage:FindFirstChild("Paths")and ReplicatedStorage.Paths:FindFirstChild("PathRequest")or nil,PathEvent=ReplicatedStorage:FindFirstChild("Paths")and ReplicatedStorage.Paths:FindFirstChild("PathEvent")or nil,
+MiningRequest=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningRequest")or nil,MiningEvent=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningEvent")or nil,ForgeRequest=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeRequest")or nil,
+ForgeEvent=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeEvent")or nil,SoulRequest=ReplicatedStorage:FindFirstChild("SoulProjection")and ReplicatedStorage.SoulProjection:FindFirstChild("Request")or nil,SoulEvent=ReplicatedStorage:FindFirstChild("SoulProjection")and ReplicatedStorage.SoulProjection:FindFirstChild("Event")or nil,}
 local RARITY_RANK={Common=1,Uncommon=2,Rare=3,Epic=4,Legendary=5,Mythic=6,Secret=6,Divine=7}
 local PILL_DEFS={{id="JadePill",name="Jade Pill",rarity="Common",mult=1.5,stat="Qi",dur=300},{id="IcePill",name="Ice Pill",rarity="Uncommon",mult=1.5,stat="Physique",dur=300},{id="FirePill",name="Fire Pill",rarity="Rare",mult=2,stat="Physique",dur=300},{id="LightningPill",name="Lightning Pill",rarity="Epic",mult=2,stat="Qi",dur=300},{id="MysticPill",name="Mystic Pill",rarity="Legendary",mult=2.5,stat="Both",dur=600},
 {id="FortunePill",name="Fortune Pill",rarity="Mythic",mult=3,stat="Both",dur=900},}
@@ -39,17 +42,20 @@ local CHEST_TIER_DEFS={{key="T1",tier=1,name="Mortal",label="[T1] Mortal",jade=f
 {key="T5",tier=5,name="Immortal",label="[T5] Immortal ★Jade",jade=true,color={255,200,75}},{key="Buried",tier=0,name="Buried Map",label="[Map] Buried Chest",jade=false,color={75,215,210}},}
 local state={running=true,autoQuest=getgenv().__TocStartPaused~=true,autoPills=true,autoPausePills=true,autoManuals=true,autoBreakthrough=true,autoUpgrade=true,autoSaveShrine=true,autoRespawnReturn=true,autoFastTravel=true,autoFlight=true,autoCaveFlight=true,autoCaveFlightSword=true,autoScanAvoid=true,autoJumpTravel=true,autoNoclip=(_prevSt and(_prevSt.noclipMode=="Always"or(_prevSt.noclipMode==nil and _prevSt.autoNoclip==true)))or false,
 noclipMode=(_prevSt and(_prevSt.noclipMode=="Smart"or _prevSt.noclipMode=="Always"or _prevSt.noclipMode=="Off"))and _prevSt.noclipMode
-or((_prevSt and _prevSt.autoNoclip==true)and "Always"or "Smart"),stuckPockets={},autoBossHunt=true,autoChests=true,autoBlockParry=true,autoBlessing=true,autoSectFree=true,autoCombineMaps=true,autoRefineManuals=false,skipLowChestsAtEndgame=false,chestCfgVer=(_prevSt and tonumber(_prevSt.chestCfgVer))or 2,bossHuntMode=(_prevSt and(_prevSt.bossHuntMode=="Selected"or _prevSt.bossHuntMode=="Missing"))and _prevSt.bossHuntMode or "Selected",
-bossIncludeCave=not(_prevSt and _prevSt.bossIncludeCave==false),bossFilter=_prevSt and type(_prevSt.bossFilter)=="table"and _prevSt.bossFilter or nil,_bossSpawnDirty=false,_chestSpawnDirty=false,qiPillChoice=_prevSt and _prevSt.qiPillChoice or "Auto",bodyPillChoice=_prevSt and _prevSt.bodyPillChoice or "Auto",pillFallbackAuto=(_prevSt and _prevSt.pillFallbackAuto==true)or false,pillInvCache=_prevSt and _prevSt.pillInvCache or nil,
-pillInvCacheAt=0,pillFallbackActive={},endgameStatMode=_prevSt and _prevSt.endgameStatMode or "Auto",endgameQiStation=_prevSt and _prevSt.endgameQiStation or "Auto",endgameBodyStation=_prevSt and _prevSt.endgameBodyStation or "Auto",endgameConfigRev=0,chestCollectAll=not(_prevSt and _prevSt.chestCollectAll==false),chestIncludeGuarded=not(_prevSt and _prevSt.chestIncludeGuarded==false),chestFilter={
-T1=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T1==false),T2=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T2==false),T3=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T3==false),T4=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T4==false),T5=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T5==false),
-Buried=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.Buried==false),},bossSafetyVersion=5,chestCooldowns={},lastChestCheck=0,bossDeaths=_prevSt and _prevSt.bossDeaths or{},bossHuntCooldowns=_prevSt and _prevSt.bossHuntCooldowns or{},bossRecovery=(_prevSt and _prevSt.bossRecovery and not _prevSt.bossRecovery.targetQi)and _prevSt.bossRecovery or nil,combatRetryAfter=0,
-savedShrineId=_curLp and _curLp:GetAttribute("SpawnShrine")or nil,savedShrinePos=nil,statusText="Starting...",questText="-",objText="-",swingId=1000,comboIdx=0,lastMerchantCheck=0,lastMerchantStonesSnap=0,lastMerchantMinMissingCost=25000,lastMerchantManualResetAt=0,lastPillCheck=0,lastPillPauseReq={},autoPausedByScript={},lastStationActionAt=0,isToolTraining=false,toolTrainingStat=nil,lastRewardCheck=0,lastAutoBtCheck=0,lastTitleCheck=0,
-lastTitleFetchAt=0,lastTitleRemoteAt=0,lastTitleContext=nil,lastTitleTargetKey=nil,lastDomainToggleAt=0,lastBloodlineCheck=0,lastBloodlineContext=nil,lastRecoverMaint=0,lastRecoverChest=0,lastCharSpawnAt=os.clock(),lastHurtAt=0,lastShrineTravelAt=0,comboShrineTargetId=nil,lastSteleAttempt=0,lastBossHunt=0,flightCheckedAt=0,flightSkillId=nil,flightSkills=nil,dashSkillId="QiDash",lastSkillUse={},skippedQuests={},stationLockCooldown={},
-stationSkipUntil={},conns={},hurtConn=nil,lastAptRoll=nil,activeTrial=nil,circuitTrialActive=false,mobTells={},combatBlocking=false,lastParrySuccessAt=0,ownedGoldenBell=false,skillMeta=nil,rootAnywhereUnlocked=nil,rootAnywhereCheckedAt=0,lastSmartRespawnAt=0,respawnTeleporting=false,loopGen=0,lastLoopBeat=0,btCache=nil,questStateCache=nil,questStateCacheAt=0,lastBlessingAttempt=0,lastSectCheck=0,lastMiscCheck=0,lastRefineCheck=0,lastMaintAt=0,
-lastAntiAfkPulseAt=0,antiAfkPulseCount=0,}
+or((_prevSt and _prevSt.autoNoclip==true)and "Always"or "Smart"),stuckPockets={},autoBossHunt=true,autoChests=true,autoBlockParry=true,autoBlessing=true,autoSectFree=true,autoCombineMaps=true,autoRefineManuals=false,skipLowChestsAtEndgame=false,autoPathLaw=true,autoPathTurbo=(_prevSt and _prevSt.autoPathTurbo==true)or false,autoMining=(_prevSt and _prevSt.autoMining==true)or false,
+autoBuyJadePick=(_prevSt and _prevSt.autoBuyJadePick==true)or false,autoForge=(_prevSt and _prevSt.autoForge==true)or false,autoMendWeapon=not(_prevSt and _prevSt.autoMendWeapon==false),forgeRunePreset=(_prevSt and(_prevSt.forgeRunePreset=="Balanced"or _prevSt.forgeRunePreset=="Cultivation"or _prevSt.forgeRunePreset=="Combat"))and _prevSt.forgeRunePreset or "Balanced",autoBossTickets=(_prevSt and _prevSt.autoBossTickets==true)or false,
+autoSoulProj=(_prevSt and _prevSt.autoSoulProj==true)or false,_wearUrgent=nil,_mineSession=nil,_forgeSnap=nil,_pathSnap=nil,_needLooseGate=false,_needUndyingGate=false,_needLawThunder=false,lastPathCheck=0,lastTicketCheck=0,lastForgeCheck=0,lastMiningCheck=0,lastSoulProjCheck=0,chestCfgVer=(_prevSt and tonumber(_prevSt.chestCfgVer))or 2,
+bossHuntMode=(_prevSt and(_prevSt.bossHuntMode=="Selected"or _prevSt.bossHuntMode=="Missing"))and _prevSt.bossHuntMode or "Selected",bossIncludeCave=not(_prevSt and _prevSt.bossIncludeCave==false),bossFilter=_prevSt and type(_prevSt.bossFilter)=="table"and _prevSt.bossFilter or nil,_bossSpawnDirty=false,_chestSpawnDirty=false,qiPillChoice=_prevSt and _prevSt.qiPillChoice or "Auto",bodyPillChoice=_prevSt and _prevSt.bodyPillChoice or "Auto",
+pillFallbackAuto=(_prevSt and _prevSt.pillFallbackAuto==true)or false,pillInvCache=_prevSt and _prevSt.pillInvCache or nil,pillInvCacheAt=0,pillFallbackActive={},endgameStatMode=_prevSt and _prevSt.endgameStatMode or "Auto",endgameQiStation=_prevSt and _prevSt.endgameQiStation or "Auto",endgameBodyStation=_prevSt and _prevSt.endgameBodyStation or "Auto",endgameConfigRev=0,chestCollectAll=not(_prevSt and _prevSt.chestCollectAll==false),
+chestIncludeGuarded=not(_prevSt and _prevSt.chestIncludeGuarded==false),chestFilter={T1=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T1==false),T2=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T2==false),T3=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T3==false),T4=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T4==false),
+T5=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T5==false),Buried=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.Buried==false),},bossSafetyVersion=5,chestCooldowns={},lastChestCheck=0,bossDeaths=_prevSt and _prevSt.bossDeaths or{},bossHuntCooldowns=_prevSt and _prevSt.bossHuntCooldowns or{},
+bossRecovery=(_prevSt and _prevSt.bossRecovery and not _prevSt.bossRecovery.targetQi)and _prevSt.bossRecovery or nil,combatRetryAfter=0,savedShrineId=_curLp and _curLp:GetAttribute("SpawnShrine")or nil,savedShrinePos=nil,statusText="Starting...",questText="-",objText="-",swingId=1000,comboIdx=0,lastMerchantCheck=0,lastMerchantStonesSnap=0,lastMerchantMinMissingCost=25000,lastMerchantManualResetAt=0,lastPillCheck=0,lastPillPauseReq={},
+autoPausedByScript={},lastStationActionAt=0,isToolTraining=false,toolTrainingStat=nil,lastRewardCheck=0,lastAutoBtCheck=0,lastTitleCheck=0,lastTitleFetchAt=0,lastTitleRemoteAt=0,lastTitleContext=nil,lastTitleTargetKey=nil,lastDomainToggleAt=0,lastBloodlineCheck=0,lastBloodlineContext=nil,lastRecoverMaint=0,lastRecoverChest=0,lastCharSpawnAt=os.clock(),lastHurtAt=0,lastShrineTravelAt=0,comboShrineTargetId=nil,lastSteleAttempt=0,lastBossHunt=0,
+flightCheckedAt=0,flightSkillId=nil,flightSkills=nil,dashSkillId="QiDash",lastSkillUse={},skippedQuests={},stationLockCooldown={},stationSkipUntil={},conns={},hurtConn=nil,lastAptRoll=nil,activeTrial=nil,circuitTrialActive=false,mobTells={},combatBlocking=false,lastParrySuccessAt=0,ownedGoldenBell=false,skillMeta=nil,rootAnywhereUnlocked=nil,rootAnywhereCheckedAt=0,lastSmartRespawnAt=0,respawnTeleporting=false,loopGen=0,lastLoopBeat=0,
+btCache=nil,questStateCache=nil,questStateCacheAt=0,lastBlessingAttempt=0,lastSectCheck=0,lastMiscCheck=0,lastRefineCheck=0,lastMaintAt=0,lastAntiAfkPulseAt=0,antiAfkPulseCount=0,}
 local function isInTrialOrBreakthrough()if lp:GetAttribute("IsBreakingThrough")==true then return true end local ibt=lp:GetAttribute("InBreakthroughTrial")if ibt~=nil and ibt~=false and ibt~=""then return true end
 if lp:GetAttribute("InHeartDemonArena")~=nil then return true end
+if lp:GetAttribute("InYanluoArena")~=nil then return true end
 if state.circuitTrialActive then return true end
 if state.activeTrial and state.activeTrial.active then return true end
 return false
@@ -78,28 +84,49 @@ state.dangerAlert={mob=mob,pos=mPos,at=now,untilAt=now+5.5,reason=tostring(actio
 if not state.autoBlockParry and mob==state.activeFightMob then return end local tell=type(info)=="table"and type(info.tell)=="table"and info.tell or nil
 if tell then local impact=tonumber(tell.impact or tell.delay or tell.windup)or 0.6
 if tell.peril or type(tell.leap)=="table"or act:find("skyfall")or act:find("maelstrom")or act:find("breath")then local rad=type(tell.leap)=="table"and(tonumber(tell.leap.radius)or 14)or(tonumber(tell.waveRadius or tell.radius)or 22)state.mobTells[mob]={perilUntil=now+impact+0.55,leapRad=rad,kind=actionKind,}else
-state.mobTells[mob]={parryStart=now+math.max(0,impact-0.22),parryEnd=now+impact+0.20,kind=actionKind,}end
+state.mobTells[mob]={parryStart=now+math.max(0,impact-0.13),parryEnd=now+impact+0.09,kind=actionKind,}end
 elseif act~=""then
 if act:find("skyfall")or act:find("maelstrom")or act:find("breath")or act:find("roar")then local rad=act:find("skyfall")and 92 or(act:find("maelstrom")and 46 or 52)state.mobTells[mob]={perilUntil=now+2.6,leapRad=rad,kind=actionKind}elseif act:find("lance")or act:find("thunder")then
 state.mobTells[mob]={perilUntil=now+1.35,leapRad=24,kind=actionKind}elseif act:find("attack")or act:find("swing")or act:find("punch")or act:find("slash")or act:find("combo")or act:find("heavy")or act:find("rush")or act:find("whirl")or act:find("slam")or act:find("stomp")or act:find("cleave")or act:find("shot")or act:find("blast")or act:find("strike")or act:find("tail")then
  local impact=(act:find("heavy")or act:find("slam")or act:find("cleave"))and 0.62 or 0.36
-state.mobTells[mob]={parryStart=now+math.max(0,impact-0.22),parryEnd=now+impact+0.20,kind=actionKind,}end
+state.mobTells[mob]={parryStart=now+math.max(0,impact-0.13),parryEnd=now+impact+0.09,kind=actionKind,}end
+end
+if math.random()<0.08 then
+for mKey,mVal in pairs(state.mobTells)do
+if not mKey or not mKey.Parent or now>math.max(mVal.parryEnd or 0,mVal.perilUntil or 0)+2 then
+state.mobTells[mKey]=nil
+end
+end
 end
 end))end
 if R.BlockFX then
-table.insert(state.conns,R.BlockFX.OnClientEvent:Connect(function(kind,payload)if not state.running then return end local isMe=type(payload)=="table"and(payload.defenderModel==lp.Character or payload.userId==lp.UserId)if isMe and kind=="Parry"then
+table.insert(state.conns,R.BlockFX.OnClientEvent:Connect(function(kind,payload)if not state.running then return end local isMe=type(payload)=="table"and(payload.defenderModel==lp.Character or payload.userId==lp.UserId)if isMe and(kind=="Parry"or kind=="PeakParry")then
 state.lastParrySuccessAt=os.clock()state.combatBlocking=false
-pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif isMe and kind=="GuardBreak"then
-state.guardBrokenUntil=os.clock()+1.5
+pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif isMe and(kind=="GuardBreak"or kind=="PostureBreak")then
+state.guardBrokenUntil=os.clock()+1.75
 state.combatBlocking=false
 pcall(function()R.RequestSkill:FireServer("Block","Stop")end)end
+end))end
+if R.MiningEvent and R.MiningEvent:IsA("RemoteEvent")then
+table.insert(state.conns,R.MiningEvent.OnClientEvent:Connect(function(payload)if not state.running or type(payload)~="table"then return end
+if payload.kind=="Start"then
+state._mineSession={session=payload.session,tier=tonumber(payload.tier)or 1,lead=tonumber(payload.lead)or 0.9,index=tonumber(payload.index)or 1,startedAt=os.clock(),ended=false,}elseif payload.kind=="End"and state._mineSession and state._mineSession.session==payload.session then
+state._mineSession.ended=true
+end
+end))end
+if R.ForgeEvent and R.ForgeEvent:IsA("RemoteEvent")then
+table.insert(state.conns,R.ForgeEvent.OnClientEvent:Connect(function(payload)if not state.running then return end local txt=type(payload)=="table"and tostring(payload.row or payload.kind or payload.state or payload.message or "")or tostring(payload or "")
+ local lo=txt:lower()if lo:find("shatter",1,true)then
+state._wearUrgent="Shattered"elseif lo:find("chip",1,true)and state._wearUrgent~="Shattered"then
+state._wearUrgent="Chipped"elseif lo:find("dull",1,true)and not state._wearUrgent then
+state._wearUrgent="Dulled"end
 end))end
 local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillResEv:IsA("RemoteEvent")then
 table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
 if ok==false and type(msg)=="string"then local lm=msg:lower()if lm:find("cooldown",1,true)then
 state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,os.clock())elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
 state.guardBrokenUntil=math.max(state.guardBrokenUntil or 0,os.clock()+1.2)state.combatBlocking=false
-elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
+pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
 state.lastSkillUse[sk]=math.max(0,os.clock()-math.max(0,baseCd-0.9))end
 end
 end))end
@@ -265,7 +292,8 @@ end
 return false,qs
 end
 local syncAutoPausePills
-local function leaveStation()if state.autoPausePills and syncAutoPausePills then
+local function leaveStation()if lp:GetAttribute("SoulProjected")==true then return end
+if state.autoPausePills and syncAutoPausePills then
 syncAutoPausePills(true)end
 if lp:GetAttribute("CurrentTrainingStation")~=nil then
 R.LeaveTrainingStation:FireServer()local t=os.clock()local lastRefire=t
@@ -333,10 +361,8 @@ return true,statHint
 end
 else
 state.lastStationActionAt=0
-end
-if state.isToolTraining and not isFlyingNow()then
-return true,state.toolTrainingStat
-end
+end local trSt=lp:GetAttribute("TrainingState")if(state.isToolTraining or trSt=="Training"or trSt=="Action")and not isFlyingNow()then
+return true,state.toolTrainingStat or lp:GetAttribute("TrainingType")end
 return false,nil
 end
 local function getSelectedPill(statType)if statType~="Qi"and statType~="Physique"then
@@ -730,13 +756,14 @@ end
 end
 return false
 end
-local function getDangerMobs(ignoredMob)local now=os.clock()local cached=state._dangerCache
+local function getDangerMobs(ignoredMob)if state._portalDangerBypass then return{}end local now=os.clock()
+ local cached=state._dangerCache
 if cached and cached.ignored==ignoredMob and now-cached.at<0.25 then
 return cached.list
 end local _,myHum=getChar()local myHp=myHum and myHum.MaxHealth or 100000 local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")local list={}if am then
 for _,m in ipairs(am:GetChildren())do
 if m~=ignoredMob and m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true then local mh=m:FindFirstChildOfClass("Humanoid")local mr=m:FindFirstChild("HumanoidRootPart")if mh and mh.Health>0 and mr then local rank=tostring(m:GetAttribute("MobRank")or "")local ratio=mh.MaxHealth/math.max(1,myHp)if(rank=="SuperBoss"and ratio>1.8)or ratio>3.5 then local inC=m:GetAttribute("MobInCombat")==true local isSup=rank=="SuperBoss"
-table.insert(list,{mob=m,pos=mr.Position,rank=rank,ratio=ratio,inCombat=inC,avoidRad=isSup and(inC and 235 or 195)or(inC and 140 or 115),criticalRad=isSup and(inC and 175 or 130)or 75,})end
+ local isIdleYanluo=isSup and not inC and m:GetAttribute("MobId")=="YanluoKing"table.insert(list,{mob=m,pos=mr.Position,rank=rank,ratio=ratio,inCombat=inC,avoidRad=isIdleYanluo and 135 or(isSup and(inC and 235 or 195)or(inC and 140 or 115)),criticalRad=isIdleYanluo and 110 or(isSup and(inC and 175 or 130)or 75),})end
 end
 end
 end
@@ -778,71 +805,6 @@ end)elseif not aimUnit and _combatAirSteerBound then
 _combatAirSteerBound=false
 pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)pcall(function()setFlightWKey(false)end)end
 end
-local function isNearStuckPocket(pos)if not pos or not state.stuckPockets then return false end local now=os.clock()for i =#state.stuckPockets,1,-1 do
- local pk=state.stuckPockets[i]if now>=pk.untilAt then
-table.remove(state.stuckPockets,i)elseif(pos-pk.pos).Magnitude<=14 then
-return true
-end
-end
-return false
-end
-local function recordStuckPocket(pos)if not pos then return end
-state.stuckPockets=state.stuckPockets or{}local now=os.clock()for _,pk in ipairs(state.stuckPockets)do
-if(pos-pk.pos).Magnitude<=10 then
-pk.untilAt=now+25
-return
-end
-end
-table.insert(state.stuckPockets,{pos=pos,untilAt=now+25})if #state.stuckPockets>16 then
-table.remove(state.stuckPockets,1)end
-end
-local function hasGeometryOverlap(pos,_wallExclude,char,partRad,caveMarginBump,tightTerrain)local c=char or lp.Character
-if not pos or not c then return false end local ov=OverlapParams.new()ov.FilterType=Enum.RaycastFilterType.Exclude
- local ex={c}local ms=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")if ms then table.insert(ex,ms)end
-ov.FilterDescendantsInstances=ex local probePos=pos+Vector3.new(0,0.6,0)local upperCheckDone,upperCheckHit=false,nil
-for _,p in ipairs(workspace:GetPartBoundsInRadius(probePos,partRad or 0.95,ov))do
-if p.CanCollide and p.Name~="Terrain"and p.Name~="LocalWaterRunningSupport"and p.Name~="LocalAirWalkSupport"then local topY=p.Position.Y+p.Size.Y*0.5 local isGnd=isGroundInstance(p)if not isGnd and topY>pos.Y-1.15 then
-return true
-elseif isGnd and topY>pos.Y+0.5 then
-if math.max(p.Size.X,p.Size.Y,p.Size.Z)<=20
-or rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,3.5,0),ex)~=nil then
-return true
-end
-if not upperCheckDone then
-upperCheckDone=true
-upperCheckHit=rayCollidable(pos+Vector3.new(0,140,0),Vector3.new(0,-137.5,0),ex)end
-if upperCheckHit and upperCheckHit.Instance==p then
-return true
-end
-end
-end
-end
-do local tPos=pos+Vector3.new(0,1.8,0)local gx,gy,gz=math.floor(tPos.X/4)*4,math.floor(tPos.Y/4)*4,math.floor(tPos.Z/4)*4 local okVox,mats,occ=pcall(function()return workspace.Terrain:ReadVoxels(Region3.new(Vector3.new(gx,gy,gz),Vector3.new(gx+4,gy+4,gz+4)),4)end)if okVox and mats and occ then
- local mat=mats[1]and mats[1][1]and mats[1][1][1]local oVal=occ[1]and occ[1][1]and occ[1][1][1]if mat and mat~=Enum.Material.Air and mat~=Enum.Material.Water and(oVal or 0)>=0.45 then
-return true
-end
-end
-end
-if isCavePos(pos)then local buckets=getCaveNoQGrid()local arr=buckets and buckets[math.floor(pos.X/CAVE_NOQ_CELL)*65536+math.floor(pos.Z/CAVE_NOQ_CELL)]if arr then
-for _,entry in ipairs(arr)do local p=entry.part
-if p.Parent and p.CanCollide and(p.Position.Y+entry.hs.Y)>pos.Y-1.15 then local loc=entry.cf:PointToObjectSpace(probePos)local margin=(entry.isShell and-0.8 or 0.85)+(caveMarginBump or 0)if math.abs(loc.X)<=entry.hs.X+margin and math.abs(loc.Y)<=entry.hs.Y+margin and math.abs(loc.Z)<=entry.hs.Z+margin then
-return true
-end
-end
-end
-end
-end local horizReach=tightTerrain and 1.85 or 2.1 local horizHits,terrainHorizHits=0,0
-for _,hVec in ipairs({Vector3.new(horizReach,0,0),Vector3.new(-horizReach,0,0),Vector3.new(0,0,horizReach),Vector3.new(0,0,-horizReach)})do local hh=rayCollidable(pos+Vector3.new(0,0.8,0),hVec,ex)if hh then
-horizHits+=1
-if hh.Instance and hh.Instance:IsA("Terrain")then terrainHorizHits+=1 end
-end
-end local ceilHit=rayCollidable(pos+Vector3.new(0,0.5,0),Vector3.new(0,2.4,0),ex)if horizHits>=4 or(ceilHit~=nil and horizHits>=3)then
-return true
-end local topTerrainHit=rayCollidable(pos+Vector3.new(0,4.5,0),Vector3.new(0,-3.5,0),ex)if topTerrainHit and topTerrainHit.Instance and topTerrainHit.Instance:IsA("Terrain")and topTerrainHit.Position.Y>pos.Y+1.1 and terrainHorizHits>=2 then
-return true
-end
-return false
-end
 getgenv().__TocEnv={
-CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,baseCombatHealth=baseCombatHealth,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,classifyTitleTarget=classifyTitleTarget,clearFlightAttrs=clearFlightAttrs,combatResourcesReady=combatResourcesReady,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getChar=getChar,getCombatGroundExclude=getCombatGroundExclude,getDangerMobs=getDangerMobs,getFlightSkillId=getFlightSkillId,getMobPos=getMobPos,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,hasGeometryOverlap=hasGeometryOverlap,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInWaterForDash=isInWaterForDash,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isNearStuckPocket=isNearStuckPocket,leaveStation=leaveStation,lp=lp,pickClearApproachPos=pickClearApproachPos,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,recordStuckPocket=recordStuckPocket,rescueIfUnderground=rescueIfUnderground,resolvePath=resolvePath,safeCombatGroundPos=safeCombatGroundPos,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setCombatAirAim=setCombatAirAim,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
+CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,baseCombatHealth=baseCombatHealth,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,classifyTitleTarget=classifyTitleTarget,clearFlightAttrs=clearFlightAttrs,combatResourcesReady=combatResourcesReady,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getCombatGroundExclude=getCombatGroundExclude,getDangerMobs=getDangerMobs,getFlightSkillId=getFlightSkillId,getMobPos=getMobPos,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isGroundInstance=isGroundInstance,isInCaveNow=isInCaveNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInWaterForDash=isInWaterForDash,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,leaveStation=leaveStation,lp=lp,pickClearApproachPos=pickClearApproachPos,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,rescueIfUnderground=rescueIfUnderground,resolvePath=resolvePath,safeCombatGroundPos=safeCombatGroundPos,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setCombatAirAim=setCombatAirAim,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
 }

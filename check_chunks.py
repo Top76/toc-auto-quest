@@ -12,18 +12,21 @@ for m in re.finditer(r"\blocal\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)", src_cl
         all_locals.add(nm.strip())
 
 # Collect what E exports in each file
+PART_FILES = [f"toc_part{i}.lua" for i in range(2, 11)]
+ALL_CHUNKS = ["toc_auto_quest.lua"] + PART_FILES
+
 exported = set()
 m_env = re.search(r"getgenv\(\)\.__TocEnv\s*=\s*\{(.*?)\n\}", (d / "toc_auto_quest.lua").read_text(encoding="utf-8"), re.S)
 if m_env:
     exported.update(re.findall(r"\b([A-Za-z_]\w*)\s*=", m_env.group(1)))
-for fn in ["toc_part2.lua", "toc_part3.lua", "toc_part4.lua", "toc_part5.lua", "toc_part6.lua", "toc_part7.lua", "toc_part8.lua"]:
+for fn in PART_FILES:
     txt = (d / fn).read_text(encoding="utf-8")
     for line in txt.splitlines():
         if line.startswith("E.") and "=" in line:
             exported.update(re.findall(r"E\.([A-Za-z_]\w*)", line.split("=")[0]))
 
 # Better: inspect each chunk independently with per-chunk local scope + check every identifier >= 1 call or reference
-for fn in ["toc_auto_quest.lua", "toc_part2.lua", "toc_part3.lua", "toc_part4.lua", "toc_part5.lua", "toc_part6.lua", "toc_part7.lua", "toc_part8.lua"]:
+for fn in ALL_CHUNKS:
     txt = (d / fn).read_text(encoding="utf-8")
     # check all E.foo reads in header
     e_reads = set(re.findall(r"\bE\.([A-Za-z_]\w*)\b", "\n".join(txt.splitlines()[:25])))

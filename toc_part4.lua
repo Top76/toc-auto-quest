@@ -148,7 +148,34 @@ end
 end
 return nil
 end
-local function ensureCaveState(wantInCave,stopCond)if(lp:GetAttribute("InCave")==true)==wantInCave and ProximityPromptService.Enabled then
+local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100 and pos.Y>=450
+end
+local function ensureYellowSpringsState(wantInYS,stopCond)local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled then
+return true
+end local w1=workspace:FindFirstChild("World1")if wantInYS then local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.9,518.0,393.2)state.statusText="Heading to Yellow Springs Arch..."if not travelTo(pPos+Vector3.new(0,1.5,0),stopCond,true)then
+return false
+end
+sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
+state.statusText="Descending to Yellow Springs..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<15 do local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and isYellowSpringsPos(hrpN.Position)then
+task.wait(0.08)return true
+end
+task.wait(0.1)end
+end local _,_,hrpF=getChar()return hrpF~=nil and isYellowSpringsPos(hrpF.Position)else
+ local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,0),stopCond,true)if okGate then
+sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
+state._portalDangerBypass=nil
+state.statusText="Returning to Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<15 do local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isYellowSpringsPos(hrpN.Position)then
+task.wait(0.08)return true
+end
+task.wait(0.1)end
+end
+end
+state._portalDangerBypass=nil local _,_,hrpF=getChar()return hrpF~=nil and not isYellowSpringsPos(hrpF.Position)end
+end
+local function ensureCaveState(wantInCave,stopCond)local _,_,hrpChk=getChar()if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position)then
+if not ensureYellowSpringsState(false,stopCond)then return false end
+end
+if(lp:GetAttribute("InCave")==true)==wantInCave and ProximityPromptService.Enabled then
 return true
 end local function caveReady(expected)local _,_,hrp=getChar()if not hrp or hrp.Anchored or not ProximityPromptService.Enabled then return false end local inC=lp:GetAttribute("InCave")==true
 return inC==expected
@@ -359,8 +386,24 @@ if curP<cap and curP<100 and eAmt>=pCost*12 then
 needExtraPurify=true
 end
 end
-end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
-if bestOwnedId and bs.active~=bestOwnedId and bestOwnedScore>actScore*1.01 and(tonumber(bs.switchCooldown)or 0)<=0 then
+end local evoTargetId=nil
+if state.autoPathLaw and not state.bossRecovery then local eLines=state._pathSnap and state._pathSnap.evo and state._pathSnap.evo.lines
+if type(eLines)=="table"then local bestHunts,bestCost=-1,math.huge
+for bId,ln in pairs(eLines)do
+if type(ln)=="table"and ln.owned and not ln.evolved and owned[bId]and(tonumber(ln.purity)or 0)>=60
+and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local h=tonumber(ln.hunts)or 0 local c=tonumber(ln.cost)or 9999
+if h>bestHunts or(h==bestHunts and c<bestCost)then
+bestHunts=h
+bestCost=c
+evoTargetId=bId
+end
+end
+end
+end
+end
+if evoTargetId and context=="Combat"then
+bestOwnedId=evoTargetId local hInfo=owned[evoTargetId]bestOwnedScore=scoreBloodline(evoTargetId,tonumber(type(hInfo)=="table"and hInfo.purity or 0)or 0)end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
+if bestOwnedId and bs.active~=bestOwnedId and(evoTargetId==bestOwnedId or bestOwnedScore>actScore*1.01)and(tonumber(bs.switchCooldown)or 0)<=0 then
 needSwitch=true
 end local purifyTarget=bestOwnedId or bs.active
 if purifyTarget and owned[purifyTarget]then local cfg=BC.Bloodlines[purifyTarget]local info=owned[purifyTarget]local curPur=math.floor(tonumber(type(info)=="table"and info.purity or 0)or 0)local perP=cfg and tonumber(cfg.essencePerPurity)or 1 local eAmt=math.floor(tonumber(ess[purifyTarget])or 0)local _,_,cHrp=getChar()local bloodAltar=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("BloodlineAltar")
@@ -387,10 +430,14 @@ owned=type(bs.owned)=="table"and bs.owned or{}ess=type(bs.essence)=="table"and b
 end
 end
 end
+if evoTargetId and context=="Combat"then
+bestOwnedId=evoTargetId
+else
 bestOwnedId,bestOwnedScore=nil,-1
 for _,item in ipairs(candidates)do local have=owned[item.id]if have then local scNow=scoreBloodline(item.id,tonumber(type(have)=="table"and have.purity or 0)or 0)if scNow>bestOwnedScore then
 bestOwnedScore=scNow
 bestOwnedId=item.id
+end
 end
 end
 end
@@ -503,18 +550,34 @@ autoEquipBestTitle("Combat")end
 if scConn then scConn:Disconnect()end
 end
 end
-local function autoUpgradeMeridians()if not state.autoUpgrade or isInTrialOrBreakthrough()then return end local pts=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MeridianPoints")and lp.Stats.MeridianPoints.Value or 0
-if pts<=0 then return end local ok,ms=safeInvoke(R.GetMeridianState,5.5)if not ok or type(ms)~="table"then return end local maxTier=tonumber(ms.meridianTierUnlocked)or 1
- local cleansed=ms.cleansedMeridians or{}local list={}for id,info in pairs(ms.meridians or{})do local curT=tonumber(cleansed[id])or 0
-if curT<maxTier then local cost=info.tierCosts and info.tierCosts[curT+1]or 999 local bonus=info.tierBonuses and info.tierBonuses[curT+1]local gain=bonus and((bonus.qi or 0)+(bonus.physique or 0))or 0
-if cost<=pts then
-table.insert(list,{id=id,ratio=gain/math.max(cost,1),cost=cost})end
+local function autoUpgradeMeridians()if(not state.autoUpgrade and not state.autoPathLaw and not state._needUndyingGate)or isInTrialOrBreakthrough()then return end local ptsObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MeridianPoints")
+ local pts=ptsObj and tonumber(ptsObj.Value)or 0
+if pts<=0 then return end
+for _pass =1,24 do
+pts=ptsObj and tonumber(ptsObj.Value)or 0
+if pts<=0 or not state.running or isInTrialOrBreakthrough()then break end local ok,ms=safeInvoke(R.GetMeridianState,5.5)if not ok or type(ms)~="table"then break end local maxTier=tonumber(ms.meridianTierUnlocked)or 1 local cleansed=ms.cleansedMeridians or{}local awakenedCount=0
+for id,info in pairs(ms.meridians or{})do
+if not info.vessel and(tonumber(cleansed[id])or 0)>=3 then
+awakenedCount=awakenedCount+1
+end
+end local vesselsUnlocked=(awakenedCount>=12)local best=nil
+for id,info in pairs(ms.meridians or{})do
+if(not info.vessel)or vesselsUnlocked then local tierCnt=type(info.tierCosts)=="table"and #info.tierCosts or 0 local capTier=info.vessel and tierCnt or math.min(maxTier,tierCnt)local curT=tonumber(cleansed[id])or 0
+if curT<capTier then local cost=info.tierCosts and info.tierCosts[curT+1]or 999
+if cost<=pts then local bonus=info.tierBonuses and info.tierBonuses[curT+1]local gain=bonus and((bonus.qi or 0)+(bonus.physique or 0))or 0 local prio
+if info.vessel then
+prio=10000-cost
+elseif state._needUndyingGate or maxTier>=3 then
+prio=5000-cost*10+(gain/math.max(cost,1))else
+prio=gain/math.max(cost,1)end
+if not best or prio>best.prio then
+best={id=id,cost=cost,prio=prio,name=info.displayName or id}end
 end
 end
-table.sort(list,function(a,b)return a.ratio>b.ratio end)for _,item in ipairs(list)do
-if lp.Stats.MeridianPoints.Value>=item.cost then
-R.RequestCleanseMeridian:FireServer(item.id)task.wait(0.35)end
 end
+end
+if not best then break end
+R.RequestCleanseMeridian:FireServer(best.id)state.statusText="Meridian: "..tostring(best.name)task.wait(0.35)end
 end
 local function getManualGradeShare(mState,id)if id and type(mState)=="table"and type(mState.refine)=="table"and type(mState.grades)=="table"then local rInfo=mState.refine[id]if type(rInfo)=="table"and rInfo.grade and type(mState.grades[rInfo.grade])=="table"then
 return tonumber(mState.grades[rInfo.grade].share)or 1
@@ -688,5 +751,5 @@ end
 return false
 end
 E.MANUAL_BUY_PRIORITY,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals=MANUAL_BUY_PRIORITY,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals
-E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.equipBestManual,E.equipBestRoots,E.finishDialogue,E.hasAffordableManualUpgrade=autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,equipBestManual,equipBestRoots,finishDialogue,hasAffordableManualUpgrade
-E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing
+E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots,E.finishDialogue=autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureYellowSpringsState,equipBestManual,equipBestRoots,finishDialogue
+E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=hasAffordableManualUpgrade,maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing

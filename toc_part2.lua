@@ -1,14 +1,80 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local Players,ReplicatedStorage=game:GetService("Players"),game:GetService("ReplicatedStorage")
-local R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,getFlightSkillId,hasGeometryOverlap=E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.getFlightSkillId,E.hasGeometryOverlap
-local isCavePos,isCrawlZonePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,lp,rayCeiling,rayCollidable=E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.lp,E.rayCeiling,E.rayCollidable
-local rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
+local CAVE_NOQ_CELL,R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getDangerMobs=E.CAVE_NOQ_CELL,E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getDangerMobs
+local getFlightSkillId,isCavePos,isCrawlZonePos,isFlyingNow,isGroundInstance,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling=E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isGroundInstance,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling
+local rayCollidable,rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
+local function isNearStuckPocket(pos)if not pos or not state.stuckPockets then return false end local now=os.clock()for i =#state.stuckPockets,1,-1 do
+ local pk=state.stuckPockets[i]if now>=pk.untilAt then
+table.remove(state.stuckPockets,i)elseif(pos-pk.pos).Magnitude<=14 then
+return true
+end
+end
+return false
+end
+local function recordStuckPocket(pos)if not pos then return end
+state.stuckPockets=state.stuckPockets or{}local now=os.clock()for _,pk in ipairs(state.stuckPockets)do
+if(pos-pk.pos).Magnitude<=10 then
+pk.untilAt=now+25
+return
+end
+end
+table.insert(state.stuckPockets,{pos=pos,untilAt=now+25})if #state.stuckPockets>16 then
+table.remove(state.stuckPockets,1)end
+end
+local function hasGeometryOverlap(pos,_wallExclude,char,partRad,caveMarginBump,tightTerrain)local c=char or lp.Character
+if not pos or not c then return false end local ov=OverlapParams.new()ov.FilterType=Enum.RaycastFilterType.Exclude
+ local ex={c}local ms=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")if ms then table.insert(ex,ms)end
+ov.FilterDescendantsInstances=ex local probePos=pos+Vector3.new(0,0.6,0)local upperCheckDone,upperCheckHit=false,nil
+for _,p in ipairs(workspace:GetPartBoundsInRadius(probePos,partRad or 0.95,ov))do
+if p.CanCollide and p.Name~="Terrain"and p.Name~="LocalWaterRunningSupport"and p.Name~="LocalAirWalkSupport"then local topY=p.Position.Y+p.Size.Y*0.5 local isGnd=isGroundInstance(p)if not isGnd and topY>pos.Y-1.15 then
+return true
+elseif isGnd and topY>pos.Y+0.5 then
+if math.max(p.Size.X,p.Size.Y,p.Size.Z)<=20
+or rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,3.5,0),ex)~=nil then
+return true
+end
+if not upperCheckDone then
+upperCheckDone=true
+upperCheckHit=rayCollidable(pos+Vector3.new(0,140,0),Vector3.new(0,-137.5,0),ex)end
+if upperCheckHit and upperCheckHit.Instance==p then
+return true
+end
+end
+end
+end
+do local tPos=pos+Vector3.new(0,1.8,0)local gx,gy,gz=math.floor(tPos.X/4)*4,math.floor(tPos.Y/4)*4,math.floor(tPos.Z/4)*4 local okVox,mats,occ=pcall(function()return workspace.Terrain:ReadVoxels(Region3.new(Vector3.new(gx,gy,gz),Vector3.new(gx+4,gy+4,gz+4)),4)end)if okVox and mats and occ then
+ local mat=mats[1]and mats[1][1]and mats[1][1][1]local oVal=occ[1]and occ[1][1]and occ[1][1][1]if mat and mat~=Enum.Material.Air and mat~=Enum.Material.Water and(oVal or 0)>=0.45 then
+return true
+end
+end
+end
+if isCavePos(pos)then local buckets=getCaveNoQGrid()local arr=buckets and buckets[math.floor(pos.X/CAVE_NOQ_CELL)*65536+math.floor(pos.Z/CAVE_NOQ_CELL)]if arr then
+for _,entry in ipairs(arr)do local p=entry.part
+if p.Parent and p.CanCollide and(p.Position.Y+entry.hs.Y)>pos.Y-1.15 then local loc=entry.cf:PointToObjectSpace(probePos)local margin=(entry.isShell and-0.8 or 0.85)+(caveMarginBump or 0)if math.abs(loc.X)<=entry.hs.X+margin and math.abs(loc.Y)<=entry.hs.Y+margin and math.abs(loc.Z)<=entry.hs.Z+margin then
+return true
+end
+end
+end
+end
+end local horizReach=tightTerrain and 1.85 or 2.1 local horizHits,terrainHorizHits=0,0
+for _,hVec in ipairs({Vector3.new(horizReach,0,0),Vector3.new(-horizReach,0,0),Vector3.new(0,0,horizReach),Vector3.new(0,0,-horizReach)})do local hh=rayCollidable(pos+Vector3.new(0,0.8,0),hVec,ex)if hh then
+horizHits+=1
+if hh.Instance and hh.Instance:IsA("Terrain")then terrainHorizHits+=1 end
+end
+end local ceilHit=rayCollidable(pos+Vector3.new(0,0.5,0),Vector3.new(0,2.4,0),ex)if horizHits>=4 or(ceilHit~=nil and horizHits>=3)then
+return true
+end local topTerrainHit=rayCollidable(pos+Vector3.new(0,4.5,0),Vector3.new(0,-3.5,0),ex)if topTerrainHit and topTerrainHit.Instance and topTerrainHit.Instance:IsA("Terrain")and topTerrainHit.Position.Y>pos.Y+1.1 and terrainHorizHits>=2 then
+return true
+end
+return false
+end
 local function isTrappedInGeometry(pos,_wallExclude,char)return hasGeometryOverlap(pos,_wallExclude,char,0.95,0,true)end
 local function isSafeToRestoreCollision(pos,_wallExclude,char)return not hasGeometryOverlap(pos,_wallExclude,char,1.08,0.2,false)end
 local GROTTO_NODES={arch=Vector3.new(-24090,606,-2),altar=Vector3.new(-23992,602,12),entE=Vector3.new(-23964,601,12),galW=Vector3.new(-23824,601,12),galM=Vector3.new(-23796,600,40),galE=Vector3.new(-23698,599,54),galEnd=Vector3.new(-23572,594,68),den=Vector3.new(-23460,594,124),denExit=Vector3.new(-23404,590,180),ramp1=Vector3.new(-23390,576,250),ramp2=Vector3.new(-23376,558,320),coilsN=Vector3.new(-23362,552,376),
 coilsM=Vector3.new(-23348,552,432),coilsS=Vector3.new(-23446,552,530),lakeGate=Vector3.new(-23544,542,586),lakeEntry=Vector3.new(-23600,537,628),lakeE=Vector3.new(-23628,536,642),lakeCenter=Vector3.new(-23754,536,648),lakeW=Vector3.new(-23880,528,656),lakeSW=Vector3.new(-23908,528,684),hallApp=Vector3.new(-23936,537,698),hallEntry=Vector3.new(-24062,527,712),stillBreath=Vector3.new(-24104,524,698),hallCenter=Vector3.new(-24146,524,656),
-hallWest=Vector3.new(-24230,524,684),hallNW=Vector3.new(-24230,524,656),abyssRamp=Vector3.new(-24300,522,586),abyssTurn=Vector3.new(-24370,516,474),abyssSlope=Vector3.new(-24384,514,432),abyssMid=Vector3.new(-24398,514,320),abyss=Vector3.new(-24398,508,194),abyssSouth=Vector3.new(-24440,514,110),abyssYanluo=Vector3.new(-24468,514,54),veiledE=Vector3.new(-23646,541,563),veiled1=Vector3.new(-23716,542,523),veiled2=Vector3.new(-23796,541,523),
-veiled=Vector3.new(-23866,539,513),veiled4=Vector3.new(-23926,537,563),veiledW=Vector3.new(-23976,532,623),veiledExit=Vector3.new(-24006,529,673),hollowEntry=Vector3.new(-24356,522,726),hollowMid=Vector3.new(-24440,520,824),hollow=Vector3.new(-24524,517,894),hollowW=Vector3.new(-24622,517,964),coffin=Vector3.new(-24720,512,1062),coffinS=Vector3.new(-24776,511,1132),puppetEntry=Vector3.new(-24776,506,1258),puppet=Vector3.new(-24790,506,1272),}
+hallWest=Vector3.new(-24230,524,684),hallNW=Vector3.new(-24230,524,656),abyssRamp=Vector3.new(-24300,522,586),abyssTurn=Vector3.new(-24370,516,474),abyssSlope=Vector3.new(-24384,514,432),abyssMid=Vector3.new(-24398,514,320),abyss=Vector3.new(-24398,508,194),abyssSouth=Vector3.new(-24440,514,110),abyssYanluo=Vector3.new(-24468,514,54),springsGate=Vector3.new(-24496.9,518.0,393.2),springsIn=Vector3.new(-25500.0,525.8,420.4),
+naiheBridge=Vector3.new(-25600,524,600),hallTenCourts=Vector3.new(-25380,524,703),veiledE=Vector3.new(-23646,541,563),veiled1=Vector3.new(-23716,542,523),veiled2=Vector3.new(-23796,541,523),veiled=Vector3.new(-23866,539,513),veiled4=Vector3.new(-23926,537,563),veiledW=Vector3.new(-23976,532,623),veiledExit=Vector3.new(-24006,529,673),hollowEntry=Vector3.new(-24356,522,726),hollowMid=Vector3.new(-24440,520,824),hollow=Vector3.new(-24524,517,894),
+hollowW=Vector3.new(-24622,517,964),coffin=Vector3.new(-24720,512,1062),coffinS=Vector3.new(-24776,511,1132),puppetEntry=Vector3.new(-24776,506,1258),puppet=Vector3.new(-24790,506,1272),}
 local function scanBestDirection(cur,dest,wallExclude,groundExclude,prefSide,inCave,prevDir,isFly,skipIdleDanger)local flatGoal=Vector3.new(dest.X-cur.X,0,dest.Z-cur.Z)local flatDist=flatGoal.Magnitude
 if flatDist<0.05 then
 return Vector3.new(0,0,-1),0,true,false,16,16,false
@@ -182,8 +248,8 @@ end
 local GROTTO_EDGES={}do local function addChain(list,closed)for i =1,#list-1 do local a,b=list[i],list[i+1]GROTTO_EDGES[a]=GROTTO_EDGES[a]or{}GROTTO_EDGES[b]=GROTTO_EDGES[b]or{}table.insert(GROTTO_EDGES[a],b)table.insert(GROTTO_EDGES[b],a)end
 if closed and #list>=2 then local a,b=list[1],list[2]end
 end
-addChain({"arch","altar","entE","galW","galM","galE","galEnd","den","denExit","ramp1","ramp2","coilsN","coilsM","coilsS","lakeGate","lakeEntry","lakeE","lakeCenter","lakeW","lakeSW","hallApp","hallEntry","stillBreath","hallCenter","hallNW","abyssRamp","abyssTurn","abyssSlope","abyssMid","abyss","abyssSouth","abyssYanluo"})addChain({"stillBreath","hallWest","hallNW"})
-addChain({"hallWest","hollowEntry","hollowMid","hollow","hollowW","coffin","coffinS","puppetEntry","puppet"})addChain({"lakeGate","veiledE","veiled1","veiled2","veiled","veiled4","veiledW","veiledExit","hallEntry"})addChain({"veiledExit","hallApp"})end
+addChain({"arch","altar","entE","galW","galM","galE","galEnd","den","denExit","ramp1","ramp2","coilsN","coilsM","coilsS","lakeGate","lakeEntry","lakeE","lakeCenter","lakeW","lakeSW","hallApp","hallEntry","stillBreath","hallCenter","hallNW","abyssRamp","abyssTurn","abyssSlope","abyssMid","abyss","abyssSouth","abyssYanluo"})addChain({"abyssSlope","springsGate","abyssMid"})addChain({"springsIn","naiheBridge","hallTenCourts"})
+addChain({"stillBreath","hallWest","hallNW"})addChain({"hallWest","hollowEntry","hollowMid","hollow","hollowW","coffin","coffinS","puppetEntry","puppet"})addChain({"lakeGate","veiledE","veiled1","veiled2","veiled","veiled4","veiledW","veiledExit","hallEntry"})addChain({"veiledExit","hallApp"})end
 local function isCaveLegClear(a,b,wallExclude,groundExclude,isFly)local ab=b-a local len=ab.Magnitude
 if len<=0.5 then return true end
 if len>(isFly and 170 or 140)or math.abs(b.Y-a.Y)>(isFly and 26 or 14)then
@@ -783,5 +849,5 @@ state.statusText=prevStatus local okRespawn=newChar~=nil and newHrp~=nil and new
 state.comboShrineTargetId=okRespawn and comboTargetId or nil
 return okRespawn
 end
-E.GROTTO_NODES,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.getShrineCatalog,E.isFlightSegmentClear,E.isRouteSegmentClear,E.isSafeToRestoreCollision=GROTTO_NODES,closeShrinePanel,computeCaveWaypoints,computeGridPath,getShrineCatalog,isFlightSegmentClear,isRouteSegmentClear,isSafeToRestoreCollision
-E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword,E.scanBestDirection,E.stepFlightControl,E.trySmartRespawnReturn=isTrappedInGeometry,maybeAutoCaveFlightFloatingSword,scanBestDirection,stepFlightControl,trySmartRespawnReturn
+E.GROTTO_NODES,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.getShrineCatalog,E.isFlightSegmentClear,E.isNearStuckPocket,E.isRouteSegmentClear=GROTTO_NODES,closeShrinePanel,computeCaveWaypoints,computeGridPath,getShrineCatalog,isFlightSegmentClear,isNearStuckPocket,isRouteSegmentClear
+E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword,E.recordStuckPocket,E.scanBestDirection,E.stepFlightControl,E.trySmartRespawnReturn=isSafeToRestoreCollision,isTrappedInGeometry,maybeAutoCaveFlightFloatingSword,recordStuckPocket,scanBestDirection,stepFlightControl,trySmartRespawnReturn
