@@ -583,13 +583,13 @@ map={Mortal=1,Spirit=2,Earth=3,Heaven=4,Immortal=5,Chaos=6}end
 return map
 end
 local function scoreItemForSet(it,setKey,gradeMap)if type(it)~="table"or not it.slot then return-1 end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return-1 end local wantRune=setDef[it.slot]if not wantRune then return-1 end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
- local q=getQualityRank(it.quality)local runeMatch=(it.rune==wantRune)and 1 or 0 local ref=tonumber(it.refine)or 0 local subBonus=0
-if type(it.stats)=="table"then
-subBonus=(tonumber(it.stats[wantRune])or 0)*100
-end local wepPref=0
+ local q=getQualityRank(it.quality)local runeMatch=(it.rune==wantRune)and 1 or 0 local ref=tonumber(it.refine)or 0 local statVal=(type(it.stats)=="table"and tonumber(it.stats[wantRune]))or 0 local wepPref=0
 if it.slot=="Weapon"then local wantKind=(setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger"if it.kind==wantKind then wepPref=40 end
 end
-return g*100000+runeMatch*25000+q*4000+ref*300+subBonus+wepPref
+if setKey=="Fortune"or setKey=="Qi"or setKey=="Body"or setKey=="Soul"then
+return math.floor(statVal*1000000)+runeMatch*50000+g*5000+q*800+ref*100+wepPref
+end
+return g*100000+runeMatch*25000+q*4000+ref*300+statVal*100+wepPref
 end
 local function getBiSProgressSummary(snap)local s=snap or state._forgeSnap local gradeMap=getForgeGradeMap(nil)local out={}for _,setKey in ipairs(BIS_SET_ORDER)do local done,flawless6=0,0
 for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1

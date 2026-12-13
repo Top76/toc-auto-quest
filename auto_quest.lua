@@ -14849,16 +14849,16 @@ local function scoreItemForSet(it, setKey, gradeMap)
     local q = getQualityRank(it.quality)
     local runeMatch = (it.rune == wantRune) and 1 or 0
     local ref = tonumber(it.refine) or 0
-    local subBonus = 0
-    if type(it.stats) == "table" then
-        subBonus = (tonumber(it.stats[wantRune]) or 0) * 100
-    end
+    local statVal = (type(it.stats) == "table" and tonumber(it.stats[wantRune])) or 0
     local wepPref = 0
     if it.slot == "Weapon" then
         local wantKind = (setKey == "Combat") and (state.combatWeaponKind or "Sword") or "Dagger"
         if it.kind == wantKind then wepPref = 40 end
     end
-    return g * 100000 + runeMatch * 25000 + q * 4000 + ref * 300 + subBonus + wepPref
+    if setKey == "Fortune" or setKey == "Qi" or setKey == "Body" or setKey == "Soul" then
+        return math.floor(statVal * 1000000) + runeMatch * 50000 + g * 5000 + q * 800 + ref * 100 + wepPref
+    end
+    return g * 100000 + runeMatch * 25000 + q * 4000 + ref * 300 + statVal * 100 + wepPref
 end
 
 local function getBiSProgressSummary(snap)
