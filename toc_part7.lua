@@ -145,6 +145,8 @@ if q and q.requiredPhysiqueRealm and pRealm<q.requiredPhysiqueRealm and(q.percen
 return "physique"end
 if p and p.requiredQiRealm and qRealm<p.requiredQiRealm and(p.percent or 0)>=0.99 then
 return "qi"end
+if q and not q.cost and p and not p.cost then local qCur=tonumber(q.currentAmount)or 0 local pCur=tonumber(p.currentAmount)or 0
+return(qCur<=pCur)and "qi"or "physique"end
 if q and not q.cost then return "physique"end
 if p and not p.cost then return "qi"end local qSt=getUnlockedStations("Qi")[1]
  local pSt=getUnlockedStations("Physique")[1]local statsF=lp:FindFirstChild("Stats")local qAreaMult=math.max(1,tonumber(lp:GetAttribute("CurrentQiAreaMultiplier"))or 1)local pAreaMult=math.max(1,tonumber(lp:GetAttribute("CurrentPhysiqueAreaMultiplier"))or 1)local qGain=(statsF and statsF:FindFirstChild("TotalQiGain")and tonumber(statsF.TotalQiGain.Value)or 1)/qAreaMult

@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,classifyChest=E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.classifyChest
-local ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findChestModelNear,findQiAreaPart,finishDialogue,getChar,getDangerMobs=E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findChestModelNear,E.findQiAreaPart,E.finishDialogue,E.getChar,E.getDangerMobs
-local getMobPos,getReadyMapChests,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isCavePos,isChestAllowed,isChestUnavailable=E.getMobPos,E.getReadyMapChests,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isCavePos,E.isChestAllowed,E.isChestUnavailable
-local isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation,lp=E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation,E.lp
-local needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,shouldFarmStonesForManual,state,syncAutoPausePills=E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.shouldFarmStonesForManual,E.state,E.syncAutoPausePills
-local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards=E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards
+local classifyChest,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findChestModelNear,findQiAreaPart,finishDialogue,getChar=E.classifyChest,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findChestModelNear,E.findQiAreaPart,E.finishDialogue,E.getChar
+local getDangerMobs,getMobPos,getReadyMapChests,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isCavePos,isChestAllowed=E.getDangerMobs,E.getMobPos,E.getReadyMapChests,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isCavePos,E.isChestAllowed
+local isChestUnavailable,isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation=E.isChestUnavailable,E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation
+local lp,needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,shouldFarmStonesForManual,state=E.lp,E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.shouldFarmStonesForManual,E.state
+local syncAutoPausePills,touchLoopBeat,travelTo,triggerPrompt=E.syncAutoPausePills,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function talkToNpc(npcName)finishDialogue(0.1)state.statusText="Talking to "..tostring(npcName)local npc=workspace.World1.NPCs:FindFirstChild(npcName)if not npc and workspace.World1:FindFirstChild("TribulationNPCs")then
 npc=workspace.World1.TribulationNPCs:FindFirstChild(npcName)end
 if not npc and isInCaveNow()then
@@ -110,7 +110,7 @@ state.lastChestCheck=os.clock()state._chestSpawnDirty=false
 return openedAny
 end
 local trainWithTool,maybeSaveTrainShrine,periodicTrainMaint
-local function trainAtStation(statType,filterSet,markerPath,stopCond,targetPos,preferBest)local statCap=statType=="qi"and "Qi"or "Physique"autoOptimizeBloodline(statCap)task.spawn(function()pcall(autoEquipBestTitle,statCap)pcall(equipBestRoots,statCap)pcall(equipBestManual,statCap)local gEnvG=getgenv and getgenv().__TocEnv
+local function trainAtStation(statType,filterSet,markerPath,stopCond,targetPos,preferBest)local statCap=statType=="qi"and "Qi"or "Physique"autoOptimizeBloodline(statCap)task.spawn(function()pcall(autoEquipBestTitle,statCap)pcall(equipBestRoots,statCap)pcall(equipBestManual,statCap)pcall(autoEquipBestRelics,statCap,false)local gEnvG=getgenv and getgenv().__TocEnv
 if gEnvG and gEnvG.equipBestGearSet then
 pcall(gEnvG.equipBestGearSet,statCap=="Physique"and "Body"or "Qi",false)end
 end)local function readCurProgress()local curRealm=lp.Stats and lp.Stats:FindFirstChild(statCap.."Realm")and lp.Stats[statCap.."Realm"].Value or 0 local curStage=lp:GetAttribute(statCap.."Stage")or 1
@@ -432,7 +432,7 @@ tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if tool
 end
 end
 if not tool then return false end
-autoEquipBestTitle(statCap)autoOptimizeBloodline(statCap)equipBestRoots(statCap)equipBestManual(statCap)do local gEnvG=getgenv and getgenv().__TocEnv
+autoEquipBestTitle(statCap)autoOptimizeBloodline(statCap)equipBestRoots(statCap)equipBestManual(statCap)pcall(autoEquipBestRelics,statCap,false)do local gEnvG=getgenv and getgenv().__TocEnv
 if gEnvG and gEnvG.equipBestGearSet then
 task.spawn(pcall,gEnvG.equipBestGearSet,statCap=="Physique"and "Body"or "Qi",false)end
 end
@@ -758,8 +758,9 @@ if owned[sk.id]and dist3D<=maxR and(not bossBlocking or not isProj)and now-(stat
 if castSkillFast(sk.id,mHrp.Position)then break end
 end
 end
-else local statsF=lp:FindFirstChild("Stats")local qiVal=statsF and statsF:FindFirstChild("Qi")and tonumber(statsF.Qi.Value)or 1 local phyVal=statsF and statsF:FindFirstChild("Physique")and tonumber(statsF.Physique.Value)or 1 local qiBias=math.clamp(qiVal/math.max(1,phyVal),0.4,2.5)local phyBias=math.clamp(phyVal/math.max(1,qiVal),0.4,2.5)local hpFrac=(myHum and myHum.MaxHealth>0)and(myHum.Health/myHum.MaxHealth)or 1
- local nearCnt=countNearbyHostiles(mHrp.Position,36)local bestSk,bestScore=nil,-1
+else local statsF=lp:FindFirstChild("Stats")local qiVal=statsF and statsF:FindFirstChild("Qi")and tonumber(statsF.Qi.Value)or 1 local phyVal=statsF and statsF:FindFirstChild("Physique")and tonumber(statsF.Physique.Value)or 1 local qiBias=math.clamp(qiVal/math.max(1,phyVal),0.4,2.5)local phyBias=math.clamp(phyVal/math.max(1,qiVal),0.4,2.5)local qiEnObj=statsF and statsF:FindFirstChild("CurrentQiEnergy")
+ local maxQiEnObj=statsF and statsF:FindFirstChild("MaxQiEnergy")local qiEnFrac=(qiEnObj and maxQiEnObj and maxQiEnObj.Value>0)and(qiEnObj.Value/maxQiEnObj.Value)or 1 local hasQiBlades=math.max(tonumber(lp:GetAttribute("PathStage_Sword"))or 0,tonumber(lp:GetAttribute("PathStage_Fist"))or 0)>=4 local hpFrac=(myHum and myHum.MaxHealth>0)and(myHum.Health/myHum.MaxHealth)or 1 local nearCnt=countNearbyHostiles(mHrp.Position,36)
+ local bestSk,bestScore=nil,-1
 for _,sk in ipairs(combatSkills)do
 if owned[sk.id]then local sp=SMART_SKILL_SPEC[sk.id]or{}local info=meta and meta.byId and meta.byId[sk.id]local awInfo=artsSnap and artsSnap[sk.id]local isAwakened=(type(awInfo)=="table"and awInfo.awakened==true)local cd=math.max(tonumber(sk.cd)or 0,(info and tonumber(info.cooldown)or 0)+0.15)local basePwr=sp.pwr or(info and tonumber(info.power)or 1.0)local effAoe=sp.aoe or 0 local effBurst=sp.burst==true local effFiller=sp.filler==true
 if isAwakened then
@@ -778,8 +779,9 @@ basePwr=2.0
 effBurst=true
 effFiller=false
 end
-end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight
+end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight local skipQiBladeReserve=hasQiBlades and effFiller and qiEnFrac<0.15
 if not skipSoulReap
+and not skipQiBladeReserve
 and not(sp.groundOnly and flying)and dist3D<=maxR
 and(not bossBlocking or not sp.proj)and now-(state.lastSkillUse[sk.id]or 0)>cd then local statMult=(sp.dType=="Qi"and qiBias)or(sp.dType=="Physique"and phyBias)or(sp.dType=="Hybrid"and math.max(qiBias,phyBias))or 1.0 local sc=basePwr*statMult*100
 if effAoe>=8 and nearCnt>=2 then

@@ -102,6 +102,8 @@ local R = {
     FallenRiftEvent = ReplicatedStorage:FindFirstChild("FallenRift") and ReplicatedStorage.FallenRift:FindFirstChild("Event") or nil,
     SoulCultRequest = ReplicatedStorage:FindFirstChild("SoulCultivation") and ReplicatedStorage.SoulCultivation:FindFirstChild("Request") or nil,
     SoulCultEvent = ReplicatedStorage:FindFirstChild("SoulCultivation") and ReplicatedStorage.SoulCultivation:FindFirstChild("Event") or nil,
+    VoidTear = Remotes:FindFirstChild("VoidTear"),
+    RelicRequest = Remotes:FindFirstChild("RelicRequest"),
 }
 
 local RARITY_RANK = {Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Secret = 6, Divine = 7}
@@ -180,6 +182,9 @@ local state = {
     autoSectShop = (_prevSt and _prevSt.autoSectShop == true) or false,
     autoFallenRift = (_prevSt and _prevSt.autoFallenRift == true) or false,
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
+    autoVoidTear = not (_prevSt and _prevSt.autoVoidTear == false),
+    autoRelics = not (_prevSt and _prevSt.autoRelics == false),
+    autoEvolveBloodlines = (_prevSt and _prevSt.autoEvolveBloodlines == true) or false,
     autoMendWeapon = not (_prevSt and _prevSt.autoMendWeapon == false),
     forgeRunePreset = (_prevSt and (_prevSt.forgeRunePreset == "Balanced" or _prevSt.forgeRunePreset == "Cultivation" or _prevSt.forgeRunePreset == "Combat"))
         and _prevSt.forgeRunePreset or "Balanced",
@@ -191,8 +196,12 @@ local state = {
     _pathSnap = nil,
     _activeGearSet = nil,
     _lastGearSwapAt = 0,
+    _activeRelicCtx = nil,
+    _lastRelicSwapAt = 0,
     _soulDiveSession = nil,
     _soulTrialState = nil,
+    _soulEchoQueue = {},
+    _soulFerryQueue = {},
     lastForgeMatGatherCheck = 0,
     lastMerchantSuppliesAt = 0,
     merchantSuppliesResetAt = 0,
@@ -3675,6 +3684,89 @@ local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, st
     return okCall and (okSrv == true), msg
 end
 
+local function tryVoidTearFastTravel(dest, stopCond)
+    if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+    local destInYS = isYellowSpringsPos(dest)
+    if isInCaveNow() or (isCavePos(dest) and not destInYS) then return false end
+    local vtRem = R.VoidTear or Remotes:FindFirstChild("VoidTear")
+    if not vtRem then return false end
+    if lp:GetAttribute("InCombat") == true or lp:GetAttribute("DangerKind") ~= nil
+        or (state.dangerAlert and os.clock() < state.dangerAlert.untilAt) then
+        return false
+    end
+    local readyAt = tonumber(lp:GetAttribute("VoidTearReadyAt")) or 0
+    if readyAt > workspace:GetServerTimeNow() then return false end
+    local char, hum, hrp = getChar()
+    if not char or not hum or not hrp or isInsideSectHall(hrp.Position) then return false end
+    if not state._voidTearMap then
+        local wmMod = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("WorldMapConfig")
+        local okW, wm = pcall(function() return wmMod and require(wmMod) end)
+        local byId = {}
+        if okW and type(wm) == "table" and type(wm.byId) == "table" then
+            for id, info in pairs(wm.byId) do
+                if type(info) == "table" then
+                    local vp = toVec3(info.pos) or (tonumber(info.x) and tonumber(info.z) and Vector3.new(tonumber(info.x), tonumber(info.y) or 100, tonumber(info.z)))
+                    if vp then byId[id] = vp end
+                end
+            end
+        end
+        -- Fallback coordinates for all 8 WorldMapConfig VoidTear destinations
+        if not byId.YellowSprings then byId.YellowSprings = Vector3.new(-25480, 527, 436) end
+        if not byId.SectIsle then byId.SectIsle = Vector3.new(1269, 78, -12) end
+        if not byId.SpiritRoot then byId.SpiritRoot = Vector3.new(-1135, 152, 632) end
+        if not byId.MortalOrigin then byId.MortalOrigin = Vector3.new(-162, 115, 131) end
+        if not byId.SwordSect then byId.SwordSect = Vector3.new(1003, 76, 30) end
+        if not byId.CaveMouth then byId.CaveMouth = Vector3.new(-312, 40, -150) end
+        if not byId.RogueCamp then byId.RogueCamp = Vector3.new(-190, 107, -314) end
+        if not byId.Bandits then byId.Bandits = Vector3.new(40, 114, -163) end
+        state._voidTearMap = byId
+    end
+    local curDist = (hrp.Position - dest).Magnitude
+    if not destInYS and curDist < 750 then return false end
+    local bestId, bestDist = nil, math.huge
+    for id, vp in pairs(state._voidTearMap) do
+        if isYellowSpringsPos(vp) == destInYS then
+            local d = (vp - dest).Magnitude
+            if d < bestDist then
+                bestDist = d
+                bestId = id
+            end
+        end
+    end
+    if not bestId or (not destInYS and bestDist + 450 >= curDist) then return false end
+    for _, dg in ipairs(getDangerMobs(nil)) do
+        if (dg.pos - hrp.Position).Magnitude <= 140 then return false end
+    end
+
+    local prevStatus = state.statusText
+    if isFlyingNow() then ensureFlight(false) end
+    state.statusText = "Void Tear Portal -> " .. tostring(bestId)
+    local startPos = hrp.Position
+    local okCall, okSrv = safeInvoke(vtRem, 5.0, "Open", bestId)
+    if not okCall or not okSrv then
+        state.statusText = prevStatus
+        return false
+    end
+    -- Wait briefly for Void Tear portal to materialize & step forward into it
+    local t0 = os.clock()
+    local jumped = false
+    while state.running and state.autoQuest and os.clock() - t0 < 3.5 do
+        if stopCond and stopCond() then break end
+        touchLoopBeat()
+        local _, hmN, hrpN = getChar()
+        if not hrpN or not hmN then break end
+        if (hrpN.Position - startPos).Magnitude >= 200 or (destInYS and isYellowSpringsPos(hrpN.Position)) then
+            jumped = true
+            break
+        end
+        hmN:MoveTo(hrpN.Position + hrpN.CFrame.LookVector * 12)
+        task.wait(0.08)
+    end
+    state.statusText = prevStatus
+    return jumped
+end
+
 local function tryShrineFastTravel(dest, stopCond)
     local wantCombo = state.comboShrineTargetId
     state.comboShrineTargetId = nil
@@ -4125,8 +4217,17 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         return true
     end
     if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then
+        local vtFn = tryVoidTearFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)
         local ftFn = tryShrineFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)
-        if ftFn and ftFn(dest, stopCond) then
+        if vtFn and vtFn(dest, stopCond) then
+            char, hum, hrp = getChar()
+            if not hrp then return false end
+            p0 = hrp.Position
+            if (p0 - dest).Magnitude <= 5 then
+                if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
+                return true
+            end
+        elseif ftFn and ftFn(dest, stopCond) then
             char, hum, hrp = getChar()
             if not hrp then return false end
             p0 = hrp.Position
@@ -5660,10 +5761,13 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
     end
     local w1 = workspace:FindFirstChild("World1")
     if wantInYS then
-        -- Fast path: Warp directly via YellowSprings Shrine (1s instead of flying through Nine Bends Grotto!)
+        -- Fast path: VoidTear portal (2s from anywhere on surface!) -> Shrine Warp -> Smart Respawn Combo!
         local ysTarget = SHRINE_FALLBACK_POS.YellowSprings
         if not isInCaveNow() then
-            if tryShrineFastTravel(ysTarget, stopCond) then
+            if tryVoidTearFastTravel(ysTarget, stopCond) then
+                local _, _, hW = getChar()
+                if hW and isYellowSpringsPos(hW.Position) then return true end
+            elseif tryShrineFastTravel(ysTarget, stopCond) then
                 local _, _, hW = getChar()
                 if hW and isYellowSpringsPos(hW.Position) then return true end
             elseif trySmartRespawnReturn(ysTarget, stopCond) then
@@ -6093,6 +6197,75 @@ local function autoEquipBestTitle(context, targetMeta)
     end
 end
 
+local function autoEquipBestRelics(ctx, force)
+    if (not force and not state.autoRelics) or isInTrialOrBreakthrough() then return false end
+    local rRem = R.RelicRequest or Remotes:FindFirstChild("RelicRequest")
+    if not rRem then return false end
+    ctx = ctx or "Qi"
+    local now = os.clock()
+    if not force and state._activeRelicCtx == ctx and (now - (state._lastRelicSwapAt or 0)) < 15 then
+        return false
+    end
+    local ownStr = lp:GetAttribute("RelicsOwned")
+    if type(ownStr) ~= "string" or #ownStr == 0 then return false end
+    local rcMod = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")
+    local okRC, RC = pcall(function() return rcMod and require(rcMod) end)
+    if not okRC or type(RC) ~= "table" or type(RC.Relics) ~= "table" then return false end
+
+    local ownedList = {}
+    for id in string.gmatch(ownStr, "[^,%s]+") do
+        if RC.Relics[id] then table.insert(ownedList, id) end
+    end
+    if #ownedList == 0 then return false end
+
+    local function scoreRelic(id)
+        local b = RC.Relics[id] and RC.Relics[id].buffs or {}
+        local q = (tonumber(b.qiGain) or 1) - 1
+        local p = (tonumber(b.physiqueGain) or 1) - 1
+        local ins = (tonumber(b.insight) or 1) - 1
+        local dl = (tonumber(b.dropLuck) or 1) - 1
+        local ss = (tonumber(b.spiritStones) or 1) - 1
+        if ctx == "Qi" then return q * 200 + ins * 40 + dl * 10
+        elseif ctx == "Physique" or ctx == "Body" then return p * 200 + ins * 40 + dl * 10
+        elseif ctx == "Insight" then return ins * 600 + q * 20 + p * 20 + dl * 15
+        elseif ctx == "DropLuck" or ctx == "Combat" then return dl * 600 + q * 20 + p * 20 + ss * 15
+        elseif ctx == "Stones" then return ss * 500 + dl * 100
+        end
+        return (q + p) * 100 + dl * 80
+    end
+    table.sort(ownedList, function(a, b) return scoreRelic(a) > scoreRelic(b) end)
+    local wantSet = {}
+    local wantOrder = {}
+    for i = 1, math.min(2, #ownedList) do
+        wantSet[ownedList[i]] = true
+        table.insert(wantOrder, ownedList[i])
+    end
+
+    local eqStr = tostring(lp:GetAttribute("RelicsEquipped") or "")
+    local curEq = {}
+    for id in string.gmatch(eqStr, "[^,%s]+") do
+        if #id > 0 then curEq[id] = true end
+    end
+    local changed = false
+    for id in pairs(curEq) do
+        if not wantSet[id] then
+            local okU, srvU = safeInvoke(rRem, 4.5, "Unequip", id)
+            if okU and srvU then changed = true end
+            task.wait(0.08)
+        end
+    end
+    for _, id in ipairs(wantOrder) do
+        if not curEq[id] then
+            local okE, srvE = safeInvoke(rRem, 4.5, "Equip", id)
+            if okE and srvE then changed = true end
+            task.wait(0.08)
+        end
+    end
+    state._activeRelicCtx = ctx
+    state._lastRelicSwapAt = os.clock()
+    return changed
+end
+
 -- Auto Awaken / Refine / Equip Best Bloodline (at Nine Bends Grotto BloodlineAltar)
 local function autoOptimizeBloodline(context)
     if not state.autoUpgrade or isInTrialOrBreakthrough() then return end
@@ -6160,6 +6333,19 @@ local function autoOptimizeBloodline(context)
     end
     local actInfo = bs.active and owned[bs.active]
     local actScore = actInfo and scoreBloodline(bs.active, tonumber(type(actInfo) == "table" and actInfo.purity or 0) or 0) or -1
+    -- Optional Auto Evolve Bloodlines: during mob combat, rotate owned unevolved lines (purity >= 60, essence >= cost, hunts < 150)
+    if state.autoEvolveBloodlines and context == "Combat" and (tonumber(bs.switchCooldown) or 0) <= 0
+        and state._pathSnap and type(state._pathSnap.evo) == "table" and type(state._pathSnap.evo.lines) == "table" then
+        for eid, ln in pairs(state._pathSnap.evo.lines) do
+            if type(ln) == "table" and ln.owned and not ln.evolved
+                and (tonumber(ln.purity) or 0) >= 60 and (tonumber(ln.essence) or 0) >= (tonumber(ln.cost) or 9999)
+                and (tonumber(ln.hunts) or 0) < 150 and owned[eid] then
+                bestOwnedId = eid
+                bestOwnedScore = math.max(bestOwnedScore, actScore * 1.1)
+                break
+            end
+        end
+    end
     if bestOwnedId and bs.active ~= bestOwnedId and bestOwnedScore > actScore * 1.01 and (tonumber(bs.switchCooldown) or 0) <= 0 then
         needSwitch = true
     end
@@ -6792,8 +6978,10 @@ local function tryClaimHeavensBlessing(statCap)
 end
 
 local MANUAL_BUY_PRIORITY = {
+    "bloodSeaScripture",
     "primordialOrigin",
     "nineHeavens",
+    "frostPlumHeartSutra",
     "dragonBone",
     "starforgeBreathing",
     "celestialRiver",
@@ -9064,6 +9252,11 @@ local function pickFastestStatToFarm(bInfo)
     if p and p.requiredQiRealm and qRealm < p.requiredQiRealm and (p.percent or 0) >= 0.99 then
         return "qi"
     end
+    if q and not q.cost and p and not p.cost then
+        local qCur = tonumber(q.currentAmount) or 0
+        local pCur = tonumber(p.currentAmount) or 0
+        return (qCur <= pCur) and "qi" or "physique"
+    end
     if q and not q.cost then return "physique" end
     if p and not p.cost then return "qi" end
 
@@ -9963,6 +10156,7 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
         pcall(autoEquipBestTitle, statCap)
         pcall(equipBestRoots, statCap)
         pcall(equipBestManual, statCap)
+        pcall(autoEquipBestRelics, statCap, false)
         local gEnvG = getgenv and getgenv().__TocEnv
         if gEnvG and gEnvG.equipBestGearSet then
             pcall(gEnvG.equipBestGearSet, statCap == "Physique" and "Body" or "Qi", false)
@@ -10584,6 +10778,7 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
     autoOptimizeBloodline(statCap)
     equipBestRoots(statCap)
     equipBestManual(statCap)
+    pcall(autoEquipBestRelics, statCap, false)
     do
         local gEnvG = getgenv and getgenv().__TocEnv
         if gEnvG and gEnvG.equipBestGearSet then
@@ -11183,6 +11378,10 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
             local phyVal = statsF and statsF:FindFirstChild("Physique") and tonumber(statsF.Physique.Value) or 1
             local qiBias = math.clamp(qiVal / math.max(1, phyVal), 0.4, 2.5)
             local phyBias = math.clamp(phyVal / math.max(1, qiVal), 0.4, 2.5)
+            local qiEnObj = statsF and statsF:FindFirstChild("CurrentQiEnergy")
+            local maxQiEnObj = statsF and statsF:FindFirstChild("MaxQiEnergy")
+            local qiEnFrac = (qiEnObj and maxQiEnObj and maxQiEnObj.Value > 0) and (qiEnObj.Value / maxQiEnObj.Value) or 1
+            local hasQiBlades = math.max(tonumber(lp:GetAttribute("PathStage_Sword")) or 0, tonumber(lp:GetAttribute("PathStage_Fist")) or 0) >= 4
             local hpFrac = (myHum and myHum.MaxHealth > 0) and (myHum.Health / myHum.MaxHealth) or 1
             local nearCnt = countNearbyHostiles(mHrp.Position, 36)
             local bestSk, bestScore = nil, -1
@@ -11218,7 +11417,9 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                     local maxR = sp.range or (info and info.targeting and tonumber(info.targeting.range) or 90)
                     if maxR <= 0 then maxR = (effAoe > 0) and effAoe or 35 end
                     local skipSoulReap = (sk.id == "SoulReap") and bossFight
+                    local skipQiBladeReserve = hasQiBlades and effFiller and qiEnFrac < 0.15
                     if not skipSoulReap
+                        and not skipQiBladeReserve
                         and not (sp.groundOnly and flying)
                         and dist3D <= maxR
                         and (not bossBlocking or not sp.proj)
@@ -11928,7 +12129,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge",
     "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "autoSoulCultivation",
+    "autoFallenRift", "autoSoulCultivation", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3",
 }
 
@@ -12147,6 +12348,7 @@ local function fightMobs(obj, stopCond, questId)
     task.spawn(function()
         pcall(equipBestRoots, "Combat")
         pcall(equipBestManual, "Combat")
+        pcall(autoEquipBestRelics, pathFocus and "Insight" or "DropLuck", false)
         local gEnvG = getgenv and getgenv().__TocEnv
         if gEnvG and gEnvG.equipBestGearSet and not pathFocus then
             pcall(gEnvG.equipBestGearSet, obj.gearSet or "Combat", false)
@@ -13201,6 +13403,13 @@ local function getUpdate1Snapshot(forceFetch)
         local okF, t1, _, t2 = unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "GetState"))
         local fullF = pickForgeSnap(t1, t2)
         if okF and fullF then state._forgeSnap = fullF end
+    end
+    if (forceFetch or not state._pathSnap) and R.PathRequest then
+        local okA, artsT = unpackRemoteOk(safeInvoke(R.PathRequest, 4.5, "GetArts"))
+        local okE, evoT = unpackRemoteOk(safeInvoke(R.PathRequest, 4.5, "GetEvolution"))
+        state._pathSnap = state._pathSnap or { at = now }
+        if okA and type(artsT) == "table" then state._pathSnap.arts = artsT end
+        if okE and type(evoT) == "table" then state._pathSnap.evo = evoT end
     end
     local snap = {
         at = now,
@@ -15168,7 +15377,7 @@ end
 -- ===== Phase 2: Auto Fallen Rift (PrimordialChaosOre + ImmortalMarrow + Relics) =====
 local FALLEN_RIFT_CENTER = Vector3.new(18000, 1200, -4000)
 local FALLEN_RIFT_MOBS = {
-    "FallenImmortalAscendant", "FallenImmortalGeneral",
+    "AscendantBoundHeart", "FallenImmortalAscendant", "FallenImmortalGeneral",
     "FallenImmortalCommander", "FallenImmortalWarden", "FallenImmortalGuard",
 }
 
@@ -15205,6 +15414,7 @@ local function runFallenRiftCycle(allowWhenPaused)
     if not isFallenRiftOpenNow() then return false end
     leaveStation()
     equipBestGearSet("Combat", false)
+    pcall(autoEquipBestRelics, "DropLuck", false)
 
     if not isInFallenRiftNow() then
         local pr, fPos = findActiveFallenRiftFissure()
@@ -15280,6 +15490,7 @@ local function runFallenRiftCycle(allowWhenPaused)
                     text = "Fallen Rift: Hunting Fallen Immortals",
                     scoreFn = function(m)
                         local mid = tostring(m:GetAttribute("MobId") or m.Name)
+                        if mid == "AscendantBoundHeart" then return 2000 end
                         if mid == "FallenImmortalAscendant" then return 1000 end
                         if mid == "FallenImmortalGeneral" then return 800 end
                         if mid == "FallenImmortalCommander" then return 500 end
@@ -15337,9 +15548,25 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
                 local midV = tonumber(payload.center or payload.target or 0.5) or 0.5
                 pcall(function() R.SoulCultRequest:InvokeServer("FurnaceHold", posV < midV) end)
             end
+        elseif (kind == "Echo" or kind == "EchoSpawn") and type(payload) == "table" and payload.id ~= nil then
+            state._soulEchoQueue = state._soulEchoQueue or {}
+            table.insert(state._soulEchoQueue, { id = payload.id, pos = toVec3(payload.pos or payload.position), exp = os.clock() + 580 })
+        elseif (kind == "Ferry" or kind == "FerrySpawn" or kind == "LostSoul") and type(payload) == "table" and payload.id ~= nil then
+            state._soulFerryQueue = state._soulFerryQueue or {}
+            table.insert(state._soulFerryQueue, { id = payload.id, choices = payload.choices, exp = os.clock() + 180 })
+            if state.autoSoulCultivation and R.SoulCultRequest then
+                task.delay(0.25, function()
+                    if state.running then
+                        local chVal = (type(payload.choices) == "table" and payload.choices[1]) or "Guide"
+                        pcall(function() R.SoulCultRequest:InvokeServer("Ferry", payload.id, chVal) end)
+                    end
+                end)
+            end
         end
     end))
 end
+
+local SOUL_TALENT_PRIORITY = { "Ferryman", "KeenEars", "StillSea", "QuickReturn", "SteadyHeart", "LongCord", "EyeSeeker" }
 
 local function runSoulCultivationCycle(allowWhenPaused)
     if (not allowWhenPaused and not state.autoSoulCultivation) or not R.SoulCultRequest or isInTrialOrBreakthrough() then return false end
@@ -15353,7 +15580,50 @@ local function runSoulCultivationCycle(allowWhenPaused)
     if not okS or type(snap) ~= "table" then return false end
 
     local didAny = false
-    -- 1. Buy Soul Upgrades when affordable
+    -- 0. Auto-Pick Soul Talents whenever talent points are available
+    local tPts = tonumber(lp:GetAttribute("SoulTalentPoints")) or 0
+    if tPts > 0 then
+        local ownT = tostring(lp:GetAttribute("SoulTalents") or "")
+        for _, tid in ipairs(SOUL_TALENT_PRIORITY) do
+            if tPts <= 0 then break end
+            if not ownT:find(tid, 1, true) then
+                local tOk, tRes = safeInvoke(R.SoulCultRequest, 4.5, "PickTalent", tid)
+                if tOk and (tRes == true or (type(tRes) == "table" and tRes.ok ~= false)) then
+                    tPts -= 1
+                    didAny = true
+                    state.statusText = "Soul Talent: " .. tid
+                    task.wait(0.15)
+                end
+            end
+        end
+    end
+
+    -- 1. Listen to nearby Boss Echoes (Stage >= 2: +60..+400 Essence!)
+    if soulStage >= 2 and type(state._soulEchoQueue) == "table" and #state._soulEchoQueue > 0 then
+        local nowE = os.clock()
+        local _, _, hrpE = getChar()
+        local remain = {}
+        for _, ec in ipairs(state._soulEchoQueue) do
+            if ec.exp and ec.exp > nowE then
+                local distE = (hrpE and ec.pos) and (hrpE.Position - ec.pos).Magnitude or 999
+                if distE <= 35 then
+                    if distE > 9 and ec.pos then travelTo(ec.pos) end
+                    local eOk, eRes = safeInvoke(R.SoulCultRequest, 4.5, "Echo", ec.id)
+                    if eOk and (eRes == true or (type(eRes) == "table" and eRes.ok ~= false)) then
+                        didAny = true
+                        state.statusText = "Soul Echo: Claimed Boss Essence"
+                    else
+                        table.insert(remain, ec)
+                    end
+                else
+                    table.insert(remain, ec)
+                end
+            end
+        end
+        state._soulEchoQueue = remain
+    end
+
+    -- 2. Buy Soul Upgrades when affordable
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or tonumber(snap.essence) or 0
     if ess > 0 or allowWhenPaused then
         for _, trackId in ipairs({"QiFlow", "PhysiqueFlow", "RootedBody"}) do
@@ -15366,15 +15636,16 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
     end
 
-    -- 2. Trigger Soul Dive ONLY when SoulStage >= 3 (Config.Dive.MinStage = 3, Cooldown = 90s)
+    -- 3. Trigger Soul Dive ONLY when SoulStage >= 3 (Config.Dive.MinStage = 3, Cooldown = 90s / 45s StillSea)
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
+    local diveCd = tostring(lp:GetAttribute("SoulTalents") or ""):find("StillSea", 1, true) and 47 or 92
     if soulStage >= 3 and (ess < cap or allowWhenPaused) and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
         equipBestGearSet("Soul", false)
         local dOk, dRes = safeInvoke(R.SoulCultRequest, 5.5, "Dive")
         if dOk and (dRes == true or (type(dRes) == "table" and dRes.ok ~= false)) then
             didAny = true
-            state._nextSoulDiveAt = os.clock() + 92
+            state._nextSoulDiveAt = os.clock() + diveCd
             state.statusText = "Soul Cultivation: Diving for Bright Thoughts..."
             local wt = os.clock()
             while os.clock() - wt < 12 and state._soulDiveSession ~= nil and state.running do
@@ -15382,7 +15653,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 task.wait(0.25)
             end
         else
-            state._nextSoulDiveAt = os.clock() + 92
+            state._nextSoulDiveAt = os.clock() + diveCd
         end
     elseif soulStage < 3 and state.autoSoulProj then
         pcall(stepSoulProjection)
@@ -16426,7 +16697,7 @@ local function createGui()
             snap.fistLv or 0, snap.lawThunderLv or 0, snap.lawThunderComp or 0)
         mkLbl(pg, nxt(), gateText, 24, Color3.fromRGB(34, 33, 42), Color3.fromRGB(215, 245, 220), true)
 
-        local sumText = string.format("Awaken: %d/4 | BloodEvo: %d/9 | Relics: %d/10 | Mine Lv.%d | Forge Lv.%d",
+        local sumText = string.format("Awaken: %d/5 | BloodEvo: %d/9 | Relics: %d/10 | Mine Lv.%d | Forge Lv.%d",
             snap.awakenDone or 0, snap.evoDone or 0, snap.relicsOwned or 0, snap.miningLv or 1, snap.forgingLv or 1)
         mkLbl(pg, nxt(), sumText, 28, Color3.fromRGB(34, 33, 42), Color3.fromRGB(245, 214, 145), true)
 
@@ -16528,6 +16799,9 @@ local function createGui()
         addU1Toggle("Auto Sect Shop (Pillars/Pills)", "autoSectShop", function() state.lastSectShopCheck = 0 end)
         addU1Toggle("Auto Fallen Rift (Tier 6 Ore + Boss)", "autoFallenRift", function() state.lastFallenRiftCheck = 0 end)
         addU1Toggle("Auto Soul Cultivation (Stage 1->6)", "autoSoulCultivation", function() state.lastSoulCultCheck = 0 end)
+        addU1Toggle("Auto VoidTear Portal Travel (24 Spots)", "autoVoidTear")
+        addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)", "autoRelics", function() state._lastRelicSwapAt = 0 end)
+        addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)", "autoEvolveBloodlines")
 
         local rPre = mkRow(pg, nxt(), 24)
         for idxP, pName in ipairs({"Balanced", "Cultivation", "Combat"}) do

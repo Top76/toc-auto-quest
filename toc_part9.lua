@@ -1,12 +1,12 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService=game:GetService("HttpService")
-local BOSS_DROP_DEFS,CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots=E.BOSS_DROP_DEFS,E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots
-local autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget,clearFlightAttrs=E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget,E.clearFlightAttrs
-local collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,equipBestManual,equipBestRoots,getBreakthroughInfoCached,getChar=E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.equipBestManual,E.equipBestRoots,E.getBreakthroughInfoCached,E.getChar
-local getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,hasReadyMapChest,isBossMob,isBossSelected,isCavePos,isFlightBusyOrResidual,isFlyingNow=E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.hasReadyMapChest,E.isBossMob,E.isBossSelected,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow
-local isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,resolvePath,safeCombatGroundPos=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.resolvePath,E.safeCombatGroundPos
-local safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,toVec3,touchLoopBeat,trainAtStation=E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.toVec3,E.touchLoopBeat,E.trainAtStation
-local travelTo,tryBreakthrough=E.travelTo,E.tryBreakthrough
+local BOSS_DROP_DEFS,CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline=E.BOSS_DROP_DEFS,E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline
+local autoOptimizeRoots,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget=E.autoOptimizeRoots,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget
+local clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,equipBestManual,equipBestRoots,getBreakthroughInfoCached=E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.equipBestManual,E.equipBestRoots,E.getBreakthroughInfoCached
+local getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,hasReadyMapChest,isBossMob,isBossSelected,isCavePos,isFlightBusyOrResidual=E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.hasReadyMapChest,E.isBossMob,E.isBossSelected,E.isCavePos,E.isFlightBusyOrResidual
+local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,resolvePath=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.resolvePath
+local safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,toVec3,touchLoopBeat=E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.toVec3,E.touchLoopBeat
+local trainAtStation,travelTo,tryBreakthrough=E.trainAtStation,E.travelTo,E.tryBreakthrough
 local function gatherHerbs(stopCond)leaveStation()local folder=workspace.World1:FindFirstChild("SpiritHerbs")if not folder then return false end
 while state.running and state.autoQuest and not(stopCond and stopCond())do
 touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local bestHerb,bestPrompt,bestPos,bestDist=nil,nil,nil,math.huge
@@ -346,7 +346,7 @@ return false
 end)if not trained then task.wait(2)end
 end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
-"autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoBiSForge","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop","autoFallenRift","autoSoulCultivation",
+"autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoBiSForge","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop","autoFallenRift","autoSoulCultivation","autoVoidTear","autoRelics","autoEvolveBloodlines",
 "autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3",}
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
@@ -458,7 +458,7 @@ return true
 end
 getgenv().__TocCombatReadiness=combatReadiness
 local function fightMobs(obj,stopCond,questId)local pathFocus=obj.pathFocus
-leaveStation()autoOptimizeBloodline("Combat")task.spawn(function()pcall(equipBestRoots,"Combat")pcall(equipBestManual,"Combat")local gEnvG=getgenv and getgenv().__TocEnv
+leaveStation()autoOptimizeBloodline("Combat")task.spawn(function()pcall(equipBestRoots,"Combat")pcall(equipBestManual,"Combat")pcall(autoEquipBestRelics,pathFocus and "Insight"or "DropLuck",false)local gEnvG=getgenv and getgenv().__TocEnv
 if gEnvG and gEnvG.equipBestGearSet and not pathFocus then
 pcall(gEnvG.equipBestGearSet,obj.gearSet or "Combat",false)end
 pcall(ensureCombatBuffs,false,nil,pathFocus=="Fist",pathFocus)end)local mobSet={}if obj.mob then mobSet[obj.mob]=true end

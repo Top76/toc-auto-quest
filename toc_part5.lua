@@ -2,7 +2,7 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ProximityPromptService,ReplicatedStorage=game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage")
 local CAVE_ENTRANCE_POS,R,RARITY_RANK,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,ensureFlight,getChar,getDangerMobs,getPromptPos=E.CAVE_ENTRANCE_POS,E.R,E.RARITY_RANK,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.ensureFlight,E.getChar,E.getDangerMobs,E.getPromptPos
 local invokeShrineActionAt,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos=E.invokeShrineActionAt,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos
-local safeInvoke,safeRequestStreamAround,sphereCollidable,state,touchLoopBeat,travelTo,tryShrineFastTravel,trySmartRespawnReturn=E.safeInvoke,E.safeRequestStreamAround,E.sphereCollidable,E.state,E.touchLoopBeat,E.travelTo,E.tryShrineFastTravel,E.trySmartRespawnReturn
+local safeInvoke,safeRequestStreamAround,sphereCollidable,state,touchLoopBeat,travelTo,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel=E.safeInvoke,E.safeRequestStreamAround,E.sphereCollidable,E.state,E.touchLoopBeat,E.travelTo,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel
 local function finishDialogue(timeout)local pg=lp:FindFirstChild("PlayerGui")local dlg=pg and pg:FindFirstChild("Dialogue")if not dlg then return false end local t0=os.clock()while not dlg.Enabled and os.clock()-t0<(timeout or 1.5)do
 task.wait(0.05)end
 if not dlg.Enabled then return false end local cont=dlg:FindFirstChild("DialogueContinueHitbox",true)
@@ -153,7 +153,8 @@ local function ensureYellowSpringsState(wantInYS,stopCond)local _,_,hrp0=getChar
 return true
 end local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
 if not isInCaveNow()then
-if tryShrineFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
+if tryVoidTearFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
+elseif tryShrineFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
 elseif trySmartRespawnReturn(ysTarget,stopCond)then
 tryShrineFastTravel(ysTarget,stopCond)local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
 end
@@ -378,6 +379,40 @@ state.lastTitleCheck=os.clock()-16
 end
 end
 end
+local function autoEquipBestRelics(ctx,force)if(not force and not state.autoRelics)or isInTrialOrBreakthrough()then return false end local rRem=R.RelicRequest or Remotes:FindFirstChild("RelicRequest")if not rRem then return false end
+ctx=ctx or "Qi"local now=os.clock()if not force and state._activeRelicCtx==ctx and(now-(state._lastRelicSwapAt or 0))<15 then
+return false
+end local ownStr=lp:GetAttribute("RelicsOwned")if type(ownStr)~="string"or #ownStr==0 then return false end local rcMod=ReplicatedStorage:FindFirstChild("Modules")and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")
+ local okRC,RC=pcall(function()return rcMod and require(rcMod)end)if not okRC or type(RC)~="table"or type(RC.Relics)~="table"then return false end local ownedList={}for id in string.gmatch(ownStr,"[^,%s]+")do
+if RC.Relics[id]then table.insert(ownedList,id)end
+end
+if #ownedList==0 then return false end local function scoreRelic(id)
+ local b=RC.Relics[id]and RC.Relics[id].buffs or{}local q=(tonumber(b.qiGain)or 1)-1 local p=(tonumber(b.physiqueGain)or 1)-1 local ins=(tonumber(b.insight)or 1)-1 local dl=(tonumber(b.dropLuck)or 1)-1 local ss=(tonumber(b.spiritStones)or 1)-1
+if ctx=="Qi"then return q*200+ins*40+dl*10
+elseif ctx=="Physique"or ctx=="Body"then return p*200+ins*40+dl*10
+elseif ctx=="Insight"then return ins*600+q*20+p*20+dl*15
+elseif ctx=="DropLuck"or ctx=="Combat"then return dl*600+q*20+p*20+ss*15
+elseif ctx=="Stones"then return ss*500+dl*100
+end
+return(q+p)*100+dl*80
+end
+table.sort(ownedList,function(a,b)return scoreRelic(a)>scoreRelic(b)end)
+ local wantSet={}local wantOrder={}for i =1,math.min(2,#ownedList)do
+wantSet[ownedList[i]]=true
+table.insert(wantOrder,ownedList[i])end local eqStr=tostring(lp:GetAttribute("RelicsEquipped")or "")local curEq={}for id in string.gmatch(eqStr,"[^,%s]+")do
+if #id>0 then curEq[id]=true end
+end local changed=false
+for id in pairs(curEq)do
+if not wantSet[id]then local okU,srvU=safeInvoke(rRem,4.5,"Unequip",id)if okU and srvU then changed=true end
+task.wait(0.08)end
+end
+for _,id in ipairs(wantOrder)do
+if not curEq[id]then local okE,srvE=safeInvoke(rRem,4.5,"Equip",id)if okE and srvE then changed=true end
+task.wait(0.08)end
+end
+state._activeRelicCtx=ctx
+state._lastRelicSwapAt=os.clock()return changed
+end
 local function autoOptimizeBloodline(context)if not state.autoUpgrade or isInTrialOrBreakthrough()then return end
 if os.clock()-(state.lastBloodlineCheck or 0)<22 and context==state.lastBloodlineContext then return end
 state.lastBloodlineCheck=os.clock()state.lastBloodlineContext=context local br=R.BloodlineRequest or Remotes:FindFirstChild("BloodlineRequest")if not br then return end local okCfg,BC=pcall(function()return require(ReplicatedStorage.Modules.BloodlineConfig)end)if not okCfg or type(BC)~="table"or type(BC.Bloodlines)~="table"then return end local okP,r1,r2,r3=safeInvoke(br,5.5,"state")if not okP or not r1 then return end
@@ -403,6 +438,16 @@ needExtraPurify=true
 end
 end
 end local actInfo=bs.active and owned[bs.active]local actScore=actInfo and scoreBloodline(bs.active,tonumber(type(actInfo)=="table"and actInfo.purity or 0)or 0)or-1
+if state.autoEvolveBloodlines and context=="Combat"and(tonumber(bs.switchCooldown)or 0)<=0
+and state._pathSnap and type(state._pathSnap.evo)=="table"and type(state._pathSnap.evo.lines)=="table"then
+for eid,ln in pairs(state._pathSnap.evo.lines)do
+if type(ln)=="table"and ln.owned and not ln.evolved
+and(tonumber(ln.purity)or 0)>=60 and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)and(tonumber(ln.hunts)or 0)<150 and owned[eid]then
+bestOwnedId=eid
+bestOwnedScore=math.max(bestOwnedScore,actScore*1.1)break
+end
+end
+end
 if bestOwnedId and bs.active~=bestOwnedId and bestOwnedScore>actScore*1.01 and(tonumber(bs.switchCooldown)or 0)<=0 then
 needSwitch=true
 end local purifyTarget=bestOwnedId or bs.active
@@ -713,7 +758,7 @@ end
 task.wait(0.12)end
 task.wait(0.15)end
 state.statusText=prevStatus local boostAttr=(normStat=="Qi")and "ServerBoost_BlessingQi"or "ServerBoost_BlessingPhysique"return(tonumber(workspace:GetAttribute(boostAttr))or 0)>workspace:GetServerTimeNow()end
-local MANUAL_BUY_PRIORITY={"primordialOrigin","nineHeavens","dragonBone","starforgeBreathing","celestialRiver","titanMarrow","thunderPulse","vajraBody","flowingCloud","ironBody",}
+local MANUAL_BUY_PRIORITY={"bloodSeaScripture","primordialOrigin","nineHeavens","frostPlumHeartSutra","dragonBone","starforgeBreathing","celestialRiver","titanMarrow","thunderPulse","vajraBody","flowingCloud","ironBody",}
 local function needsManualUpgrade(mid,mState)local owned=mState and mState.ownedManuals local manuals=mState and mState.manuals
 if not owned or owned[mid]or not manuals then return false end local cand=manuals[mid]if not cand or cand.merchantDisabled then return false end local cQi=tonumber(cand.baseQiMultiplier or cand.qiMultiplier)or 1
  local cPhys=tonumber(cand.basePhysiqueMultiplier or cand.physiqueMultiplier)or 1 local maxQi,maxPhys,maxHyb=1,1,1
@@ -768,6 +813,6 @@ return true
 end
 return false
 end
-E.MANUAL_BUY_PRIORITY,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals=MANUAL_BUY_PRIORITY,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals
-E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots,E.finishDialogue=autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureYellowSpringsState,equipBestManual,equipBestRoots,finishDialogue
-E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=hasAffordableManualUpgrade,maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing
+E.MANUAL_BUY_PRIORITY,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots=MANUAL_BUY_PRIORITY,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots
+E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots=autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureYellowSpringsState,equipBestManual,equipBestRoots
+E.finishDialogue,E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=finishDialogue,hasAffordableManualUpgrade,maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing

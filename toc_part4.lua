@@ -4,7 +4,7 @@ local GROTTO_NODES,MAX_SURFACE_RADIUS,R,SEA_Y,SECT_HALL_DOOR,SECT_HALL_LAND,WORL
 local computeCaveWaypoints,computeGridPath,ensureFlight,ensureWaterRunning,findEscapePoint,findOpenLandingNearRoof,getChar,getDangerMobs,hasFlightClearance,isCavePos=E.computeCaveWaypoints,E.computeGridPath,E.ensureFlight,E.ensureWaterRunning,E.findEscapePoint,E.findOpenLandingNearRoof,E.getChar,E.getDangerMobs,E.hasFlightClearance,E.isCavePos
 local isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry=E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry
 local leaveStation,lp,maybeAutoCaveFlightFloatingSword,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround,scanBestDirection=E.leaveStation,E.lp,E.maybeAutoCaveFlightFloatingSword,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround,E.scanBestDirection
-local sphereCollidable,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel,trySmartRespawnReturn,unstickAnchor=E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.unstickAnchor
+local sphereCollidable,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
 local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
 if not state.running or not state.autoQuest then return false end local wt=os.clock()while state.running and state.autoQuest and(not ProximityPromptService.Enabled)and os.clock()-wt<15 do
 task.wait(0.1)end local char,hum,hrp=getChar()if not hrp then return false end
@@ -35,7 +35,14 @@ if(p0-dest).Magnitude<=5 then
 if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
 return true
 end
-if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if ftFn and ftFn(dest,stopCond)then
+if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
+char,hum,hrp=getChar()if not hrp then return false end
+p0=hrp.Position
+if(p0-dest).Magnitude<=5 then
+if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
+return true
+end
+elseif ftFn and ftFn(dest,stopCond)then
 char,hum,hrp=getChar()if not hrp then return false end
 p0=hrp.Position
 if(p0-dest).Magnitude<=5 then

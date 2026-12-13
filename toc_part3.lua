@@ -2,7 +2,8 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local Players,ReplicatedStorage=game:GetService("Players"),game:GetService("ReplicatedStorage")
 local R,Remotes,SEA_Y,clearFlightAttrs,closeShrinePanel,ensureFlight,getChar,getDangerMobs,getShrineCatalog,getSpawnShrineInfo=E.R,E.Remotes,E.SEA_Y,E.clearFlightAttrs,E.closeShrinePanel,E.ensureFlight,E.getChar,E.getDangerMobs,E.getShrineCatalog,E.getSpawnShrineInfo
 local isCavePos,isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isYellowSpringsPos=E.isCavePos,E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isYellowSpringsPos
-local lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
+local lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,sphereCollidable,state,syncAutoPausePills,toVec3=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.sphereCollidable,E.state,E.syncAutoPausePills,E.toVec3
+local touchLoopBeat=E.touchLoopBeat
 local function trySmartRespawnReturn(dest,stopCond)if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
 if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end
 if not Players.CharacterAutoLoads then return false end
@@ -123,6 +124,59 @@ task.wait(0.04)end
 if lp:GetAttribute("ShrinePanelOpen")~=shrineId then
 closeShrinePanel()return false,"PanelNotOpen"end
 end local okCall,okSrv,msg=safeInvoke(actR,5.0,action,arg)closeShrinePanel()return okCall and(okSrv==true),msg
+end
+local function tryVoidTearFastTravel(dest,stopCond)if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
+if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
+if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
+or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
+return false
+end local readyAt=tonumber(lp:GetAttribute("VoidTearReadyAt"))or 0
+if readyAt>workspace:GetServerTimeNow()then return false end local char,hum,hrp=getChar()if not char or not hum or not hrp or isInsideSectHall(hrp.Position)then return false end
+if not state._voidTearMap then local wmMod=ReplicatedStorage:FindFirstChild("Modules")and ReplicatedStorage.Modules:FindFirstChild("WorldMapConfig")local okW,wm=pcall(function()return wmMod and require(wmMod)end)
+ local byId={}if okW and type(wm)=="table"and type(wm.byId)=="table"then
+for id,info in pairs(wm.byId)do
+if type(info)=="table"then local vp=toVec3(info.pos)or(tonumber(info.x)and tonumber(info.z)and Vector3.new(tonumber(info.x),tonumber(info.y)or 100,tonumber(info.z)))if vp then byId[id]=vp end
+end
+end
+end
+if not byId.YellowSprings then byId.YellowSprings=Vector3.new(-25480,527,436)end
+if not byId.SectIsle then byId.SectIsle=Vector3.new(1269,78,-12)end
+if not byId.SpiritRoot then byId.SpiritRoot=Vector3.new(-1135,152,632)end
+if not byId.MortalOrigin then byId.MortalOrigin=Vector3.new(-162,115,131)end
+if not byId.SwordSect then byId.SwordSect=Vector3.new(1003,76,30)end
+if not byId.CaveMouth then byId.CaveMouth=Vector3.new(-312,40,-150)end
+if not byId.RogueCamp then byId.RogueCamp=Vector3.new(-190,107,-314)end
+if not byId.Bandits then byId.Bandits=Vector3.new(40,114,-163)end
+state._voidTearMap=byId
+end local curDist=(hrp.Position-dest).Magnitude
+if not destInYS and curDist<750 then return false end local bestId,bestDist=nil,math.huge
+for id,vp in pairs(state._voidTearMap)do
+if isYellowSpringsPos(vp)==destInYS then local d=(vp-dest).Magnitude
+if d<bestDist then
+bestDist=d
+bestId=id
+end
+end
+end
+if not bestId or(not destInYS and bestDist+450>=curDist)then return false end
+for _,dg in ipairs(getDangerMobs(nil))do
+if(dg.pos-hrp.Position).Magnitude<=140 then return false end
+end local prevStatus=state.statusText
+if isFlyingNow()then ensureFlight(false)end
+state.statusText="Void Tear Portal -> "..tostring(bestId)local startPos=hrp.Position local okCall,okSrv=safeInvoke(vtRem,5.0,"Open",bestId)if not okCall or not okSrv then
+state.statusText=prevStatus
+return false
+end local t0=os.clock()local jumped=false
+while state.running and state.autoQuest and os.clock()-t0<3.5 do
+if stopCond and stopCond()then break end
+touchLoopBeat()local _,hmN,hrpN=getChar()if not hrpN or not hmN then break end
+if(hrpN.Position-startPos).Magnitude>=200 or(destInYS and isYellowSpringsPos(hrpN.Position))then
+jumped=true
+break
+end
+hmN:MoveTo(hrpN.Position+hrpN.CFrame.LookVector*12)task.wait(0.08)end
+state.statusText=prevStatus
+return jumped
 end
 local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
 state.comboShrineTargetId=nil
@@ -310,4 +364,4 @@ end
 end
 return true,bestLand
 end
-E.analyzePhaseStrategy,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.invokeShrineActionAt,E.tryShrineFastTravel,E.trySmartRespawnReturn=analyzePhaseStrategy,findEscapePoint,findOpenLandingNearRoof,getPromptPos,invokeShrineActionAt,tryShrineFastTravel,trySmartRespawnReturn
+E.analyzePhaseStrategy,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.invokeShrineActionAt,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=analyzePhaseStrategy,findEscapePoint,findOpenLandingNearRoof,getPromptPos,invokeShrineActionAt,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
