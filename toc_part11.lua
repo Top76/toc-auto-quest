@@ -568,13 +568,13 @@ ensureYellowSpringsState(false)end
 if isInCaveNow()then
 ensureCaveState(false)end local _,_,openHrp=getChar()if openHrp then local navExChk=buildNavExcludes()if isInsideSectHall(openHrp.Position)then
 state.statusText="Soul Cultivation: Leaving Sect Hall for open ground..."travelTo(SECT_HALL_LAND,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)_,_,openHrp=getChar()end
-if openHrp then local nearWestHouses=(openHrp.Position-SMITHY_DOOR_POS).Magnitude<=75 local tightWalls=0
+if openHrp then local nearWestHouses=(openHrp.Position-SMITHY_DOOR_POS).Magnitude<=75 local nearSectTowers=(openHrp.Position-SECT_HALL_LAND).Magnitude<=145 local tightWalls=0
 for _,dir4 in ipairs({Vector3.new(9,0,0),Vector3.new(-9,0,0),Vector3.new(0,0,9),Vector3.new(0,0,-9)})do
 if sphereCollidable(openHrp.Position+Vector3.new(0,2.2,0),dir4,1.1,navExChk)then
 tightWalls+=1
 end
 end
-if nearWestHouses or tightWalls>=2 or not hasFlightClearance(openHrp.Position,navExChk)then
+if nearWestHouses or nearSectTowers or tightWalls>=2 or not hasFlightClearance(openHrp.Position,navExChk)then
 state.statusText="Soul Cultivation: Moving to open ground..."travelTo(Vector3.new(-10,160,0),function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)end
 end
 end
@@ -613,17 +613,36 @@ if dv.Magnitude>tether then
 return bodyPos+dv.Unit*tether
 end
 return pt
-end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local function moveSoulToward(goalPos,allowBoost,phaseTag)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)
- local dv=safeGoal-hrp.Position local dist3D=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-soulLastPos).Magnitude>=2.2 then
+end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local function moveSoulToward(goalPos,allowBoost,phaseTag)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)
+ local dv=safeGoal-hrp.Position local dist3D=dv.Magnitude local vGap=math.abs(dv.Y)local nowS=os.clock()if(hrp.Position-soulLastPos).Magnitude>=2.2 then
 soulLastPos=hrp.Position
-soulStillAt=os.clock()end local stuck=dist3D>6 and(os.clock()-soulStillAt>=0.65)local blocked=dist3D>4.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,36),1.35,soulNavEx)if stuck then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+soulStillAt=nowS
+end local stuckSec=dist3D>6 and(nowS-soulStillAt)or 0 local stuck=stuckSec>=0.65 local blocked=dist3D>4.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,36),1.35,soulNavEx)if stuck then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor(dist3D),target=safeGoal,blocked=blocked,status=tostring(state.statusText or "Soul stuck"),})end
 end local wantFly=state.autoFlight and(dist3D>12 or vGap>3.5 or blocked or stuck or isFlyingNow())if wantFly then
 if not isFlyingNow()then
 ensureFlight(true)end
-if isFlyingNow()then local steerPt=safeGoal+Vector3.new(0,1.6,0)if blocked or stuck then local climbY=math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 26 or 14)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*14,climbY,hrp.Position.Z+dv.Unit.Z*14)elseif dist3D>9 then local flHere=rayFloor(hrp.Position+Vector3.new(0,6,0),-24,soulNavEx)local aheadPt=hrp.Position+dv.Unit*math.min(dist3D,12)local flAhead=rayFloor(aheadPt+Vector3.new(0,8,0),-26,soulNavEx)
- local maxFloor=math.max(flHere and flHere.Position.Y or-1e9,flAhead and flAhead.Position.Y or-1e9)if maxFloor>-1e8 and steerPt.Y<maxFloor+4.8 then
+if isFlyingNow()then local steerPt=safeGoal+Vector3.new(0,1.6,0)local ceilHit=(blocked or stuck)and sphereCollidable(hrp.Position+Vector3.new(0,1.6,0),Vector3.new(0,18,0),1.15,soulNavEx)or nil
+if soulEscPt and nowS<soulEscUntil then
+if(hrp.Position-soulEscPt).Magnitude<=4.5 or(not ceilHit and not blocked)then
+soulEscPt=nil
+soulEscUntil=0
+else
+steerPt=soulEscPt
+end
+end
+if(not soulEscPt or nowS>=soulEscUntil)and(blocked or stuck)then local fwd=Vector3.new(dv.X,0,dv.Z)fwd=fwd.Magnitude>0.05 and fwd.Unit or Vector3.new(1,0,0)local rt=Vector3.new(-fwd.Z,0,fwd.X)if ceilHit or stuckSec>=1.1 then
+soulEscCycle+=1 local cands={(-fwd+rt).Unit,(-fwd-rt).Unit,rt,-rt,-fwd,(fwd+rt).Unit,(fwd-rt).Unit,}local bestDir,bestScore,bestDist=-fwd,-1e9,14 local probeY=ceilHit and-0.8 or 1.4
+for idx =0,#cands-1 do local ci=((idx+soulEscCycle)%#cands)+1 local cDir=cands[ci]local h=sphereCollidable(hrp.Position+Vector3.new(0,probeY,0),cDir*20,1.1,soulNavEx)local clrD=h and math.max(0,h.Distance-2.0)or 20 local endP=hrp.Position+cDir*math.max(8,math.min(18,clrD))local skyOpen=not sphereCollidable(endP+Vector3.new(0,1.6,0),Vector3.new(0,22,0),1.1,soulNavEx)local sc=clrD+(skyOpen and 24 or 0)+(idx==0 and 1.5 or 0)if sc>bestScore then
+bestScore=sc
+bestDir=cDir
+bestDist=math.max(10,math.min(20,clrD))end
+end local escY=hrp.Position.Y+(ceilHit and-2.2 or 1.0)local flEsc=rayFloor(hrp.Position+bestDir*bestDist+Vector3.new(0,6,0),-20,soulNavEx)if flEsc and escY<flEsc.Position.Y+3.2 then escY=flEsc.Position.Y+3.2 end
+soulEscPt=clampToTether(Vector3.new(hrp.Position.X+bestDir.X*bestDist,escY,hrp.Position.Z+bestDir.Z*bestDist))soulEscUntil=nowS+(ceilHit and 1.15 or 0.90)steerPt=soulEscPt
+else local climbY=math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 28 or 16)local stepF=(blocked and blocked.Distance<=8)and-5 or 6
+steerPt=Vector3.new(hrp.Position.X+fwd.X*stepF,climbY,hrp.Position.Z+fwd.Z*stepF)end
+elseif(not soulEscPt or nowS>=soulEscUntil)and dist3D>9 then local flHere=rayFloor(hrp.Position+Vector3.new(0,6,0),-24,soulNavEx)local aheadPt=hrp.Position+dv.Unit*math.min(dist3D,12)local flAhead=rayFloor(aheadPt+Vector3.new(0,8,0),-26,soulNavEx)local maxFloor=math.max(flHere and flHere.Position.Y or-1e9,flAhead and flAhead.Position.Y or-1e9)if maxFloor>-1e8 and steerPt.Y<maxFloor+4.8 then
 steerPt=Vector3.new(steerPt.X,maxFloor+4.8,steerPt.Z)end
 end local toS=steerPt-hrp.Position
 setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,3.5,soulNavEx,allowBoost and 42 or 999)return dist3D

@@ -496,10 +496,13 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 state.combatBlocking = false
                 pcall(function() R.RequestSkill:FireServer("Block", "Stop") end)
             elseif lm:find("boosting", 1, true) or lm:find("calling thunder", 1, true)
-                or lm:find("busy", 1, true) or lm:find("charging", 1, true) or lm:find("stagger", 1, true) then
+                or lm:find("busy", 1, true) or lm:find("finish what", 1, true) or lm:find("charging", 1, true) or lm:find("stagger", 1, true) then
                 local info = state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]
                 local baseCd = info and tonumber(info.cooldown) or 0
                 state.lastSkillUse[sk] = math.max(0, os.clock() - math.max(0, baseCd - 0.9))
+                if sk == "Flight" or sk == "SwordFlight" then
+                    state._flightCdUntil = math.max(state._flightCdUntil or 0, os.clock() + 0.85)
+                end
             end
         end
     end))
@@ -4184,6 +4187,11 @@ end
 local function diagFmtNum(n)
     n = tonumber(n) or 0
     if n < 0 then n = 0 end
+    if n >= 1e33 then return string.format("%.1fDc", n / 1e33) end
+    if n >= 1e30 then return string.format("%.1fNo", n / 1e30) end
+    if n >= 1e27 then return string.format("%.1fOc", n / 1e27) end
+    if n >= 1e24 then return string.format("%.1fSp", n / 1e24) end
+    if n >= 1e21 then return string.format("%.1fSx", n / 1e21) end
     if n >= 1e18 then return string.format("%.1fQi", n / 1e18) end
     if n >= 1e15 then return string.format("%.1fQa", n / 1e15) end
     if n >= 1e12 then return string.format("%.1fT", n / 1e12) end
@@ -17459,13 +17467,14 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 end
                 if openHrp then
                     local nearWestHouses = (openHrp.Position - SMITHY_DOOR_POS).Magnitude <= 75
+                    local nearSectTowers = (openHrp.Position - SECT_HALL_LAND).Magnitude <= 145
                     local tightWalls = 0
                     for _, dir4 in ipairs({ Vector3.new(9, 0, 0), Vector3.new(-9, 0, 0), Vector3.new(0, 0, 9), Vector3.new(0, 0, -9) }) do
                         if sphereCollidable(openHrp.Position + Vector3.new(0, 2.2, 0), dir4, 1.1, navExChk) then
                             tightWalls += 1
                         end
                     end
-                    if nearWestHouses or tightWalls >= 2 or not hasFlightClearance(openHrp.Position, navExChk) then
+                    if nearWestHouses or nearSectTowers or tightWalls >= 2 or not hasFlightClearance(openHrp.Position, navExChk) then
                         state.statusText = "Soul Cultivation: Moving to open ground..."
                         travelTo(Vector3.new(-10, 160, 0), function()
                             return not state.running or (not allowWhenPaused and not state.autoQuest) or isInTrialOrBreakthrough()
@@ -17544,6 +17553,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local soulNavEx = buildNavExcludes()
             local soulLastPos = select(3, getChar()) and select(3, getChar()).Position or Vector3.zero
             local soulStillAt = os.clock()
+            local soulEscUntil = 0
+            local soulEscPt = nil
+            local soulEscCycle = 0
 
             local function moveSoulToward(goalPos, allowBoost, phaseTag)
                 local _, hum, hrp = getChar()
@@ -17552,11 +17564,13 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 local dv = safeGoal - hrp.Position
                 local dist3D = dv.Magnitude
                 local vGap = math.abs(dv.Y)
+                local nowS = os.clock()
                 if (hrp.Position - soulLastPos).Magnitude >= 2.2 then
                     soulLastPos = hrp.Position
-                    soulStillAt = os.clock()
+                    soulStillAt = nowS
                 end
-                local stuck = dist3D > 6 and (os.clock() - soulStillAt >= 0.65)
+                local stuckSec = dist3D > 6 and (nowS - soulStillAt) or 0
+                local stuck = stuckSec >= 0.65
                 local blocked = dist3D > 4.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 36), 1.35, soulNavEx)
                 if stuck then
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -17577,10 +17591,59 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     end
                     if isFlyingNow() then
                         local steerPt = safeGoal + Vector3.new(0, 1.6, 0)
-                        if blocked or stuck then
-                            local climbY = math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 26 or 14)
-                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 14, climbY, hrp.Position.Z + dv.Unit.Z * 14)
-                        elseif dist3D > 9 then
+                        local ceilHit = (blocked or stuck) and sphereCollidable(hrp.Position + Vector3.new(0, 1.6, 0), Vector3.new(0, 18, 0), 1.15, soulNavEx) or nil
+                        if soulEscPt and nowS < soulEscUntil then
+                            if (hrp.Position - soulEscPt).Magnitude <= 4.5 or (not ceilHit and not blocked) then
+                                soulEscPt = nil
+                                soulEscUntil = 0
+                            else
+                                steerPt = soulEscPt
+                            end
+                        end
+                        if (not soulEscPt or nowS >= soulEscUntil) and (blocked or stuck) then
+                            local fwd = Vector3.new(dv.X, 0, dv.Z)
+                            fwd = fwd.Magnitude > 0.05 and fwd.Unit or Vector3.new(1, 0, 0)
+                            local rt = Vector3.new(-fwd.Z, 0, fwd.X)
+                            if ceilHit or stuckSec >= 1.1 then
+                                -- Wedged under roof overhang / eaves (e.g. DrumTower BottomRoof): pull laterally/back OUT before climbing!
+                                soulEscCycle += 1
+                                local cands = {
+                                    (-fwd + rt).Unit,
+                                    (-fwd - rt).Unit,
+                                    rt,
+                                    -rt,
+                                    -fwd,
+                                    (fwd + rt).Unit,
+                                    (fwd - rt).Unit,
+                                }
+                                local bestDir, bestScore, bestDist = -fwd, -1e9, 14
+                                local probeY = ceilHit and -0.8 or 1.4
+                                for idx = 0, #cands - 1 do
+                                    local ci = ((idx + soulEscCycle) % #cands) + 1
+                                    local cDir = cands[ci]
+                                    local h = sphereCollidable(hrp.Position + Vector3.new(0, probeY, 0), cDir * 20, 1.1, soulNavEx)
+                                    local clrD = h and math.max(0, h.Distance - 2.0) or 20
+                                    local endP = hrp.Position + cDir * math.max(8, math.min(18, clrD))
+                                    local skyOpen = not sphereCollidable(endP + Vector3.new(0, 1.6, 0), Vector3.new(0, 22, 0), 1.1, soulNavEx)
+                                    local sc = clrD + (skyOpen and 24 or 0) + (idx == 0 and 1.5 or 0)
+                                    if sc > bestScore then
+                                        bestScore = sc
+                                        bestDir = cDir
+                                        bestDist = math.max(10, math.min(20, clrD))
+                                    end
+                                end
+                                local escY = hrp.Position.Y + (ceilHit and -2.2 or 1.0)
+                                local flEsc = rayFloor(hrp.Position + bestDir * bestDist + Vector3.new(0, 6, 0), -20, soulNavEx)
+                                if flEsc and escY < flEsc.Position.Y + 3.2 then escY = flEsc.Position.Y + 3.2 end
+                                soulEscPt = clampToTether(Vector3.new(hrp.Position.X + bestDir.X * bestDist, escY, hrp.Position.Z + bestDir.Z * bestDist))
+                                soulEscUntil = nowS + (ceilHit and 1.15 or 0.90)
+                                steerPt = soulEscPt
+                            else
+                                local climbY = math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 28 or 16)
+                                local stepF = (blocked and blocked.Distance <= 8) and -5 or 6
+                                steerPt = Vector3.new(hrp.Position.X + fwd.X * stepF, climbY, hrp.Position.Z + fwd.Z * stepF)
+                            end
+                        elseif (not soulEscPt or nowS >= soulEscUntil) and dist3D > 9 then
                             -- Maintain terrain clearance over hills/slopes so projected soul doesn't scrape Workspace.Terrain
                             local flHere = rayFloor(hrp.Position + Vector3.new(0, 6, 0), -24, soulNavEx)
                             local aheadPt = hrp.Position + dv.Unit * math.min(dist3D, 12)

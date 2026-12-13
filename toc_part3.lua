@@ -319,6 +319,11 @@ pcall(function()if isfile(pPrev)then delfile(pPrev)end end)end
 end
 local function diagFmtNum(n)n=tonumber(n)or 0
 if n<0 then n=0 end
+if n>=1e33 then return string.format("%.1fDc",n/1e33)end
+if n>=1e30 then return string.format("%.1fNo",n/1e30)end
+if n>=1e27 then return string.format("%.1fOc",n/1e27)end
+if n>=1e24 then return string.format("%.1fSp",n/1e24)end
+if n>=1e21 then return string.format("%.1fSx",n/1e21)end
 if n>=1e18 then return string.format("%.1fQi",n/1e18)end
 if n>=1e15 then return string.format("%.1fQa",n/1e15)end
 if n>=1e12 then return string.format("%.1fT",n/1e12)end
