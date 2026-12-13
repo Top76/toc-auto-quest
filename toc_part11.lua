@@ -1,8 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,checkAndMendGear,ensureBestPickaxe,ensureCaveState,ensureSmithyState,fightMobs,findSmithyPrompt=E.R,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureCaveState,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt
-local getChar,getMobPos,getUpdate1Snapshot,isActivelyTraining,isCavePos,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,pickForgeSnap=E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.isActivelyTraining,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickForgeSnap
-local playForgeWorkSession,refreshForgeSnap,runAutoMining,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local R,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,checkAndMendGear,checkMerchantForManuals,ensureBestPickaxe,ensureCaveState,ensureSmithyState,ensureYellowSpringsState=E.R,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureBestPickaxe,E.ensureCaveState,E.ensureSmithyState,E.ensureYellowSpringsState
+local fightMobs,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isInCaveNow,isInTrialOrBreakthrough=E.fightMobs,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough
+local isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,safeInvoke,safeRequestStreamAround,state=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.safeInvoke,E.safeRequestStreamAround,E.state
+local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local BIS_SET_ORDER={"Combat","Fortune","Qi","Body","Soul"}
 local BIS_SLOTS={"Helm","Body","Bracers","Boots","Weapon"}
 local QUALITY_RANK={Crude=1,Common=2,Fine=3,Superior=4,Flawless=5}
@@ -137,10 +138,13 @@ if allowWhenPaused then state._manualU1Task=nil end
 return false
 end local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local gradeIdxById=getForgeGradeMap(FC)local hasJadePick=(state._miningSnap and type(state._miningSnap.owned)=="table"and state._miningSnap.owned.JadeDragon==true)or(tonumber(lp:GetAttribute("MinerPickTier"))or 0)>=3
 if not hasJadePick and(state.autoBuyJadePick or state.autoBiSForge)then local ms=ensureBestPickaxe()hasJadePick=(ms and type(ms.owned)=="table"and ms.owned.JadeDragon==true)or(tonumber(lp:GetAttribute("MinerPickTier"))or 0)>=3
-end local canSmelt=false local coal=tonumber(mats.SpiritCoal)or 0
+end local minSmeltGrade=(qR>=11)and 6 or math.max(1,math.min(5,math.floor((qR+1)/2)))local canSmelt=false local coal=tonumber(mats.SpiritCoal)or 0
 if coal>=1 then
 for _,g in ipairs(FC.Grades or{})do
-if(tonumber(mats[g.ore])or 0)>=3 then canSmelt=true;break end
+if(g.index or 0)>=minSmeltGrade and(tonumber(mats[g.ore])or 0)>=3 then
+canSmelt=true
+break
+end
 end
 end local function hasMatsForRecipe(kDef,g,curMats)for _,req in ipairs(kDef.recipe or{})do local mName=req[1]if mName=="ingot"then mName=g.ingot
 elseif mName=="catalyst"then mName=g.catalyst end
@@ -201,7 +205,25 @@ if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",best.uid))then didEquipA
 end
 end
 if didEquipAny then snap=refreshForgeSnap()or snap end
-end local wantedCrafts=computeWantedCrafts(snap,mats)local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and #snap.items>=28 local hasRefineCand=(tonumber(mats.TemperingStone)or 0)>0 and state.autoBiSForge
+end local wantedCrafts=computeWantedCrafts(snap,mats)local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and #snap.items>=28 local hasRefineCand=false
+if state.autoBiSForge and(tonumber(mats.TemperingStone)or 0)>0 and type(snap.items)=="table"then local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(mats.TemperingStone)or 0
+for _,setKey in ipairs(BIS_SET_ORDER)do
+for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
+for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeIdxById)if sc>bestSc then bestSc=sc;bestIt=it end
+end
+end
+if bestIt then local gN=gradeIdxById[bestIt.grade]or tonumber(bestIt.grade)or 0 local qN=getQualityRank(bestIt.quality)local curRef=tonumber(bestIt.refine)or 0 local isCF=(gN>=6 and qN>=5)local tgtRef=isCF and 10 or(tempSt>=20 and 6 or 3)if curRef<tgtRef then
+if curRef<7 or(isCF and hasJadePick and curJade>=12)then
+hasRefineCand=true
+break
+end
+end
+end
+end
+if hasRefineCand then break end
+end
+end
 if not canSmelt and #wantedCrafts==0 and not needsSalvage and not hasRefineCand then
 if didEquipAny then getUpdate1Snapshot(true)end
 if allowWhenPaused then state._manualU1Task=nil end
@@ -214,7 +236,7 @@ end local didAny=didEquipAny
 if canSmelt then
 travelTo(SMITHY_FURNACE_POS+Vector3.new(0,1.5,2.5))local fChk=refreshForgeSnap()if not(fChk and fChk.atFurnace==true)then local fp=findSmithyPrompt("Furnace")if fp then triggerPrompt(fp);task.wait(0.2)end
 end
-for gi =#FC.Grades,1,-1 do local g=FC.Grades[gi]local oreCnt=tonumber(mats[g.ore])or 0 local coalCnt=tonumber(mats.SpiritCoal)or 0 local makeN=math.min(math.floor(oreCnt/3),coalCnt,50)if makeN>0 then
+for gi =#FC.Grades,minSmeltGrade,-1 do local g=FC.Grades[gi]local oreCnt=tonumber(mats[g.ore])or 0 local coalCnt=tonumber(mats.SpiritCoal)or 0 local makeN=math.min(math.floor(oreCnt/3),coalCnt,50)if makeN>0 then
 state.statusText=string.format("Smelting %dx %s...",makeN,g.ingot)local rOk,sT1,_,sT2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Smelt",g.index,makeN))if rOk then
 didAny=true local fullSm=pickForgeSnap(sT1,sT2)if fullSm then
 state._forgeSnap=fullSm;snap=fullSm;mats=fullSm.materials or mats
@@ -277,10 +299,13 @@ equipBestGearSet(state._activeGearSet or "Combat",true)end
 ensureSmithyState(false)getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
 return didAny
 end
-local function gatherSpiritWood(needCount)needCount=math.max(1,tonumber(needCount)or 1)local snap=refreshForgeSnap()local curWood=tonumber(snap and snap.materials and snap.materials.SpiritWood)or 0
+local function gatherSpiritWood(needCount,maxDurationSec)needCount=math.max(1,tonumber(needCount)or 1)maxDurationSec=tonumber(maxDurationSec)or 90 local snap=refreshForgeSnap()local curWood=tonumber(snap and snap.materials and snap.materials.SpiritWood)or 0
 if curWood>=needCount then return true end
-ensureSmithyState(false)if isInCaveNow()and not ensureCaveState(false)then return false end local t0=os.clock()for _ =1,8 do
-if not state.running or isInTrialOrBreakthrough()or os.clock()-t0>55 then break end
+ensureSmithyState(false)if isInCaveNow()and not ensureCaveState(false)then return false end local t0=os.clock()
+ local gEnvU=getgenv and getgenv().__TocEnv
+for _ =1,18 do
+if not state.running or isInTrialOrBreakthrough()or os.clock()-t0>maxDurationSec then break end
+if gEnvU and gEnvU.hasUrgentUpdate1Work and gEnvU.hasUrgentUpdate1Work()then break end
 touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local trees=workspace:FindFirstChild("StudioOnly_SpiritTrees")if not trees then
 safeRequestStreamAround(Vector3.new(-1210,190,-180),0.5)task.wait(0.25)trees=workspace:FindFirstChild("StudioOnly_SpiritTrees")end
 if not trees then break end local bestT,bestP,bestPos,bestD=nil,nil,nil,math.huge
@@ -420,6 +445,128 @@ gEnv.equipBestGearSet=equipBestGearSet
 gEnv.getBiSProgressSummary=getBiSProgressSummary
 end
 end
+local FORGE_STOCKPILE_TARGETS={SpiritSilk=50,SpiritWood=30,BeastHide=60,SpiritCoal=150,ChaosIronIngot=40,}
+local PUPPET_HOLLOW_POS=Vector3.new(-24790,510,1265)
+local BEAST_HIDE_FARM_POS=Vector3.new(-1000,62,274)
+local function getForgeMatDeficits(snap)local s=snap or state._forgeSnap or refreshForgeSnap()local mats=(type(s)=="table"and type(s.materials)=="table")and s.materials or{}local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local silk=tonumber(mats.SpiritSilk)or 0 local wood=tonumber(mats.SpiritWood)or 0 local hide=tonumber(mats.BeastHide)or 0 local coal=tonumber(mats.SpiritCoal)or 0
+ local chaosOre=tonumber(mats.PrimordialChaosOre)or 0 local chaosIngot=tonumber(mats.ChaosIronIngot)or 0 local deficits={}local function push(id,have,target,prio,source)if have<target then
+table.insert(deficits,{id=id,have=have,target=target,need=target-have,prio=prio,source=source})end
+end
+if wood<4 then
+push("SpiritWood",wood,FORGE_STOCKPILE_TARGETS.SpiritWood,170,"SpiritTrees")else
+push("SpiritWood",wood,FORGE_STOCKPILE_TARGETS.SpiritWood,100,"SpiritTrees")end
+if hide<6 then
+push("BeastHide",hide,FORGE_STOCKPILE_TARGETS.BeastHide,160,"SpiritWolf")else
+push("BeastHide",hide,FORGE_STOCKPILE_TARGETS.BeastHide,80,"SpiritWolf")end
+push("SpiritCoal",coal,FORGE_STOCKPILE_TARGETS.SpiritCoal,coal<15 and 180 or 70,"Mining")if qR<11 then local oreByTier={"BlackIronOre","ColdIronOre","FlameCopperOre","StarIronOre","ProfoundGoldOre"}local ingByTier={"BlackIronIngot","ColdIronIngot","FlameCopperIngot","StarIronIngot","ProfoundGoldIngot"}local tIdx=math.clamp(math.floor((qR+1)/2),1,5)
+ local curIng=(tonumber(mats[ingByTier[tIdx]])or 0)+math.floor((tonumber(mats[oreByTier[tIdx]])or 0)/3)push(oreByTier[tIdx],curIng,25,110,"MiningTier"..tIdx)end
+table.sort(deficits,function(a,b)return a.prio>b.prio end)
+ local canSmeltChaos=(chaosOre>=3 and coal>=1)return deficits,mats,canSmeltChaos
+end
+local function enterPuppetHollowFast(stopCond)local _,_,hrp=getChar()if hrp and isCavePos(hrp.Position)and not isYellowSpringsPos(hrp.Position)then
+return true
+end
+if hrp and not isCavePos(hrp.Position)then
+if ensureYellowSpringsState(true,stopCond)then
+if ensureYellowSpringsState(false,stopCond)then local _,_,hrp2=getChar()if hrp2 and isCavePos(hrp2.Position)and not isYellowSpringsPos(hrp2.Position)then
+return true
+end
+end
+end
+elseif hrp and isYellowSpringsPos(hrp.Position)then
+if ensureYellowSpringsState(false,stopCond)then local _,_,hrp2=getChar()if hrp2 and isCavePos(hrp2.Position)and not isYellowSpringsPos(hrp2.Position)then
+return true
+end
+end
+end
+return ensureCaveState(true,stopCond)end
+local function farmSpiritSilk(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.SpiritSilk
+maxDurationSec=tonumber(maxDurationSec)or 105 local snap0=refreshForgeSnap()local startSilk=tonumber(snap0 and snap0.materials and snap0.materials.SpiritSilk)or 0
+if startSilk>=targetCount then return false end
+ensureSmithyState(false)local deadline=os.clock()+maxDurationSec local stopFn=function()if not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()or os.clock()>=deadline then
+return true
+end
+if not allowWhenPaused and(hasUrgentUpdate1Work()or(state.autoBossHunt and hasReadyOpBossHunt(true)))then
+return true
+end
+return false
+end
+if not enterPuppetHollowFast(stopFn)then return false end
+equipBestGearSet("Fortune",false)local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
+if not fightFn then return false end local curSilk=startSilk
+ local lastCheck=os.clock()local didAny=false
+while not stopFn()and curSilk<targetCount do
+touchLoopBeat()local sliceEnd=math.min(deadline,os.clock()+18)fightFn({mobs={"PuppetMaster","CorpsePuppet"},inCave=true,gearSet="Fortune",targetPosition=PUPPET_HOLLOW_POS,scoreFn=function(m)local mid=tostring(m:GetAttribute("MobId")or m.Name)if mid=="PuppetMaster"then return 1000 end local mp=getMobPos(m)if mp and(mp-PUPPET_HOLLOW_POS).Magnitude<=140 then return 600 end
+return 200
+end,text=string.format("Farming SpiritSilk (%d/%d) [Fortune Set]",curSilk,targetCount),},function()return stopFn()or os.clock()>=sliceEnd
+end,nil)didAny=true
+if os.clock()-lastCheck>=10 or os.clock()>=sliceEnd then
+lastCheck=os.clock()local sn=refreshForgeSnap()curSilk=tonumber(sn and sn.materials and sn.materials.SpiritSilk)or curSilk
+if(state.autoBiSForge or state.autoForge)and(curSilk-startSilk)>=6 and curSilk>=6 then
+break
+end
+end
+end
+return didAny
+end
+local function farmBeastHide(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.BeastHide
+maxDurationSec=tonumber(maxDurationSec)or 90 local snap0=refreshForgeSnap()local startHide=tonumber(snap0 and snap0.materials and snap0.materials.BeastHide)or 0
+if startHide>=targetCount then return false end
+ensureSmithyState(false)local deadline=os.clock()+maxDurationSec local stopFn=function()if not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()or os.clock()>=deadline then
+return true
+end
+if not allowWhenPaused and(hasUrgentUpdate1Work()or(state.autoBossHunt and hasReadyOpBossHunt(true)))then
+return true
+end
+return false
+end
+if isInCaveNow()and not ensureCaveState(false,stopFn)then return false end
+equipBestGearSet("Fortune",false)local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
+if not fightFn then return false end local curHide=startHide
+ local didAny=false
+while not stopFn()and curHide<targetCount do
+touchLoopBeat()local sliceEnd=math.min(deadline,os.clock()+18)fightFn({mobs={"SpiritWolf"},inCave=false,gearSet="Fortune",targetPosition=BEAST_HIDE_FARM_POS,text=string.format("Farming BeastHide (%d/%d) [Fortune Set]",curHide,targetCount),},function()return stopFn()or os.clock()>=sliceEnd
+end,nil)didAny=true local sn=refreshForgeSnap()curHide=tonumber(sn and sn.materials and sn.materials.BeastHide)or curHide
+end
+return didAny
+end
+local function runForgeMatGatherCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoGatherForgeMats)or not R.ForgeRequest or isInTrialOrBreakthrough()then
+return false
+end
+if not allowWhenPaused and hasUrgentUpdate1Work()then return false end local didAny=false
+ local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0 local nowC=os.clock()local supDue=(state.lastMerchantSuppliesAt or 0)==0
+or((state.merchantSuppliesResetAt or 0)>0 and nowC>=state.merchantSuppliesResetAt and(nowC-(state.lastMerchantSuppliesAt or 0))>=35)or((nowC-(state.lastMerchantSuppliesAt or 0))>=480)if stones>=100000 and(supDue or(allowWhenPaused and(nowC-(state.lastMerchantSuppliesAt or 0))>=60))then
+pcall(checkMerchantForManuals,true)end local deficits,mats,canSmeltChaos=getForgeMatDeficits(nil)if canSmeltChaos and(tonumber(mats.PrimordialChaosOre)or 0)>=3 and(tonumber(mats.SpiritCoal)or 0)>=1 then
+if ensureSmithyState(true)then
+travelTo(SMITHY_FURNACE_POS+Vector3.new(0,1.5,2.5))local fChk=refreshForgeSnap()if not(fChk and fChk.atFurnace==true)then local fp=findSmithyPrompt("Furnace")if fp then triggerPrompt(fp);task.wait(0.2)end
+end local makeN=math.min(math.floor((tonumber(mats.PrimordialChaosOre)or 0)/3),tonumber(mats.SpiritCoal)or 0,50)if makeN>0 then
+state.statusText=string.format("Pre-smelting %dx ChaosIronIngot...",makeN)if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Smelt",6,makeN))then
+didAny=true
+refreshForgeSnap()end
+end
+ensureSmithyState(false)end
+end
+deficits,mats=getForgeMatDeficits(nil)local top=deficits[1]if top then
+if top.id=="SpiritSilk"then
+if farmSpiritSilk(top.target,105,allowWhenPaused)then didAny=true end
+elseif top.id=="SpiritWood"then
+if gatherSpiritWood(top.target,90)then didAny=true end
+elseif top.id=="BeastHide"then
+if farmBeastHide(top.target,90,allowWhenPaused)then didAny=true end
+elseif top.id=="SpiritCoal"or tostring(top.source):find("Mining",1,true)then local minTier=tonumber(tostring(top.source):match("MiningTier(%d+)"))or 1
+if runAutoMining(5,minTier,allowWhenPaused)then didAny=true end
+end
+end
+if(state.autoBiSForge or state.autoForge)and(didAny or(tonumber(mats.SpiritSilk)or 0)>=2)then local okF,fRes=pcall(runForgeUpgradeCycle,allowWhenPaused)if okF and fRes==true then didAny=true end
+end
+return didAny
+end
+do local gEnv=getgenv and getgenv().__TocEnv
+if gEnv then
+gEnv.getForgeMatDeficits=getForgeMatDeficits
+gEnv.runForgeMatGatherCycle=runForgeMatGatherCycle
+end
+end
 local GHOST_MARKET_SAFE_BUYS={SummoningTalisman=100,SecretFragment=95,SealedMap=90,}
 local GHOST_MARKET_DEMONIC_BUYS={BloodSeaScripture=110,BloodMoonIncense=105,GraveRobbersCoin=98,KarmicDebtTalisman=92,HeavenSeveringIncense=85,FateStealingDice=80,}
 local GHOST_MARKET_BLOCKED={BloodBurningPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,}
@@ -460,7 +607,7 @@ local function runWinterFortuneCycle(allowWhenPaused)if(not allowWhenPaused and 
  local wCooldown=snowActiveNow and 4 or 45
 if not allowWhenPaused and os.clock()-(state.lastWinterCheck or 0)<wCooldown then return false end
 state.lastWinterCheck=os.clock()local okS,s1,s2,s3=safeInvoke(R.WinterRequest,5.5,"State")local snap=(type(s3)=="table"and s3)or(type(s2)=="table"and s2)or(type(s1)=="table"and s1)if not okS or type(snap)~="table"or snap.open==false then return false end local didAny=false
- local needClaim=(snap.bonusClaimed==false)if not needClaim and type(snap.dailies)=="table"then
+ local needClaim=(snap.bonusClaimed==false)and(allowWhenPaused or os.clock()-(state._lastWinterBonusTry or 0)>=600)if not needClaim and type(snap.dailies)=="table"then
 for _,d in ipairs(snap.dailies)do
 if type(d)=="table"and not d.claimed and(tonumber(d.progress)or 0)>=(tonumber(d.goal)or 1)then
 needClaim=true;break
@@ -472,7 +619,8 @@ for ti =1,tonumber(snap.reached)do
 if not snap.claimed["t"..ti]then needClaim=true;break end
 end
 end
-if needClaim then local cOk=safeInvoke(R.WinterRequest,5.5,"ClaimAll")if cOk then
+if needClaim then
+state._lastWinterBonusTry=os.clock()local cOk=safeInvoke(R.WinterRequest,5.5,"ClaimAll")if cOk then
 didAny=true
 state.statusText="Winter Fortune: Claimed Rewards"task.wait(0.25)local okS2,a1,a2,a3=safeInvoke(R.WinterRequest,5.5,"State")local snap2=(type(a3)=="table"and a3)or(type(a2)=="table"and a2)or(type(a1)=="table"and a1)if okS2 and type(snap2)=="table"then snap=snap2 end
 end
@@ -609,23 +757,27 @@ end))end
 local function runSoulCultivationCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoSoulCultivation)or not R.SoulCultRequest or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
 if not allowWhenPaused and os.clock()-(state.lastSoulCultCheck or 0)<40 then return false end
-state.lastSoulCultCheck=os.clock()equipBestGearSet("Soul",false)local okS,s1,s2=safeInvoke(R.SoulCultRequest,5.5,"State")local snap=(type(s2)=="table"and s2)or(type(s1)=="table"and s1)if not okS or type(snap)~="table"then return false end local didAny=false
+state.lastSoulCultCheck=os.clock()local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1 local okS,s1,s2=safeInvoke(R.SoulCultRequest,5.5,"State")local snap=(type(s2)=="table"and s2)or(type(s1)=="table"and s1)if not okS or type(snap)~="table"then return false end local didAny=false
  local ess=tonumber(lp:GetAttribute("SoulEssence"))or tonumber(snap.essence)or 0
+if ess>0 or allowWhenPaused then
 for _,trackId in ipairs({"QiFlow","PhysiqueFlow","RootedBody"})do local uOk,uRes=safeInvoke(R.SoulCultRequest,4.5,"BuyUpgrade",trackId)if uOk and(uRes==true or(type(uRes)=="table"and uRes.ok~=false))then
 didAny=true
 state.statusText="Soul Upgrade: "..trackId
 task.wait(0.2)end
+end
 end local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500
 ess=tonumber(lp:GetAttribute("SoulEssence"))or ess
-if(ess<cap or allowWhenPaused)and(allowWhenPaused or os.clock()>=(state._nextSoulDiveAt or 0))then local dOk,dRes=safeInvoke(R.SoulCultRequest,5.5,"Dive")if dOk and(dRes==true or(type(dRes)=="table"and dRes.ok~=false))then
+if soulStage>=3 and(ess<cap or allowWhenPaused)and(allowWhenPaused or os.clock()>=(state._nextSoulDiveAt or 0))then
+equipBestGearSet("Soul",false)local dOk,dRes=safeInvoke(R.SoulCultRequest,5.5,"Dive")if dOk and(dRes==true or(type(dRes)=="table"and dRes.ok~=false))then
 didAny=true
-state._nextSoulDiveAt=os.clock()+30
+state._nextSoulDiveAt=os.clock()+92
 state.statusText="Soul Cultivation: Diving for Bright Thoughts..."local wt=os.clock()while os.clock()-wt<12 and state._soulDiveSession~=nil and state.running do
 touchLoopBeat()task.wait(0.25)end
 else
-state._nextSoulDiveAt=os.clock()+45
+state._nextSoulDiveAt=os.clock()+92
 end
-end
+elseif soulStage<3 and state.autoSoulProj then
+pcall(stepSoulProjection)end
 ess=tonumber(lp:GetAttribute("SoulEssence"))or ess
 if cap>0 and ess>=cap then local bOk,bRes=safeInvoke(R.SoulCultRequest,5.5,"Breakthrough")if bOk and(bRes==true or(type(bRes)=="table"and bRes.ok~=false))then
 didAny=true
@@ -772,5 +924,6 @@ if m>=1000000 then
 return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
 return(string.format("%.1fK",m/1000):gsub("%.0K$","K"))end
 return tostring(m)end
-E.ensurePathWeaponReady,E.equipBestGearSet,E.fmtMult,E.gatherSpiritWood,E.getBiSProgressSummary,E.getReplayCount,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow=ensurePathWeaponReady,equipBestGearSet,fmtMult,gatherSpiritWood,getBiSProgressSummary,getReplayCount,hasUrgentUpdate1Work,isFallenRiftOpenNow
-E.runBossReplays,E.runFallenRiftCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.stepSoulProjection=runBossReplays,runFallenRiftCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,stepSoulProjection
+E.ensurePathWeaponReady,E.equipBestGearSet,E.fmtMult,E.gatherSpiritWood,E.getBiSProgressSummary,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work=ensurePathWeaponReady,equipBestGearSet,fmtMult,gatherSpiritWood,getBiSProgressSummary,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work
+E.isFallenRiftOpenNow,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle=isFallenRiftOpenNow,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle
+E.stepSoulProjection=stepSoulProjection

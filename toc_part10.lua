@@ -434,7 +434,12 @@ if allowWhenPaused then state._manualU1Task=true end local function finishMine(r
 return res
 end local mSt=ensureBestPickaxe()if not mSt or(not mSt.pick and not(mSt.owned and(mSt.owned.Miner or mSt.owned.ColdIron or mSt.owned.JadeDragon)))then
 return finishMine(false)end local minTier=tonumber(wantMinTier)or 1
- local maxTier=tonumber(wantMaxTier)local mcMod=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningConfig")local okMC,MC=pcall(function()return mcMod and require(mcMod)end)
+ local maxTier=tonumber(wantMaxTier)if not allowWhenPaused then local qRM=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0
+if qRM>=11 then local fSnapM=state._forgeSnap or refreshForgeSnap()local coalM=tonumber(fSnapM and fSnapM.materials and fSnapM.materials.SpiritCoal)or 0
+if coalM>=80 then
+return finishMine(false)end
+end
+end local mcMod=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningConfig")local okMC,MC=pcall(function()return mcMod and require(mcMod)end)
  local strikeCfg=okMC and type(MC)=="table"and MC.Strike or{Close={1.15,1.05,0.96,0.88,0.8},Between=1,Lead=0.9,Count=5}if not isInCaveNow()then
 if not ensureCaveState(true)then return finishMine(false)end
 end local veinsFolder=workspace:FindFirstChild("StudioOnly_MiningVeins")if not veinsFolder or #veinsFolder:GetChildren()<3 then
@@ -478,9 +483,11 @@ end
 local function checkAndMendGear()if not state.autoMendWeapon or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()
  local mendList={}if snap and type(snap.items)=="table"then
 for _,it in ipairs(snap.items)do
-if type(it)=="table"and(it.equipped or it.slot=="Weapon")then local ed=type(it.edge)=="table"and it.edge or nil local maxD=tonumber((ed and ed.max)or it.maxDurability or it.durabilityMax)or 0 local curD=tonumber((ed and ed.left)or it.durability)or maxD local frac=(ed and tonumber(ed.ratio))or(maxD>0 and(curD/maxD))or 1 local edgeRow=ed and tostring(ed.row or "")or ""if it.broken then
-table.insert(mendList,{uid=it.uid,mode="Repair",name=it.name or it.kind})elseif edgeRow=="Shattered"or curD<=0 or(it.equipped and frac<0.55)or(not it.equipped and frac<0.35)then
+if type(it)=="table"and(it.equipped or it.slot=="Weapon")then local ed=type(it.edge)=="table"and it.edge or nil
+if it.broken then
+table.insert(mendList,{uid=it.uid,mode="Repair",name=it.name or it.kind})elseif ed~=nil then local maxD=tonumber(ed.max)or 0 local curD=tonumber(ed.left)or maxD local frac=tonumber(ed.ratio)or(maxD>0 and(curD/maxD))or 1 local edgeRow=tostring(ed.row or "")if edgeRow=="Shattered"or(maxD>0 and curD<=0)or(it.equipped and frac<0.55)or(not it.equipped and frac<0.35)then
 table.insert(mendList,{uid=it.uid,mode="Mend",name=it.name or it.kind})end
+end
 end
 end
 end

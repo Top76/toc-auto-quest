@@ -728,8 +728,15 @@ if cand.statType=="Qi"then return cQi>math.max(maxQi,maxHyb)end
 if cand.statType=="Physique"then return cPhys>math.max(maxPhys,maxHyb)end
 return math.max(cQi,cPhys)>maxHyb
 end
-local function hasAffordableManualUpgrade()if not state.autoManuals or isInTrialOrBreakthrough()then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
-if stones<25000 then return false end local nowClk=os.clock()if state.lastMerchantCheck==0 then return not isInCaveNow()end local needTop=state._manualNeedTopCache
+local function hasAffordableManualUpgrade()if isInTrialOrBreakthrough()then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
+ local nowClk=os.clock()if(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=100000 then local lastSup=state.lastMerchantSuppliesAt or 0 local resetAt=state.merchantSuppliesResetAt or 0
+if(lastSup==0)or(resetAt>0 and nowClk>=resetAt and(nowClk-lastSup)>=35)or((nowClk-lastSup)>=480)then
+return true
+end
+end
+if not state.autoManuals then return false end
+if stones<25000 then return false end
+if state.lastMerchantCheck==0 then return not isInCaveNow()end local needTop=state._manualNeedTopCache
 if needTop==nil or nowClk-(state._manualNeedTopAt or 0)>=45 then local okM,ms=safeInvoke(R.GetManualState,5.5)if okM and type(ms)=="table"and type(ms.ownedManuals)=="table"then
 needTop=false
 for _,mid in ipairs(MANUAL_BUY_PRIORITY)do

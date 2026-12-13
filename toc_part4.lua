@@ -409,7 +409,7 @@ end
 end
 end
 prevFlyingFrame=flying
-if waypoints and wpIdx<=#waypoints then local wpTolXZ=flying and((inCave and wpIdx<#waypoints)and 22 or 15)or((hasRoofWaypoints and wpIdx<#waypoints)and 5.0 or((inCave and wpIdx<#waypoints)and 18 or 11))local wpUpY=(flying and not inCave)and 600 or(flying and 26 or 18)local wpDnY=(inCave or flying)and 24 or 999
+if waypoints and wpIdx<=#waypoints then local wpTolXZ=flying and((inCave and waypoints and wpIdx<#waypoints)and 22 or 15)or((hasRoofWaypoints and waypoints and wpIdx<#waypoints)and 5.0 or((inCave and waypoints and wpIdx<#waypoints)and 18 or 11))local wpUpY=(flying and not inCave)and 600 or(flying and 26 or 18)local wpDnY=(inCave or flying)and 24 or 999
 while wpIdx<=#waypoints do local wp=waypoints[wpIdx]if Vector2.new(wp.X-cur.X,wp.Z-cur.Z).Magnitude<=wpTolXZ
 and cur.Y<=wp.Y+wpUpY and cur.Y>=wp.Y-wpDnY then
 wpIdx=wpIdx+1
@@ -417,7 +417,7 @@ else
 break
 end
 end
-if not(hasRoofWaypoints and wpIdx<#waypoints)then
+if not(hasRoofWaypoints and waypoints and wpIdx<#waypoints)then
 if not flying then local curToDest=Vector2.new(dest.X-cur.X,dest.Z-cur.Z)while wpIdx<#waypoints do local wp=waypoints[wpIdx]local nextWp=waypoints[wpIdx+1]local curToWp=Vector2.new(wp.X-cur.X,wp.Z-cur.Z)local wpToDest=Vector2.new(dest.X-wp.X,dest.Z-wp.Z)if curToDest.Magnitude>1 and curToDest.Magnitude<wpToDest.Magnitude+4 and curToWp:Dot(curToDest)<-20 then
 if isRouteSegmentClear(cur,nextWp,wallExclude,groundExclude,inCave)then
 wpIdx=wpIdx+1
@@ -481,7 +481,7 @@ end
 end
 end
 end
-end local blockRoofFly=(not trappedOnRoof)and(landedForRoof or(hasRoofWaypoints and wpIdx<#waypoints)or((destInSect and not inSectInit)and cur.Y<=landDest.Y+26 and(cur-landDest).Magnitude<=140))local postLandLock=(not trappedOnRoof)and flyCtx.landedOnce and not forceAirMount and((flatDist<=(inCave and 45 or 85)and(dest.Y-cur.Y)<=18)or(now-(flyCtx.landedAt or 0)<3.5 and flatDist<=110))
+end local blockRoofFly=(not trappedOnRoof)and(landedForRoof or(hasRoofWaypoints and waypoints and wpIdx<#waypoints)or((destInSect and not inSectInit)and cur.Y<=landDest.Y+26 and(cur-landDest).Magnitude<=140))local postLandLock=(not trappedOnRoof)and flyCtx.landedOnce and not forceAirMount and((flatDist<=(inCave and 45 or 85)and(dest.Y-cur.Y)<=18)or(now-(flyCtx.landedAt or 0)<3.5 and flatDist<=110))
  local allowFlightNow=state.autoFlight and(not inCave or state.autoCaveFlight)and not useCFrame and not isInTrialOrBreakthrough()and not blockRoofFly and not postLandLock local airClimbHb=forceAirMount or(dest.Y-cur.Y>12)local mountDist=inCave and 28 or(airClimbHb and 22 or(flyWasActive and 115 or 58))local flatMountDist=inCave and 24 or(airClimbHb and 18 or(flyWasActive and 110 or 54))
  local verticalDropOnly=(not trappedOnRoof)and(not inCave)and(not airClimbHb)and flatDist<=65 and cur.Y>=landDest.Y-12
 if allowFlightNow
@@ -513,7 +513,7 @@ cachedDirectClear=true
 cachedLowCurb=false
 cachedClearance=activeFlatDist
 elseif now-lastScan>=scanInterval then
-lastScan=now local bestDir,bestAng,dirClr,lowCurb,clr,fwdClr,overOk=scanBestDirection(cur,activeTarget,wallExclude,groundExclude,flyCtx.prefSide,inCave,cachedDir,false,hasRoofWaypoints and wpIdx<#waypoints)cachedDir=bestDir
+lastScan=now local bestDir,bestAng,dirClr,lowCurb,clr,fwdClr,overOk=scanBestDirection(cur,activeTarget,wallExclude,groundExclude,flyCtx.prefSide,inCave,cachedDir,false,hasRoofWaypoints and waypoints~=nil and wpIdx<#waypoints)cachedDir=bestDir
 cachedDirectClear=dirClr
 cachedLowCurb=lowCurb
 cachedClearance=clr
@@ -529,7 +529,7 @@ if not wallHitDist then wallHitDist=flatDist end
 if flyCtx.prefSide==0 and bestAng~=0 then
 flyCtx.prefSide=(bestAng>0)and 1 or-1
 end
-if not(hasRoofWaypoints and wpIdx<#waypoints)and not lowCurb and not overOk and activeFlatDist>16 and now-lastSmartDetour>=1.5
+if not(hasRoofWaypoints and waypoints and wpIdx<#waypoints)and not lowCurb and not overOk and activeFlatDist>16 and now-lastSmartDetour>=1.5
 and(fwdClr or clr)<13 and(clr<12 or math.abs(bestAng)>65)then
 lastSmartDetour=now local okDet=spliceSmartDetour(cur,inCave,false)if not okDet and clr<6.5 and modeNow=="Smart"then
 enterSmartPhase(cur,activeTarget,inCave,false,c,root,now,"WALK_POCKET")end

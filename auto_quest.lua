@@ -168,6 +168,7 @@ local state = {
     autoBuyJadePick = (_prevSt and _prevSt.autoBuyJadePick == true) or false,
     autoForge = (_prevSt and _prevSt.autoForge == true) or false,
     autoBiSForge = (_prevSt and _prevSt.autoBiSForge == true) or false,
+    autoGatherForgeMats = (_prevSt and _prevSt.autoGatherForgeMats == true) or false,
     autoSwapGearSet = not (_prevSt and _prevSt.autoSwapGearSet == false),
     autoSalvageTrash = not (_prevSt and _prevSt.autoSalvageTrash == false),
     combatWeaponKind = (_prevSt and (_prevSt.combatWeaponKind == "Sword" or _prevSt.combatWeaponKind == "Dagger" or _prevSt.combatWeaponKind == "Spear" or _prevSt.combatWeaponKind == "Greatsword"))
@@ -192,6 +193,9 @@ local state = {
     _lastGearSwapAt = 0,
     _soulDiveSession = nil,
     _soulTrialState = nil,
+    lastForgeMatGatherCheck = 0,
+    lastMerchantSuppliesAt = 0,
+    merchantSuppliesResetAt = 0,
     _needLooseGate = false,
     _needUndyingGate = false,
     _needLawThunder = false,
@@ -4783,8 +4787,8 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         prevFlyingFrame = flying
 
         if waypoints and wpIdx <= #waypoints then
-            local wpTolXZ = flying and ((inCave and wpIdx < #waypoints) and 22 or 15)
-                or ((hasRoofWaypoints and wpIdx < #waypoints) and 5.0 or ((inCave and wpIdx < #waypoints) and 18 or 11))
+            local wpTolXZ = flying and ((inCave and waypoints and wpIdx < #waypoints) and 22 or 15)
+                or ((hasRoofWaypoints and waypoints and wpIdx < #waypoints) and 5.0 or ((inCave and waypoints and wpIdx < #waypoints) and 18 or 11))
             local wpUpY = (flying and not inCave) and 600 or (flying and 26 or 18)
             local wpDnY = (inCave or flying) and 24 or 999
             while wpIdx <= #waypoints do
@@ -4796,7 +4800,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                     break
                 end
             end
-            if not (hasRoofWaypoints and wpIdx < #waypoints) then
+            if not (hasRoofWaypoints and waypoints and wpIdx < #waypoints) then
                 if not flying then
                     local curToDest = Vector2.new(dest.X - cur.X, dest.Z - cur.Z)
                     while wpIdx < #waypoints do
@@ -4889,7 +4893,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                     end
                 end
             end
-            local blockRoofFly = (not trappedOnRoof) and (landedForRoof or (hasRoofWaypoints and wpIdx < #waypoints)
+            local blockRoofFly = (not trappedOnRoof) and (landedForRoof or (hasRoofWaypoints and waypoints and wpIdx < #waypoints)
                 or ((destInSect and not inSectInit) and cur.Y <= landDest.Y + 26 and (cur - landDest).Magnitude <= 140))
             local postLandLock = (not trappedOnRoof) and flyCtx.landedOnce and not forceAirMount and (
                 (flatDist <= (inCave and 45 or 85) and (dest.Y - cur.Y) <= 18)
@@ -4950,7 +4954,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                     cachedClearance = activeFlatDist
                 elseif now - lastScan >= scanInterval then
                     lastScan = now
-                    local bestDir, bestAng, dirClr, lowCurb, clr, fwdClr, overOk = scanBestDirection(cur, activeTarget, wallExclude, groundExclude, flyCtx.prefSide, inCave, cachedDir, false, hasRoofWaypoints and wpIdx < #waypoints)
+                    local bestDir, bestAng, dirClr, lowCurb, clr, fwdClr, overOk = scanBestDirection(cur, activeTarget, wallExclude, groundExclude, flyCtx.prefSide, inCave, cachedDir, false, hasRoofWaypoints and waypoints ~= nil and wpIdx < #waypoints)
                     cachedDir = bestDir
                     cachedDirectClear = dirClr
                     cachedLowCurb = lowCurb
@@ -4968,7 +4972,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                         if flyCtx.prefSide == 0 and bestAng ~= 0 then
                             flyCtx.prefSide = (bestAng > 0) and 1 or -1
                         end
-                        if not (hasRoofWaypoints and wpIdx < #waypoints) and not lowCurb and not overOk and activeFlatDist > 16 and now - lastSmartDetour >= 1.5
+                        if not (hasRoofWaypoints and waypoints and wpIdx < #waypoints) and not lowCurb and not overOk and activeFlatDist > 16 and now - lastSmartDetour >= 1.5
                             and (fwdClr or clr) < 13 and (clr < 12 or math.abs(bestAng) > 65) then
                             lastSmartDetour = now
                             local okDet = spliceSmartDetour(cur, inCave, false)
@@ -6827,10 +6831,18 @@ local function needsManualUpgrade(mid, mState)
 end
 
 local function hasAffordableManualUpgrade()
-    if not state.autoManuals or isInTrialOrBreakthrough() then return false end
+    if isInTrialOrBreakthrough() then return false end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and lp.Stats.SpiritStones.Value or 0
-    if stones < 25000 then return false end
     local nowClk = os.clock()
+    if (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and stones >= 100000 then
+        local lastSup = state.lastMerchantSuppliesAt or 0
+        local resetAt = state.merchantSuppliesResetAt or 0
+        if (lastSup == 0) or (resetAt > 0 and nowClk >= resetAt and (nowClk - lastSup) >= 35) or ((nowClk - lastSup) >= 480) then
+            return true
+        end
+    end
+    if not state.autoManuals then return false end
+    if stones < 25000 then return false end
     if state.lastMerchantCheck == 0 then return not isInCaveNow() end
     local needTop = state._manualNeedTopCache
     if needTop == nil or nowClk - (state._manualNeedTopAt or 0) >= 45 then
@@ -6873,7 +6885,7 @@ local function hasAffordableManualUpgrade()
 end
 
 local function checkMerchantForManuals(forceVisit)
-    if not state.autoManuals or isInTrialOrBreakthrough() then return end
+    if (not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats) or isInTrialOrBreakthrough() then return end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and lp.Stats.SpiritStones.Value or 0
     if stones < 20000 then return end
 
@@ -7059,7 +7071,14 @@ local function checkMerchantForManuals(forceVisit)
         end
     end
 
-    if state.autoBuyMerchantForgeMats and type(data.supplies) == "table" and stones >= 50000 then
+    if type(data.supplies) == "table" then
+        state.lastMerchantSuppliesAt = os.clock()
+        local rst = tonumber(data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)
+        if rst and rst > 10 then
+            state.merchantSuppliesResetAt = os.clock() + rst + 3
+        end
+    end
+    if (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and type(data.supplies) == "table" and stones >= 50000 then
         local wantForgeMats = {
             RefinedTemperingStone = 100,
             TemperingStone = 95,
@@ -11081,13 +11100,30 @@ local function countNearbyHostiles(centerPos, rad)
     return math.max(1, cnt)
 end
 
+local WEAPON_KIND_TO_PATH = { Sword = "Sword", Dagger = "Dagger", Spear = "Spear", Greatsword = "Saber" }
+
 local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, combatSkills, st, bossFight, pathFocus)
     local wantKind = pathFocus and PATH_TO_WEP_KIND[pathFocus] or nil
-    local wepReady = (pathFocus ~= nil) and ensureWeaponDrawnState(wantKind) or false
+    local wepReady = false
+    if pathFocus ~= nil then
+        wepReady = ensureWeaponDrawnState(wantKind)
+    else
+        -- Smart Path-Stage Weapon Draw: draw equipped weapon if its Path Stage >= Fist Stage (triggers Awakened Weapon Art like Sheathed Thunder 3.47x); otherwise fight unarmed with Fist Saint (Three Mountains Fist 3.01x)!
+        local eqKind = lp:GetAttribute("WeaponKind")
+        local eqPath = eqKind and WEAPON_KIND_TO_PATH[eqKind] or nil
+        local fistStg = tonumber(lp:GetAttribute("PathStage_Fist")) or 0
+        local eqStg = eqPath and (tonumber(lp:GetAttribute("PathStage_" .. eqPath)) or 0) or -1
+        if eqPath and eqStg >= fistStg then
+            wepReady = ensureWeaponDrawnState(eqKind)
+        else
+            ensureWeaponDrawnState(nil)
+        end
+    end
     local swordFocus = (pathFocus == "Sword")
     local weaveHeavy = (pathFocus == "Fist") or (wantKind ~= nil and wepReady)
     local swordUnarmed = swordFocus and not wepReady
-    if swordFocus and lp:GetAttribute("SwordManifest") == true and now - (st.lastVolley or 0) >= 0.38 then
+    -- Fire Awakened FloatingSword (Ten Thousand Sword Manifestation) volleys in ALL combat whenever active!
+    if lp:GetAttribute("SwordManifest") == true and now - (st.lastVolley or 0) >= 0.38 then
         st.lastVolley = now
         lp:SetAttribute("SwordVolleyRequest", (tonumber(lp:GetAttribute("SwordVolleyRequest")) or 0) + 1)
     end
@@ -11129,12 +11165,15 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
         local flying = isFlyingNow()
         local meta = refreshSkillMeta(false)
         local owned = meta and meta.owned or {}
+        local artsSnap = state._pathSnap and state._pathSnap.arts or nil
         if pathFocus ~= nil then
             for _, sk in ipairs(combatSkills) do
                 local sp = SMART_SKILL_SPEC[sk.id]
                 local isProj = sp and sp.proj or (sk.id == "QiBlast" or sk.id == "QiBallBarrage" or sk.id == "AzureSword")
                 local maxR = sp and sp.range or 100
-                if owned[sk.id] and dist3D <= maxR and (not bossBlocking or not isProj) and now - (state.lastSkillUse[sk.id] or 0) > sk.cd then
+                local awInfo = artsSnap and artsSnap[sk.id]
+                local realCd = (sk.id == "DragonVeinRush" and awInfo and awInfo.awakened) and 2.1 or sk.cd
+                if owned[sk.id] and dist3D <= maxR and (not bossBlocking or not isProj) and now - (state.lastSkillUse[sk.id] or 0) > realCd then
                     if castSkillFast(sk.id, mHrp.Position) then break end
                 end
             end
@@ -11151,28 +11190,56 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                 if owned[sk.id] then
                     local sp = SMART_SKILL_SPEC[sk.id] or {}
                     local info = meta and meta.byId and meta.byId[sk.id]
+                    local awInfo = artsSnap and artsSnap[sk.id]
+                    local isAwakened = (type(awInfo) == "table" and awInfo.awakened == true)
                     local cd = math.max(tonumber(sk.cd) or 0, (info and tonumber(info.cooldown) or 0) + 0.15)
+                    local basePwr = sp.pwr or (info and tonumber(info.power) or 1.0)
+                    local effAoe = sp.aoe or 0
+                    local effBurst = sp.burst == true
+                    local effFiller = sp.filler == true
+                    -- Apply live Awakened Art overrides from ArtConfig (real CD, 1.2x power + 35% Qi Echo, expanded AoE!)
+                    if isAwakened then
+                        if sk.id == "DragonVeinRush" then
+                            cd = 2.1
+                            basePwr = 1.95
+                            effAoe = 22
+                            effBurst = true
+                        elseif sk.id == "RiftSlash" then
+                            basePwr = 4.2
+                            effAoe = 24
+                            effBurst = true
+                        elseif sk.id == "QiBlast" then
+                            cd = 4.1
+                            basePwr = 2.0
+                            effBurst = true
+                            effFiller = false
+                        end
+                    end
                     local maxR = sp.range or (info and info.targeting and tonumber(info.targeting.range) or 90)
-                    if maxR <= 0 then maxR = (sp.aoe and sp.aoe > 0) and sp.aoe or 35 end
+                    if maxR <= 0 then maxR = (effAoe > 0) and effAoe or 35 end
                     local skipSoulReap = (sk.id == "SoulReap") and bossFight
                     if not skipSoulReap
                         and not (sp.groundOnly and flying)
                         and dist3D <= maxR
                         and (not bossBlocking or not sp.proj)
                         and now - (state.lastSkillUse[sk.id] or 0) > cd then
-                        local basePwr = sp.pwr or (info and tonumber(info.power) or 1.0)
                         local statMult = (sp.dType == "Qi" and qiBias)
                             or (sp.dType == "Physique" and phyBias)
                             or (sp.dType == "Hybrid" and math.max(qiBias, phyBias))
                             or 1.0
                         local sc = basePwr * statMult * 100
-                        if (sp.aoe or 0) >= 8 and nearCnt >= 2 then
+                        if effAoe >= 8 and nearCnt >= 2 then
                             sc = sc * (1 + 0.35 * math.min(4, nearCnt - 1))
                         end
                         if bossStaggered then
-                            sc = sc * (sp.burst and 1.85 or (sp.filler and 0.30 or 1.0))
-                        elseif sp.filler then
+                            sc = sc * (effBurst and 1.85 or (effFiller and 0.30 or 1.0))
+                        elseif effFiller then
                             sc = sc * 0.72
+                        end
+                        -- Level up unawakened Arts (e.g. QiBlast Lv 47->50, RiftSlash Lv 35->50) when wins >= 100
+                        if not bossStaggered and type(awInfo) == "table" and not isAwakened
+                            and (tonumber(awInfo.wins) or 0) >= 100 and (tonumber(awInfo.level) or 0) < 50 then
+                            sc = sc + 90
                         end
                         if sp.heal and hpFrac < 0.85 then
                             sc = sc + 450
@@ -11859,7 +11926,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
     "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge",
-    "autoBiSForge", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
+    "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
     "autoFallenRift", "autoSoulCultivation",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3",
@@ -13562,6 +13629,16 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
     end
     local minTier = tonumber(wantMinTier) or 1
     local maxTier = tonumber(wantMaxTier)
+    if not allowWhenPaused then
+        local qRM = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("QiRealm") and tonumber(lp.Stats.QiRealm.Value) or 0
+        if qRM >= 11 then
+            local fSnapM = state._forgeSnap or refreshForgeSnap()
+            local coalM = tonumber(fSnapM and fSnapM.materials and fSnapM.materials.SpiritCoal) or 0
+            if coalM >= 80 then
+                return finishMine(false)
+            end
+        end
+    end
     local mcMod = ReplicatedStorage:FindFirstChild("Mining") and ReplicatedStorage.Mining:FindFirstChild("MiningConfig")
     local okMC, MC = pcall(function() return mcMod and require(mcMod) end)
     local strikeCfg = okMC and type(MC) == "table" and MC.Strike or {
@@ -13658,14 +13735,16 @@ local function checkAndMendGear()
         for _, it in ipairs(snap.items) do
             if type(it) == "table" and (it.equipped or it.slot == "Weapon") then
                 local ed = type(it.edge) == "table" and it.edge or nil
-                local maxD = tonumber((ed and ed.max) or it.maxDurability or it.durabilityMax) or 0
-                local curD = tonumber((ed and ed.left) or it.durability) or maxD
-                local frac = (ed and tonumber(ed.ratio)) or (maxD > 0 and (curD / maxD)) or 1
-                local edgeRow = ed and tostring(ed.row or "") or ""
                 if it.broken then
                     table.insert(mendList, { uid = it.uid, mode = "Repair", name = it.name or it.kind })
-                elseif edgeRow == "Shattered" or curD <= 0 or (it.equipped and frac < 0.55) or (not it.equipped and frac < 0.35) then
-                    table.insert(mendList, { uid = it.uid, mode = "Mend", name = it.name or it.kind })
+                elseif ed ~= nil then
+                    local maxD = tonumber(ed.max) or 0
+                    local curD = tonumber(ed.left) or maxD
+                    local frac = tonumber(ed.ratio) or (maxD > 0 and (curD / maxD)) or 1
+                    local edgeRow = tostring(ed.row or "")
+                    if edgeRow == "Shattered" or (maxD > 0 and curD <= 0) or (it.equipped and frac < 0.55) or (not it.equipped and frac < 0.35) then
+                        table.insert(mendList, { uid = it.uid, mode = "Mend", name = it.name or it.kind })
+                    end
                 end
             end
         end
@@ -14080,11 +14159,15 @@ local function runForgeUpgradeCycle(allowWhenPaused)
             or (tonumber(lp:GetAttribute("MinerPickTier")) or 0) >= 3
     end
 
+    local minSmeltGrade = (qR >= 11) and 6 or math.max(1, math.min(5, math.floor((qR + 1) / 2)))
     local canSmelt = false
     local coal = tonumber(mats.SpiritCoal) or 0
     if coal >= 1 then
         for _, g in ipairs(FC.Grades or {}) do
-            if (tonumber(mats[g.ore]) or 0) >= 3 then canSmelt = true; break end
+            if (g.index or 0) >= minSmeltGrade and (tonumber(mats[g.ore]) or 0) >= 3 then
+                canSmelt = true
+                break
+            end
         end
     end
 
@@ -14191,7 +14274,36 @@ local function runForgeUpgradeCycle(allowWhenPaused)
 
     local wantedCrafts = computeWantedCrafts(snap, mats)
     local needsSalvage = state.autoSalvageTrash and type(snap.items) == "table" and #snap.items >= 28
-    local hasRefineCand = (tonumber(mats.TemperingStone) or 0) > 0 and state.autoBiSForge
+    local hasRefineCand = false
+    if state.autoBiSForge and (tonumber(mats.TemperingStone) or 0) > 0 and type(snap.items) == "table" then
+        local curJade = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade") and tonumber(lp.Stats.Jade.Value) or 0
+        local tempSt = tonumber(mats.TemperingStone) or 0
+        for _, setKey in ipairs(BIS_SET_ORDER) do
+            for _, slotName in ipairs(BIS_SLOTS) do
+                local bestIt, bestSc = nil, -1
+                for _, it in ipairs(snap.items) do
+                    if type(it) == "table" and it.slot == slotName and not it.broken then
+                        local sc = scoreItemForSet(it, setKey, gradeIdxById)
+                        if sc > bestSc then bestSc = sc; bestIt = it end
+                    end
+                end
+                if bestIt then
+                    local gN = gradeIdxById[bestIt.grade] or tonumber(bestIt.grade) or 0
+                    local qN = getQualityRank(bestIt.quality)
+                    local curRef = tonumber(bestIt.refine) or 0
+                    local isCF = (gN >= 6 and qN >= 5)
+                    local tgtRef = isCF and 10 or (tempSt >= 20 and 6 or 3)
+                    if curRef < tgtRef then
+                        if curRef < 7 or (isCF and hasJadePick and curJade >= 12) then
+                            hasRefineCand = true
+                            break
+                        end
+                    end
+                end
+            end
+            if hasRefineCand then break end
+        end
+    end
     if not canSmelt and #wantedCrafts == 0 and not needsSalvage and not hasRefineCand then
         if didEquipAny then getUpdate1Snapshot(true) end
         if allowWhenPaused then state._manualU1Task = nil end
@@ -14210,7 +14322,7 @@ local function runForgeUpgradeCycle(allowWhenPaused)
             local fp = findSmithyPrompt("Furnace")
             if fp then triggerPrompt(fp); task.wait(0.2) end
         end
-        for gi = #FC.Grades, 1, -1 do
+        for gi = #FC.Grades, minSmeltGrade, -1 do
             local g = FC.Grades[gi]
             local oreCnt = tonumber(mats[g.ore]) or 0
             local coalCnt = tonumber(mats.SpiritCoal) or 0
@@ -14323,16 +14435,19 @@ local function runForgeUpgradeCycle(allowWhenPaused)
     return didAny
 end
 
-local function gatherSpiritWood(needCount)
+local function gatherSpiritWood(needCount, maxDurationSec)
     needCount = math.max(1, tonumber(needCount) or 1)
+    maxDurationSec = tonumber(maxDurationSec) or 90
     local snap = refreshForgeSnap()
     local curWood = tonumber(snap and snap.materials and snap.materials.SpiritWood) or 0
     if curWood >= needCount then return true end
     ensureSmithyState(false)
     if isInCaveNow() and not ensureCaveState(false) then return false end
     local t0 = os.clock()
-    for _ = 1, 8 do
-        if not state.running or isInTrialOrBreakthrough() or os.clock() - t0 > 55 then break end
+    local gEnvU = getgenv and getgenv().__TocEnv
+    for _ = 1, 18 do
+        if not state.running or isInTrialOrBreakthrough() or os.clock() - t0 > maxDurationSec then break end
+        if gEnvU and gEnvU.hasUrgentUpdate1Work and gEnvU.hasUrgentUpdate1Work() then break end
         touchLoopBeat()
         local _, _, hrp = getChar()
         if not hrp then break end
@@ -14610,6 +14725,255 @@ do
     end
 end
 
+-- ===== Auto Gather Forge Mats (Heavy Stockpile + Missing-Mat Auto-Resolver) =====
+local FORGE_STOCKPILE_TARGETS = {
+    SpiritSilk = 50,
+    SpiritWood = 30,
+    BeastHide = 60,
+    SpiritCoal = 150,
+    ChaosIronIngot = 40,
+}
+local PUPPET_HOLLOW_POS = Vector3.new(-24790, 510, 1265)
+local BEAST_HIDE_FARM_POS = Vector3.new(-1000, 62, 274)
+
+local function getForgeMatDeficits(snap)
+    local s = snap or state._forgeSnap or refreshForgeSnap()
+    local mats = (type(s) == "table" and type(s.materials) == "table") and s.materials or {}
+    local qR = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("QiRealm") and tonumber(lp.Stats.QiRealm.Value) or 0
+    local silk = tonumber(mats.SpiritSilk) or 0
+    local wood = tonumber(mats.SpiritWood) or 0
+    local hide = tonumber(mats.BeastHide) or 0
+    local coal = tonumber(mats.SpiritCoal) or 0
+    local chaosOre = tonumber(mats.PrimordialChaosOre) or 0
+    local chaosIngot = tonumber(mats.ChaosIronIngot) or 0
+    local deficits = {}
+
+    local function push(id, have, target, prio, source)
+        if have < target then
+            table.insert(deficits, { id = id, have = have, target = target, need = target - have, prio = prio, source = source })
+        end
+    end
+    -- Note: PuppetHollow (CorpsePuppet/PuppetMaster) verified 0% SpiritSilk drop in 20m live audit; source SpiritSilk via proactive Merchant restock visits instead!
+    if wood < 4 then
+        push("SpiritWood", wood, FORGE_STOCKPILE_TARGETS.SpiritWood, 170, "SpiritTrees")
+    else
+        push("SpiritWood", wood, FORGE_STOCKPILE_TARGETS.SpiritWood, 100, "SpiritTrees")
+    end
+    if hide < 6 then
+        push("BeastHide", hide, FORGE_STOCKPILE_TARGETS.BeastHide, 160, "SpiritWolf")
+    else
+        push("BeastHide", hide, FORGE_STOCKPILE_TARGETS.BeastHide, 80, "SpiritWolf")
+    end
+    push("SpiritCoal", coal, FORGE_STOCKPILE_TARGETS.SpiritCoal, coal < 15 and 180 or 70, "Mining")
+    if qR < 11 then
+        local oreByTier = { "BlackIronOre", "ColdIronOre", "FlameCopperOre", "StarIronOre", "ProfoundGoldOre" }
+        local ingByTier = { "BlackIronIngot", "ColdIronIngot", "FlameCopperIngot", "StarIronIngot", "ProfoundGoldIngot" }
+        local tIdx = math.clamp(math.floor((qR + 1) / 2), 1, 5)
+        local curIng = (tonumber(mats[ingByTier[tIdx]]) or 0) + math.floor((tonumber(mats[oreByTier[tIdx]]) or 0) / 3)
+        push(oreByTier[tIdx], curIng, 25, 110, "MiningTier" .. tIdx)
+    end
+    table.sort(deficits, function(a, b) return a.prio > b.prio end)
+    local canSmeltChaos = (chaosOre >= 3 and coal >= 1)
+    return deficits, mats, canSmeltChaos
+end
+
+local function enterPuppetHollowFast(stopCond)
+    local _, _, hrp = getChar()
+    if hrp and isCavePos(hrp.Position) and not isYellowSpringsPos(hrp.Position) then
+        return true
+    end
+    -- Fast shortcut: Surface -> YellowSprings Shrine (1s) -> SpringsGate (25 studs) -> SpringsArch (535 studs from PuppetHollow, skipping Fox Crawl!)
+    if hrp and not isCavePos(hrp.Position) then
+        if ensureYellowSpringsState(true, stopCond) then
+            if ensureYellowSpringsState(false, stopCond) then
+                local _, _, hrp2 = getChar()
+                if hrp2 and isCavePos(hrp2.Position) and not isYellowSpringsPos(hrp2.Position) then
+                    return true
+                end
+            end
+        end
+    elseif hrp and isYellowSpringsPos(hrp.Position) then
+        if ensureYellowSpringsState(false, stopCond) then
+            local _, _, hrp2 = getChar()
+            if hrp2 and isCavePos(hrp2.Position) and not isYellowSpringsPos(hrp2.Position) then
+                return true
+            end
+        end
+    end
+    return ensureCaveState(true, stopCond)
+end
+
+local function farmSpiritSilk(targetCount, maxDurationSec, allowWhenPaused)
+    targetCount = tonumber(targetCount) or FORGE_STOCKPILE_TARGETS.SpiritSilk
+    maxDurationSec = tonumber(maxDurationSec) or 105
+    local snap0 = refreshForgeSnap()
+    local startSilk = tonumber(snap0 and snap0.materials and snap0.materials.SpiritSilk) or 0
+    if startSilk >= targetCount then return false end
+    ensureSmithyState(false)
+    local deadline = os.clock() + maxDurationSec
+    local stopFn = function()
+        if not state.running or (not allowWhenPaused and not state.autoQuest) or isInTrialOrBreakthrough() or os.clock() >= deadline then
+            return true
+        end
+        if not allowWhenPaused and (hasUrgentUpdate1Work() or (state.autoBossHunt and hasReadyOpBossHunt(true))) then
+            return true
+        end
+        return false
+    end
+    if not enterPuppetHollowFast(stopFn) then return false end
+    equipBestGearSet("Fortune", false)
+    local gEnv = getgenv and getgenv().__TocEnv
+    local fightFn = gEnv and gEnv.fightMobs
+    if not fightFn then return false end
+    local curSilk = startSilk
+    local lastCheck = os.clock()
+    local didAny = false
+    while not stopFn() and curSilk < targetCount do
+        touchLoopBeat()
+        local sliceEnd = math.min(deadline, os.clock() + 18)
+        fightFn({
+            mobs = { "PuppetMaster", "CorpsePuppet" },
+            inCave = true,
+            gearSet = "Fortune",
+            targetPosition = PUPPET_HOLLOW_POS,
+            scoreFn = function(m)
+                local mid = tostring(m:GetAttribute("MobId") or m.Name)
+                if mid == "PuppetMaster" then return 1000 end
+                local mp = getMobPos(m)
+                if mp and (mp - PUPPET_HOLLOW_POS).Magnitude <= 140 then return 600 end
+                return 200
+            end,
+            text = string.format("Farming SpiritSilk (%d/%d) [Fortune Set]", curSilk, targetCount),
+        }, function()
+            return stopFn() or os.clock() >= sliceEnd
+        end, nil)
+        didAny = true
+        if os.clock() - lastCheck >= 10 or os.clock() >= sliceEnd then
+            lastCheck = os.clock()
+            local sn = refreshForgeSnap()
+            curSilk = tonumber(sn and sn.materials and sn.materials.SpiritSilk) or curSilk
+            if (state.autoBiSForge or state.autoForge) and (curSilk - startSilk) >= 6 and curSilk >= 6 then
+                break
+            end
+        end
+    end
+    return didAny
+end
+
+local function farmBeastHide(targetCount, maxDurationSec, allowWhenPaused)
+    targetCount = tonumber(targetCount) or FORGE_STOCKPILE_TARGETS.BeastHide
+    maxDurationSec = tonumber(maxDurationSec) or 90
+    local snap0 = refreshForgeSnap()
+    local startHide = tonumber(snap0 and snap0.materials and snap0.materials.BeastHide) or 0
+    if startHide >= targetCount then return false end
+    ensureSmithyState(false)
+    local deadline = os.clock() + maxDurationSec
+    local stopFn = function()
+        if not state.running or (not allowWhenPaused and not state.autoQuest) or isInTrialOrBreakthrough() or os.clock() >= deadline then
+            return true
+        end
+        if not allowWhenPaused and (hasUrgentUpdate1Work() or (state.autoBossHunt and hasReadyOpBossHunt(true))) then
+            return true
+        end
+        return false
+    end
+    if isInCaveNow() and not ensureCaveState(false, stopFn) then return false end
+    equipBestGearSet("Fortune", false)
+    local gEnv = getgenv and getgenv().__TocEnv
+    local fightFn = gEnv and gEnv.fightMobs
+    if not fightFn then return false end
+    local curHide = startHide
+    local didAny = false
+    while not stopFn() and curHide < targetCount do
+        touchLoopBeat()
+        local sliceEnd = math.min(deadline, os.clock() + 18)
+        fightFn({
+            mobs = { "SpiritWolf" },
+            inCave = false,
+            gearSet = "Fortune",
+            targetPosition = BEAST_HIDE_FARM_POS,
+            text = string.format("Farming BeastHide (%d/%d) [Fortune Set]", curHide, targetCount),
+        }, function()
+            return stopFn() or os.clock() >= sliceEnd
+        end, nil)
+        didAny = true
+        local sn = refreshForgeSnap()
+        curHide = tonumber(sn and sn.materials and sn.materials.BeastHide) or curHide
+    end
+    return didAny
+end
+
+local function runForgeMatGatherCycle(allowWhenPaused)
+    if (not allowWhenPaused and not state.autoGatherForgeMats) or not R.ForgeRequest or isInTrialOrBreakthrough() then
+        return false
+    end
+    if not allowWhenPaused and hasUrgentUpdate1Work() then return false end
+    local didAny = false
+
+    -- 1. Proactive Merchant Supplies check (SpiritSilk / RefinedTemperingStone / TemperingStone / Marrow / ChaosOre / Coal)
+    local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and tonumber(lp.Stats.SpiritStones.Value) or 0
+    local nowC = os.clock()
+    local supDue = (state.lastMerchantSuppliesAt or 0) == 0
+        or ((state.merchantSuppliesResetAt or 0) > 0 and nowC >= state.merchantSuppliesResetAt and (nowC - (state.lastMerchantSuppliesAt or 0)) >= 35)
+        or ((nowC - (state.lastMerchantSuppliesAt or 0)) >= 480)
+    if stones >= 100000 and (supDue or (allowWhenPaused and (nowC - (state.lastMerchantSuppliesAt or 0)) >= 60)) then
+        pcall(checkMerchantForManuals, true)
+    end
+
+    local deficits, mats, canSmeltChaos = getForgeMatDeficits(nil)
+    -- 2. Pre-smelt Chaos Iron ore into ingots even when Auto Forge is OFF
+    if canSmeltChaos and (tonumber(mats.PrimordialChaosOre) or 0) >= 3 and (tonumber(mats.SpiritCoal) or 0) >= 1 then
+        if ensureSmithyState(true) then
+            travelTo(SMITHY_FURNACE_POS + Vector3.new(0, 1.5, 2.5))
+            local fChk = refreshForgeSnap()
+            if not (fChk and fChk.atFurnace == true) then
+                local fp = findSmithyPrompt("Furnace")
+                if fp then triggerPrompt(fp); task.wait(0.2) end
+            end
+            local makeN = math.min(math.floor((tonumber(mats.PrimordialChaosOre) or 0) / 3), tonumber(mats.SpiritCoal) or 0, 50)
+            if makeN > 0 then
+                state.statusText = string.format("Pre-smelting %dx ChaosIronIngot...", makeN)
+                if unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "Smelt", 6, makeN)) then
+                    didAny = true
+                    refreshForgeSnap()
+                end
+            end
+            ensureSmithyState(false)
+        end
+    end
+
+    -- 3. Farm top missing material in a single 90-105s time slice
+    deficits, mats = getForgeMatDeficits(nil)
+    local top = deficits[1]
+    if top then
+        if top.id == "SpiritSilk" then
+            if farmSpiritSilk(top.target, 105, allowWhenPaused) then didAny = true end
+        elseif top.id == "SpiritWood" then
+            if gatherSpiritWood(top.target, 90) then didAny = true end
+        elseif top.id == "BeastHide" then
+            if farmBeastHide(top.target, 90, allowWhenPaused) then didAny = true end
+        elseif top.id == "SpiritCoal" or tostring(top.source):find("Mining", 1, true) then
+            local minTier = tonumber(tostring(top.source):match("MiningTier(%d+)")) or 1
+            if runAutoMining(5, minTier, allowWhenPaused) then didAny = true end
+        end
+    end
+
+    -- 4. If Auto BiS Forge / Auto Forge is ON and we gathered mats, immediately smelt & forge!
+    if (state.autoBiSForge or state.autoForge) and (didAny or (tonumber(mats.SpiritSilk) or 0) >= 2) then
+        local okF, fRes = pcall(runForgeUpgradeCycle, allowWhenPaused)
+        if okF and fRes == true then didAny = true end
+    end
+    return didAny
+end
+
+do
+    local gEnv = getgenv and getgenv().__TocEnv
+    if gEnv then
+        gEnv.getForgeMatDeficits = getForgeMatDeficits
+        gEnv.runForgeMatGatherCycle = runForgeMatGatherCycle
+    end
+end
+
 -- ===== Phase 1B: Ghost Market & Winter Fortune 2026 Smart Buyers =====
 local GHOST_MARKET_SAFE_BUYS = {
     SummoningTalisman = 100,
@@ -14708,7 +15072,7 @@ local function runWinterFortuneCycle(allowWhenPaused)
     if not okS or type(snap) ~= "table" or snap.open == false then return false end
 
     local didAny = false
-    local needClaim = (snap.bonusClaimed == false)
+    local needClaim = (snap.bonusClaimed == false) and (allowWhenPaused or os.clock() - (state._lastWinterBonusTry or 0) >= 600)
     if not needClaim and type(snap.dailies) == "table" then
         for _, d in ipairs(snap.dailies) do
             if type(d) == "table" and not d.claimed and (tonumber(d.progress) or 0) >= (tonumber(d.goal) or 1) then
@@ -14722,6 +15086,7 @@ local function runWinterFortuneCycle(allowWhenPaused)
         end
     end
     if needClaim then
+        state._lastWinterBonusTry = os.clock()
         local cOk = safeInvoke(R.WinterRequest, 5.5, "ClaimAll")
         if cOk then
             didAny = true
@@ -14982,7 +15347,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
     if not allowWhenPaused and os.clock() - (state.lastSoulCultCheck or 0) < 40 then return false end
     state.lastSoulCultCheck = os.clock()
 
-    equipBestGearSet("Soul", false)
+    local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
     local okS, s1, s2 = safeInvoke(R.SoulCultRequest, 5.5, "State")
     local snap = (type(s2) == "table" and s2) or (type(s1) == "table" and s1)
     if not okS or type(snap) ~= "table" then return false end
@@ -14990,23 +15355,26 @@ local function runSoulCultivationCycle(allowWhenPaused)
     local didAny = false
     -- 1. Buy Soul Upgrades when affordable
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or tonumber(snap.essence) or 0
-    for _, trackId in ipairs({"QiFlow", "PhysiqueFlow", "RootedBody"}) do
-        local uOk, uRes = safeInvoke(R.SoulCultRequest, 4.5, "BuyUpgrade", trackId)
-        if uOk and (uRes == true or (type(uRes) == "table" and uRes.ok ~= false)) then
-            didAny = true
-            state.statusText = "Soul Upgrade: " .. trackId
-            task.wait(0.2)
+    if ess > 0 or allowWhenPaused then
+        for _, trackId in ipairs({"QiFlow", "PhysiqueFlow", "RootedBody"}) do
+            local uOk, uRes = safeInvoke(R.SoulCultRequest, 4.5, "BuyUpgrade", trackId)
+            if uOk and (uRes == true or (type(uRes) == "table" and uRes.ok ~= false)) then
+                didAny = true
+                state.statusText = "Soul Upgrade: " .. trackId
+                task.wait(0.2)
+            end
         end
     end
 
-    -- 2. Trigger Soul Dive (auto-catches bright thoughts via SoulCultEvent listener)
+    -- 2. Trigger Soul Dive ONLY when SoulStage >= 3 (Config.Dive.MinStage = 3, Cooldown = 90s)
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
-    if (ess < cap or allowWhenPaused) and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
+    if soulStage >= 3 and (ess < cap or allowWhenPaused) and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
+        equipBestGearSet("Soul", false)
         local dOk, dRes = safeInvoke(R.SoulCultRequest, 5.5, "Dive")
         if dOk and (dRes == true or (type(dRes) == "table" and dRes.ok ~= false)) then
             didAny = true
-            state._nextSoulDiveAt = os.clock() + 30
+            state._nextSoulDiveAt = os.clock() + 92
             state.statusText = "Soul Cultivation: Diving for Bright Thoughts..."
             local wt = os.clock()
             while os.clock() - wt < 12 and state._soulDiveSession ~= nil and state.running do
@@ -15014,8 +15382,10 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 task.wait(0.25)
             end
         else
-            state._nextSoulDiveAt = os.clock() + 45
+            state._nextSoulDiveAt = os.clock() + 92
         end
+    elseif soulStage < 3 and state.autoSoulProj then
+        pcall(stepSoulProjection)
     end
 
     -- 3. Trigger Soul Breakthrough if Essence is capped
@@ -16078,6 +16448,13 @@ local function createGui()
             workspace:GetAttribute("GhostMarketOpen") == true and "OPEN" or "Closed")
         mkLbl(pg, nxt(), egText, 24, Color3.fromRGB(34, 33, 42), Color3.fromRGB(228, 200, 255), true)
 
+        local fMats = snap.forge and snap.forge.materials or {}
+        local matText = string.format("Mats: Silk %d/50 | Wood %d/30 | Hide %d/60 | Coal %d/150 | Chaos %d (Ore %d)",
+            tonumber(fMats.SpiritSilk) or 0, tonumber(fMats.SpiritWood) or 0,
+            tonumber(fMats.BeastHide) or 0, tonumber(fMats.SpiritCoal) or 0,
+            tonumber(fMats.ChaosIronIngot) or 0, tonumber(fMats.PrimordialChaosOre) or 0)
+        mkLbl(pg, nxt(), matText, 26, Color3.fromRGB(32, 38, 36), Color3.fromRGB(190, 245, 200), true)
+
         if state._wearUrgent then
             mkLbl(pg, nxt(), "Weapon Wear Alert: " .. tostring(state._wearUrgent) .. " (Needs Mend)", 22, Color3.fromRGB(120, 48, 48), Color3.new(1, 1, 1), true)
         end
@@ -16105,6 +16482,7 @@ local function createGui()
 
         mkLbl(pg, nxt(), "BiS 5-Set Forge & Dynamic Gear Swap:", 20, nil, Color3.fromRGB(168, 224, 255), true)
         addU1Toggle("Auto BiS 5-Set Chaos Forge (+10)", "autoBiSForge", function() state.lastForgeCheck = 0 end)
+        addU1Toggle("Auto Gather Forge Mats (Heavy Stockpile)", "autoGatherForgeMats", function() state.lastForgeMatGatherCheck = 0 end)
         addU1Toggle("Auto Swap Gear Sets (5 Builds)", "autoSwapGearSet")
         addU1Toggle("Auto Salvage Non-Flawless (Safe)", "autoSalvageTrash")
 
@@ -16210,6 +16588,11 @@ local function createGui()
         local bSoul = mkBtn(rAct2, 3, "Soul Cult", 24, Color3.fromRGB(92, 74, 152), nil, 10)
         bSoul.Size = UDim2.new(0.333, -3, 1, 0)
         bSoul.Activated:Connect(function() runManualU1(function() runSoulCultivationCycle(true) end) end)
+
+        local rAct3 = mkRow(pg, nxt(), 24)
+        local bGather = mkBtn(rAct3, 1, "Gather Forge Mats Now (Silk/Wood/Hide/Smelt)", 24, Color3.fromRGB(48, 126, 94), nil, 10)
+        bGather.Size = UDim2.new(1, 0, 1, 0)
+        bGather.Activated:Connect(function() runManualU1(function() runForgeMatGatherCycle(true) end) end)
 
         task.defer(function()
             if pg.Parent then pg.CanvasPosition = prevPos end
@@ -16497,6 +16880,11 @@ local function startMainLoop()
                                 state.lastForgeCheck = os.clock()
                                 local okF, fRes = pcall(runForgeUpgradeCycle)
                                 didMineOrForge = didMineOrForge or (okF and fRes == true)
+                            end
+                            if not didPathGrind and not didMineOrForge and not state.bossRecovery and state.autoGatherForgeMats and os.clock() - (state.lastForgeMatGatherCheck or 0) >= 20 then
+                                state.lastForgeMatGatherCheck = os.clock()
+                                local okG, gRes = pcall(runForgeMatGatherCycle, false)
+                                didMineOrForge = didMineOrForge or (okG and gRes == true)
                             end
                             local didSoulCult = false
                             if not didPathGrind and not didMineOrForge and not state.bossRecovery and state.autoSoulCultivation and os.clock() - (state.lastSoulCultCheck or 0) >= 30 then

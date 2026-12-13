@@ -34,6 +34,7 @@ DYNAMIC_EXPORTS = {
     "stepSoulProjection", "getUpdate1Snapshot", "gatherSpiritWood", "ensurePathWeaponReady",
     "equipBestGearSet", "getBiSProgressSummary", "isFallenRiftOpenNow",
     "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "runSoulCultivationCycle",
+    "getForgeMatDeficits", "runForgeMatGatherCycle",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",

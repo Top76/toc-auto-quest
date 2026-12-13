@@ -4,7 +4,7 @@ local MANUAL_BUY_PRIORITY,R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensu
 local getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation
 local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills
 local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
-local function checkMerchantForManuals(forceVisit)if not state.autoManuals or isInTrialOrBreakthrough()then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
+local function checkMerchantForManuals(forceVisit)if(not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats)or isInTrialOrBreakthrough()then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
 if stones<20000 then return end local function getMp()
  local sh=workspace.World1:FindFirstChild("Shops")local pv=sh and sh:FindFirstChild("PillPavilion")return pv and pv.Counter:FindFirstChild("MerchantPrompt")end local mp=getMp()
  local _,_,hrp=getChar()if not hrp then return end local mpPos=(mp and mp.Parent and mp.Parent.Position)or Vector3.new(-1110,158,672)
@@ -100,7 +100,12 @@ end
 end
 end
 end
-if state.autoBuyMerchantForgeMats and type(data.supplies)=="table"and stones>=50000 then local wantForgeMats={RefinedTemperingStone=100,TemperingStone=95,SpiritSilk=92,ImmortalMarrow=90,PrimordialChaosOre=88,DragonScale=85,SpiritCoal=70,}local supOffers={}for _,offer in ipairs(data.supplies.offers or{})do
+if type(data.supplies)=="table"then
+state.lastMerchantSuppliesAt=os.clock()local rst=tonumber(data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)if rst and rst>10 then
+state.merchantSuppliesResetAt=os.clock()+rst+3
+end
+end
+if(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and type(data.supplies)=="table"and stones>=50000 then local wantForgeMats={RefinedTemperingStone=100,TemperingStone=95,SpiritSilk=92,ImmortalMarrow=90,PrimordialChaosOre=88,DragonScale=85,SpiritCoal=70,}local supOffers={}for _,offer in ipairs(data.supplies.offers or{})do
 if type(offer)=="table"then local matKey=tostring(offer.material or offer.id or "")if wantForgeMats[matKey]or wantForgeMats[tostring(offer.id or "")]then
 table.insert(supOffers,offer)end
 end

@@ -715,8 +715,15 @@ cnt+=1
 end
 end
 return math.max(1,cnt)end
-local function stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,combatSkills,st,bossFight,pathFocus)local wantKind=pathFocus and PATH_TO_WEP_KIND[pathFocus]or nil local wepReady=(pathFocus~=nil)and ensureWeaponDrawnState(wantKind)or false local swordFocus=(pathFocus=="Sword")local weaveHeavy=(pathFocus=="Fist")or(wantKind~=nil and wepReady)local swordUnarmed=swordFocus and not wepReady
-if swordFocus and lp:GetAttribute("SwordManifest")==true and now-(st.lastVolley or 0)>=0.38 then
+local WEAPON_KIND_TO_PATH={Sword="Sword",Dagger="Dagger",Spear="Spear",Greatsword="Saber"}
+local function stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,combatSkills,st,bossFight,pathFocus)local wantKind=pathFocus and PATH_TO_WEP_KIND[pathFocus]or nil local wepReady=false
+if pathFocus~=nil then
+wepReady=ensureWeaponDrawnState(wantKind)else local eqKind=lp:GetAttribute("WeaponKind")local eqPath=eqKind and WEAPON_KIND_TO_PATH[eqKind]or nil local fistStg=tonumber(lp:GetAttribute("PathStage_Fist"))or 0 local eqStg=eqPath and(tonumber(lp:GetAttribute("PathStage_"..eqPath))or 0)or-1
+if eqPath and eqStg>=fistStg then
+wepReady=ensureWeaponDrawnState(eqKind)else
+ensureWeaponDrawnState(nil)end
+end local swordFocus=(pathFocus=="Sword")local weaveHeavy=(pathFocus=="Fist")or(wantKind~=nil and wepReady)local swordUnarmed=swordFocus and not wepReady
+if lp:GetAttribute("SwordManifest")==true and now-(st.lastVolley or 0)>=0.38 then
 st.lastVolley=now
 lp:SetAttribute("SwordVolleyRequest",(tonumber(lp:GetAttribute("SwordVolleyRequest"))or 0)+1)end
 if bossBlocking and now-st.lastLauncher>=4.2 then
@@ -744,24 +751,46 @@ R.BasicCombatAttack:FireServer(state.comboIdx,state.swingId)if bossFight and sta
 st.wantHeavy=true
 end
 end local skillInterval=bossStaggered and 0.22 or(swordUnarmed and 0.35 or(weaveHeavy and 1.15 or 0.48))if now-st.lastSkill>=skillInterval then
-st.lastSkill=now local _,myHum,myHrp=getChar()local dist3D=(myHrp and mHrp)and(mHrp.Position-myHrp.Position).Magnitude or 10 local flying=isFlyingNow()local meta=refreshSkillMeta(false)local owned=meta and meta.owned or{}if pathFocus~=nil then
-for _,sk in ipairs(combatSkills)do local sp=SMART_SKILL_SPEC[sk.id]local isProj=sp and sp.proj or(sk.id=="QiBlast"or sk.id=="QiBallBarrage"or sk.id=="AzureSword")local maxR=sp and sp.range or 100
-if owned[sk.id]and dist3D<=maxR and(not bossBlocking or not isProj)and now-(state.lastSkillUse[sk.id]or 0)>sk.cd then
+st.lastSkill=now local _,myHum,myHrp=getChar()local dist3D=(myHrp and mHrp)and(mHrp.Position-myHrp.Position).Magnitude or 10 local flying=isFlyingNow()local meta=refreshSkillMeta(false)local owned=meta and meta.owned or{}local artsSnap=state._pathSnap and state._pathSnap.arts or nil
+if pathFocus~=nil then
+for _,sk in ipairs(combatSkills)do local sp=SMART_SKILL_SPEC[sk.id]local isProj=sp and sp.proj or(sk.id=="QiBlast"or sk.id=="QiBallBarrage"or sk.id=="AzureSword")local maxR=sp and sp.range or 100 local awInfo=artsSnap and artsSnap[sk.id]local realCd=(sk.id=="DragonVeinRush"and awInfo and awInfo.awakened)and 2.1 or sk.cd
+if owned[sk.id]and dist3D<=maxR and(not bossBlocking or not isProj)and now-(state.lastSkillUse[sk.id]or 0)>realCd then
 if castSkillFast(sk.id,mHrp.Position)then break end
 end
 end
 else local statsF=lp:FindFirstChild("Stats")local qiVal=statsF and statsF:FindFirstChild("Qi")and tonumber(statsF.Qi.Value)or 1 local phyVal=statsF and statsF:FindFirstChild("Physique")and tonumber(statsF.Physique.Value)or 1 local qiBias=math.clamp(qiVal/math.max(1,phyVal),0.4,2.5)local phyBias=math.clamp(phyVal/math.max(1,qiVal),0.4,2.5)local hpFrac=(myHum and myHum.MaxHealth>0)and(myHum.Health/myHum.MaxHealth)or 1
  local nearCnt=countNearbyHostiles(mHrp.Position,36)local bestSk,bestScore=nil,-1
 for _,sk in ipairs(combatSkills)do
-if owned[sk.id]then local sp=SMART_SKILL_SPEC[sk.id]or{}local info=meta and meta.byId and meta.byId[sk.id]local cd=math.max(tonumber(sk.cd)or 0,(info and tonumber(info.cooldown)or 0)+0.15)local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(sp.aoe and sp.aoe>0)and sp.aoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight
+if owned[sk.id]then local sp=SMART_SKILL_SPEC[sk.id]or{}local info=meta and meta.byId and meta.byId[sk.id]local awInfo=artsSnap and artsSnap[sk.id]local isAwakened=(type(awInfo)=="table"and awInfo.awakened==true)local cd=math.max(tonumber(sk.cd)or 0,(info and tonumber(info.cooldown)or 0)+0.15)local basePwr=sp.pwr or(info and tonumber(info.power)or 1.0)local effAoe=sp.aoe or 0 local effBurst=sp.burst==true local effFiller=sp.filler==true
+if isAwakened then
+if sk.id=="DragonVeinRush"then
+cd=2.1
+basePwr=1.95
+effAoe=22
+effBurst=true
+elseif sk.id=="RiftSlash"then
+basePwr=4.2
+effAoe=24
+effBurst=true
+elseif sk.id=="QiBlast"then
+cd=4.1
+basePwr=2.0
+effBurst=true
+effFiller=false
+end
+end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight
 if not skipSoulReap
 and not(sp.groundOnly and flying)and dist3D<=maxR
-and(not bossBlocking or not sp.proj)and now-(state.lastSkillUse[sk.id]or 0)>cd then local basePwr=sp.pwr or(info and tonumber(info.power)or 1.0)local statMult=(sp.dType=="Qi"and qiBias)or(sp.dType=="Physique"and phyBias)or(sp.dType=="Hybrid"and math.max(qiBias,phyBias))or 1.0 local sc=basePwr*statMult*100
-if(sp.aoe or 0)>=8 and nearCnt>=2 then
+and(not bossBlocking or not sp.proj)and now-(state.lastSkillUse[sk.id]or 0)>cd then local statMult=(sp.dType=="Qi"and qiBias)or(sp.dType=="Physique"and phyBias)or(sp.dType=="Hybrid"and math.max(qiBias,phyBias))or 1.0 local sc=basePwr*statMult*100
+if effAoe>=8 and nearCnt>=2 then
 sc=sc*(1+0.35*math.min(4,nearCnt-1))end
 if bossStaggered then
-sc=sc*(sp.burst and 1.85 or(sp.filler and 0.30 or 1.0))elseif sp.filler then
+sc=sc*(effBurst and 1.85 or(effFiller and 0.30 or 1.0))elseif effFiller then
 sc=sc*0.72
+end
+if not bossStaggered and type(awInfo)=="table"and not isAwakened
+and(tonumber(awInfo.wins)or 0)>=100 and(tonumber(awInfo.level)or 0)<50 then
+sc=sc+90
 end
 if sp.heal and hpFrac<0.85 then
 sc=sc+450
