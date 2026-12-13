@@ -488,6 +488,9 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
             local lm = msg:lower()
             if lm:find("cooldown", 1, true) then
                 state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, os.clock())
+                if sk == "Flight" or sk == "SwordFlight" then
+                    state._flightCdUntil = math.max(state._flightCdUntil or 0, os.clock() + 1.4)
+                end
             elseif sk == "Block" and (lm:find("guard", 1, true) or lm:find("tired", 1, true)) then
                 state.guardBrokenUntil = math.max(state.guardBrokenUntil or 0, os.clock() + 1.2)
                 state.combatBlocking = false
@@ -858,6 +861,9 @@ local function leaveStation()
 end
 
 local function ensureWaterRunning()
+    if lp:GetAttribute("InFallenRift") == true then return end
+    local _, _, wrHrp = getChar()
+    if wrHrp and wrHrp.Position.Z < -3000 and wrHrp.Position.X > -5000 then return end
     if lp:GetAttribute("Skill_WaterRunning_Active") ~= true then
         pcall(function()
             local ok, sState = safeInvoke(R.GetSkillState, 5.5)
@@ -1373,7 +1379,7 @@ local function hasFlightClearance(pos, excludeList, inCave, groundEx)
 end
 
 local function ensureFlight(wantActive)
-    if wantActive and (lp:GetAttribute("HitStunned") == true or lp:GetAttribute("TrainingState") == "Exiting" or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
+    if wantActive and (os.clock() < (state._flightCdUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("TrainingState") == "Exiting" or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
         return false
     end
     local function dismountAll()
@@ -1529,10 +1535,11 @@ local function ensureFlight(wantActive)
     local lastToggleAt = t
     while not isFlyingNow() and os.clock() - t < 1.35 do
         local nowW = os.clock()
+        if nowW < (state._flightCdUntil or 0) then break end
         if fid == "SwordFlight" and hum and hum.Parent and hum.FloorMaterial ~= Enum.Material.Air and hum:GetStateEnabled(Enum.HumanoidStateType.Jumping) then
             hum.Jump = true
         end
-        if fid == "Flight" and not isFlyingNow() and lp:GetAttribute("FlightStartPending") == nil and (nowW - lastToggleAt) >= 0.22 then
+        if fid == "Flight" and not isFlyingNow() and lp:GetAttribute("FlightStartPending") == nil and (nowW - lastToggleAt) >= 0.65 then
             lastToggleAt = nowW
             if lp:GetAttribute("IsCallingThunder") == true then
                 pcall(function() R.RequestSkill:FireServer("HeavenlyThunder", "Stop") end)
@@ -4043,7 +4050,8 @@ local function diagSampleWatchdog()
             table.remove(d.flyToggles, 1)
         end
         local inCombatNow = (state.activeFightMob ~= nil) or stL:find("fighting", 1, true) ~= nil
-        if not inCombatNow and #d.flyToggles >= 5 and now - (d.lastFlapLog or 0) >= 10.0 then
+        local deliberateToggle = stL:find("mining", 1, true) ~= nil or stL:find("recovering", 1, true) ~= nil
+        if not inCombatNow and not deliberateToggle and #d.flyToggles >= 5 and now - (d.lastFlapLog or 0) >= 10.0 then
             d.lastFlapLog = now
             diagLog("MOVE", "FLIGHT_FLAP", {
                 pos = hrp.Position,
@@ -4173,6 +4181,18 @@ local function diagClear()
     end
 end
 
+local function diagFmtNum(n)
+    n = tonumber(n) or 0
+    if n < 0 then n = 0 end
+    if n >= 1e18 then return string.format("%.1fQi", n / 1e18) end
+    if n >= 1e15 then return string.format("%.1fQa", n / 1e15) end
+    if n >= 1e12 then return string.format("%.1fT", n / 1e12) end
+    if n >= 1e9 then return string.format("%.1fB", n / 1e9) end
+    if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+    if n >= 1e3 then return string.format("%.1fK", n / 1e3) end
+    return tostring(math.floor(n))
+end
+
 local function diagBuildSummary()
     diagFlush(true)
     local d = diagEnsureState()
@@ -4236,12 +4256,12 @@ local function diagBuildSummary()
             local it = skRows[i]
             local s = it.st
             local rejPct = math.floor((s.rejects / math.max(1, s.casts + s.rejects)) * 100)
-            local avgQi = math.floor(s.qiUsed / math.max(1, s.casts))
-            local avgDmg = s.dmgSamples > 0 and math.floor(s.dmgSum / s.dmgSamples) or 0
+            local avgQi = s.qiUsed / math.max(1, s.casts)
+            local avgDmg = s.dmgSamples > 0 and (s.dmgSum / s.dmgSamples) or 0
             local topR, topRC = "-", 0
             for rk, rc in pairs(s.reasons or {}) do if rc > topRC then topRC = rc; topR = rk end end
-            table.insert(lines, string.format("  %-18s c=%d rej=%d(%d%%) qi=%d dmg=%d lowM=%d [%s]",
-                it.sk, s.casts, s.rejects, rejPct, avgQi, avgDmg, s.manaWastes, topR))
+            table.insert(lines, string.format("  %-18s c=%d rej=%d(%d%%) qi=%s dmg=%s lowM=%d [%s]",
+                it.sk, s.casts, s.rejects, rejPct, diagFmtNum(avgQi), diagFmtNum(avgDmg), s.manaWastes, topR))
         end
     end
     local rRows = {}
@@ -6541,22 +6561,32 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
         local pPos = getPromptPos(pr) or Vector3.new(-25500.0, 525.8, 420.4)
         state.statusText = "Heading to Yellow Springs Exit..."
         state._portalDangerBypass = true
-        -- Approach open front side (+Z) of SpringsGate to avoid clipping z2.Cube pillar
+        -- Approach open front side (+Z) of SpringsGate to avoid clipping z2.Cube pillar; retry prompt every ~3.2s instead of stalling 15s!
         local okGate = travelTo(pPos + Vector3.new(0, 1.5, 6.5), stopCond, true)
         if okGate then
-            sg = w1 and w1:FindFirstChild("YellowSprings") and w1.YellowSprings:FindFirstChild("SpringsGate")
-            pr = sg and sg:FindFirstChildWhichIsA("ProximityPrompt", true)
-            if pr and triggerPrompt(pr, Vector3.new(0, 1.5, 4.5)) then
-                state._portalDangerBypass = nil
-                state.statusText = "Returning to Nine Bends Grotto..."
-                local t0 = os.clock()
-                while state.running and state.autoQuest and os.clock() - t0 < 15 do
-                    local _, _, hrpN = getChar()
-                    if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isYellowSpringsPos(hrpN.Position) then
-                        task.wait(0.08)
-                        return true
+            local function leftYSNow()
+                local _, _, rChk = getChar()
+                return rChk ~= nil and not isYellowSpringsPos(rChk.Position)
+            end
+            for _tryG = 1, 3 do
+                if leftYSNow() or not state.running or not state.autoQuest then break end
+                sg = w1 and w1:FindFirstChild("YellowSprings") and w1.YellowSprings:FindFirstChild("SpringsGate")
+                pr = sg and sg:FindFirstChildWhichIsA("ProximityPrompt", true)
+                if not pr then break end
+                if triggerPrompt(pr, Vector3.new(0, 1.5, 4.5), true, leftYSNow) then
+                    state._portalDangerBypass = nil
+                    state.statusText = "Returning to Nine Bends Grotto..."
+                    local t0 = os.clock()
+                    while state.running and state.autoQuest and os.clock() - t0 < 3.4 do
+                        local _, _, hrpN = getChar()
+                        if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isYellowSpringsPos(hrpN.Position) then
+                            task.wait(0.08)
+                            return true
+                        end
+                        task.wait(0.1)
                     end
-                    task.wait(0.1)
+                else
+                    task.wait(0.25)
                 end
             end
         end
@@ -7827,6 +7857,7 @@ local function hasAffordableManualUpgrade()
 end
 
 local function checkMerchantForManuals(forceVisit)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     if (not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats) or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and lp.Stats.SpiritStones.Value or 0
     if stones < 20000 then return end
@@ -10799,6 +10830,7 @@ local function talkToNpc(npcName)
 end
 
 local function collectMapChests(allowDuringRecovery, allowCaveExit)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     state._chestReadyHint = false
     if not state.autoChests or (state.bossRecovery and not allowDuringRecovery) or isInTrialOrBreakthrough() then
         return false
@@ -10888,8 +10920,14 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
                 end
                 return false
             end
-            travelTo(item.pos + Vector3.new(0, 3.5, -2.5), stopCh)
+            local chGoal = pickClearApproachPos(item.pos, 3.0) or (item.pos + Vector3.new(0, 2.0, 0))
+            local trOk = travelTo(chGoal, stopCh)
             if abortedGone then
+                continue
+            end
+            local _, _, curChHrp = getChar()
+            if not trOk and (not curChHrp or (curChHrp.Position - item.pos).Magnitude > 13) then
+                state.chestCooldowns[item.key] = os.clock() + 180
                 continue
             end
             if not targetModel and item.pos then
@@ -12070,11 +12108,13 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
     if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() then
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
-    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword then
+    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and (not state._manaGuardActive or bossFight) then
         local wantOrigFS = (preferOrigSword == true) or ((not bossFight) and targetRatio < 0.65)
         ensureFloatingSwordForm(wantOrigFS)
+        local fsInfo = meta.byId and meta.byId.FloatingSword
+        local fsCd = math.max(4.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.25)
         if lp:GetAttribute("Skill_FloatingSword_Active") ~= true and lp:GetAttribute("SwordManifest") ~= true
-            and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
+            and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > fsCd then
             castSkillFast("FloatingSword", hrp.Position)
         end
     end
@@ -13412,10 +13452,15 @@ local function fightMobs(obj, stopCond, questId)
                 return false
             end
             local regenStart = os.clock()
+            local regenLanded = false
             while state.running and state.autoQuest and readyHum and readyHum.Health > 0
                 and (readyHum.Health < readyHum.MaxHealth * 0.85 or (not combatResourcesReady(0.25) and mHum and mHum.MaxHealth * 8 > readyHum.MaxHealth))
                 and os.clock() - regenStart < 6 and not stopCond() do
                 touchLoopBeat()
+                if not regenLanded and isFlyingNow() then
+                    regenLanded = true
+                    ensureFlight(false)
+                end
                 state.statusText = readyHum.Health < readyHum.MaxHealth * 0.85 and "Recovering HP before fight..." or "Recovering energy before fight..."
                 task.wait(0.3)
                 _, readyHum = getChar()
@@ -13545,7 +13590,7 @@ local function fightMobs(obj, stopCond, questId)
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "SoulReap", cd = 8.2, range = 120, trashOnly = true},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = 2.2, range = 98},
+                                {id = "QiBlast", cd = 4.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
@@ -13571,12 +13616,17 @@ local function fightMobs(obj, stopCond, questId)
                     local dist = (hrpNow.Position - mRootNow.Position).Magnitude
                     local metaR = refreshSkillMeta(false)
                     local ownedR = metaR and metaR.owned or {}
+                    local manaGuarding = (state._manaGuardActive == true)
                     for _, sk in ipairs(RANGED_SKILLS) do
+                        local infoR = metaR and metaR.byId and metaR.byId[sk.id]
+                        local effCd = math.max(tonumber(sk.cd) or 0, (infoR and tonumber(infoR.cooldown) or 0) + 0.15)
+                        local allowedInGuard = (not manaGuarding) or (aerialKite and (sk.id == "HeavenlyThunder" or sk.id == "RiftSlash"))
                         if ownedR[sk.id]
+                            and allowedInGuard
                             and (includeThunder or sk.id ~= "HeavenlyThunder")
                             and (not sk.trashOnly or allowSoulReap == true)
                             and dist <= (sk.range or 92)
-                            and nowT - (state.lastSkillUse[sk.id] or 0) > sk.cd then
+                            and nowT - (state.lastSkillUse[sk.id] or 0) > effCd then
                             local tInst = nil
                             if sk.id == "SoulReap" then
                                 local standIn = mRootNow.Parent and mRootNow.Parent:FindFirstChild("ServerStandIn")
@@ -13855,8 +13905,10 @@ local function fightMobs(obj, stopCond, questId)
                                     if distToMob3D <= 105 then
                                         engaged = true
                                         ensureFloatingSwordForm(false)
+                                        local fsInfoK = state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword
+                                        local fsCdK = math.max(4.5, (fsInfoK and tonumber(fsInfoK.cooldown) or 0) + 0.25)
                                         if lp:GetAttribute("SwordManifest") ~= true and lp:GetAttribute("Skill_FloatingSword_Active") ~= true
-                                            and now - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
+                                            and now - (state.lastSkillUse["FloatingSword"] or 0) > fsCdK then
                                             castSkillFast("FloatingSword", mHrp.Position, mHrp)
                                         end
                                         fireSwordManifestVolley(now, mHrp, atkSt)
@@ -15466,6 +15518,7 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
 end
 
 local function runForgeUpgradeCycle(allowWhenPaused)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     if (not allowWhenPaused and not state.autoForge and not state.autoBiSForge) or not R.ForgeRequest or isInTrialOrBreakthrough() then return false end
     if allowWhenPaused then state._manualU1Task = true end
     local snap = refreshForgeSnap()
@@ -17527,6 +17580,15 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         if blocked or stuck then
                             local climbY = math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 26 or 14)
                             steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 14, climbY, hrp.Position.Z + dv.Unit.Z * 14)
+                        elseif dist3D > 9 then
+                            -- Maintain terrain clearance over hills/slopes so projected soul doesn't scrape Workspace.Terrain
+                            local flHere = rayFloor(hrp.Position + Vector3.new(0, 6, 0), -24, soulNavEx)
+                            local aheadPt = hrp.Position + dv.Unit * math.min(dist3D, 12)
+                            local flAhead = rayFloor(aheadPt + Vector3.new(0, 8, 0), -26, soulNavEx)
+                            local maxFloor = math.max(flHere and flHere.Position.Y or -1e9, flAhead and flAhead.Position.Y or -1e9)
+                            if maxFloor > -1e8 and steerPt.Y < maxFloor + 4.8 then
+                                steerPt = Vector3.new(steerPt.X, maxFloor + 4.8, steerPt.Z)
+                            end
                         end
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)

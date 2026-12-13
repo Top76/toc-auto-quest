@@ -192,9 +192,13 @@ return false
 end
 end
 task.wait(0.8)return false
-end local regenStart=os.clock()while state.running and state.autoQuest and readyHum and readyHum.Health>0
+end local regenStart=os.clock()local regenLanded=false
+while state.running and state.autoQuest and readyHum and readyHum.Health>0
 and(readyHum.Health<readyHum.MaxHealth*0.85 or(not combatResourcesReady(0.25)and mHum and mHum.MaxHealth*8>readyHum.MaxHealth))and os.clock()-regenStart<6 and not stopCond()do
-touchLoopBeat()state.statusText=readyHum.Health<readyHum.MaxHealth*0.85 and "Recovering HP before fight..."or "Recovering energy before fight..."task.wait(0.3)_,readyHum=getChar()end
+touchLoopBeat()if not regenLanded and isFlyingNow()then
+regenLanded=true
+ensureFlight(false)end
+state.statusText=readyHum.Health<readyHum.MaxHealth*0.85 and "Recovering HP before fight..."or "Recovering energy before fight..."task.wait(0.3)_,readyHum=getChar()end
 if not readyHum or readyHum.Health<=0 then
 stopCombatBuffs()return false
 end
@@ -251,14 +255,14 @@ ensureFlight(false)elseif postAir and canHoverFlight and not isFlyingNow()and po
 ensureFlight(true)end
 ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local atkSt={lastAttack=0,lastLauncher=0,lastHeavy=0,lastSkill=0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth
  local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}
-or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{{id="RiftSlash",cd=10.2,range=260},{id="SoulReap",cd=8.2,range=120,trashOnly=true},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=2.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},
+or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{{id="RiftSlash",cd=10.2,range=260},{id="SoulReap",cd=8.2,range=120,trashOnly=true},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=4.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},
 {id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)local posture=tonumber(lp:GetAttribute("Posture"))or 0 local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
 and nowT-(state.lastSkillUse["GoldenBell"]or 0)>12.4 then
 setCombatBlock(false)state.lastSkillUse["GoldenBell"]=nowT
 task.spawn(function()pcall(function()R.RequestSkill:FireServer("GoldenBell","Start")end)task.wait(0.65)pcall(function()R.RequestSkill:FireServer("GoldenBell","Stop")end)end)end
 end local function tryRangedPoke(hrpNow,mRootNow,nowT,minCd,includeThunder,allowSoulReap)if nowT-atkSt.lastSkill<minCd then return false end local dist=(hrpNow.Position-mRootNow.Position).Magnitude
- local metaR=refreshSkillMeta(false)local ownedR=metaR and metaR.owned or{}for _,sk in ipairs(RANGED_SKILLS)do
-if ownedR[sk.id]and(includeThunder or sk.id~="HeavenlyThunder")and(not sk.trashOnly or allowSoulReap==true)and dist<=(sk.range or 92)and nowT-(state.lastSkillUse[sk.id]or 0)>sk.cd then local tInst=nil
+ local metaR=refreshSkillMeta(false)local ownedR=metaR and metaR.owned or{}local manaGuarding=(state._manaGuardActive==true)for _,sk in ipairs(RANGED_SKILLS)do local infoR=metaR and metaR.byId and metaR.byId[sk.id]local effCd=math.max(tonumber(sk.cd)or 0,(infoR and tonumber(infoR.cooldown)or 0)+0.15)local allowedInGuard=(not manaGuarding)or(aerialKite and(sk.id=="HeavenlyThunder"or sk.id=="RiftSlash"))if ownedR[sk.id]and allowedInGuard
+and(includeThunder or sk.id~="HeavenlyThunder")and(not sk.trashOnly or allowSoulReap==true)and dist<=(sk.range or 92)and nowT-(state.lastSkillUse[sk.id]or 0)>effCd then local tInst=nil
 if sk.id=="SoulReap"then local standIn=mRootNow.Parent and mRootNow.Parent:FindFirstChild("ServerStandIn")tInst=(standIn and standIn:IsA("ObjectValue")and standIn.Value and standIn.Value.Parent and standIn.Value)or mRootNow
 end
 atkSt.lastSkill=nowT
@@ -389,8 +393,8 @@ end
 elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(aerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,aerialKite and 14 or meleeDist,gEx,aerialKite and 60 or nil)if aerialKite then
 if distToMob3D<=105 then
 engaged=true
-ensureFloatingSwordForm(false)if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
-and now-(state.lastSkillUse["FloatingSword"]or 0)>1.5 then
+ensureFloatingSwordForm(false)local fsInfoK=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword local fsCdK=math.max(4.5,(fsInfoK and tonumber(fsInfoK.cooldown)or 0)+0.25)if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
+and now-(state.lastSkillUse["FloatingSword"]or 0)>fsCdK then
 castSkillFast("FloatingSword",mHrp.Position,mHrp)end
 fireSwordManifestVolley(now,mHrp,atkSt)if not bossBlocking and lp:GetAttribute("IsFlightBoosting")~=true then
 tryRangedPoke(hrp,mHrp,now,0.35,true,false)end

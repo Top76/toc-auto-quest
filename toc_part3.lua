@@ -264,8 +264,8 @@ end local flyNow=isFlyingNow()if d.lastFlyState~=nil and d.lastFlyState~=flyNow 
 table.insert(d.flyToggles,now)end
 d.lastFlyState=flyNow
 while #d.flyToggles>0 and now-d.flyToggles[1]>10.0 do
-table.remove(d.flyToggles,1)end local inCombatNow=(state.activeFightMob~=nil)or stL:find("fighting",1,true)~=nil
-if not inCombatNow and #d.flyToggles>=5 and now-(d.lastFlapLog or 0)>=10.0 then
+table.remove(d.flyToggles,1)end local inCombatNow=(state.activeFightMob~=nil)or stL:find("fighting",1,true)~=nil local deliberateToggle=stL:find("mining",1,true)~=nil or stL:find("recovering",1,true)~=nil
+if not inCombatNow and not deliberateToggle and #d.flyToggles>=5 and now-(d.lastFlapLog or 0)>=10.0 then
 d.lastFlapLog=now
 diagLog("MOVE","FLIGHT_FLAP",{pos=hrp.Position,toggles=#d.flyToggles,status=tostring(state.statusText or ""),})state._flightLoopBreakUntil=now+4.0
 end
@@ -317,6 +317,15 @@ pcall(writefile,pMain,"")end
 if delfile and isfile then
 pcall(function()if isfile(pPrev)then delfile(pPrev)end end)end
 end
+local function diagFmtNum(n)n=tonumber(n)or 0
+if n<0 then n=0 end
+if n>=1e18 then return string.format("%.1fQi",n/1e18)end
+if n>=1e15 then return string.format("%.1fQa",n/1e15)end
+if n>=1e12 then return string.format("%.1fT",n/1e12)end
+if n>=1e9 then return string.format("%.1fB",n/1e9)end
+if n>=1e6 then return string.format("%.1fM",n/1e6)end
+if n>=1e3 then return string.format("%.1fK",n/1e3)end
+return tostring(math.floor(n))end
 local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local lines={
 string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
 string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
@@ -338,9 +347,9 @@ table.insert(skRows,{sk=sk,st=stS})end
 end
 if #skRows>0 then
 table.sort(skRows,function(a,b)return(a.st.casts+a.st.rejects)>(b.st.casts+b.st.rejects)end)table.insert(lines,"[SKILL SCORECARD (casts | rej% | avgQi | lowManaWaste | topRej)]")for i =1,math.min(#skRows,10)do
- local it=skRows[i]local s=it.st local rejPct=math.floor((s.rejects/math.max(1,s.casts+s.rejects))*100)local avgQi=math.floor(s.qiUsed/math.max(1,s.casts))local avgDmg=s.dmgSamples>0 and math.floor(s.dmgSum/s.dmgSamples)or 0 local topR,topRC="-",0
+ local it=skRows[i]local s=it.st local rejPct=math.floor((s.rejects/math.max(1,s.casts+s.rejects))*100)local avgQi=s.qiUsed/math.max(1,s.casts)local avgDmg=s.dmgSamples>0 and(s.dmgSum/s.dmgSamples)or 0 local topR,topRC="-",0
 for rk,rc in pairs(s.reasons or{})do if rc>topRC then topRC =rc;topR =rk end end
-table.insert(lines,string.format("  %-18s c=%d rej=%d(%d%%) qi=%d dmg=%d lowM=%d [%s]",it.sk,s.casts,s.rejects,rejPct,avgQi,avgDmg,s.manaWastes,topR))end
+table.insert(lines,string.format("  %-18s c=%d rej=%d(%d%%) qi=%s dmg=%s lowM=%d [%s]",it.sk,s.casts,s.rejects,rejPct,diagFmtNum(avgQi),diagFmtNum(avgDmg),s.manaWastes,topR))end
 end local rRows={}for rk,rs in pairs(d.routeStats or{})do
 if rs.legs>0 then table.insert(rRows,{rk=rk,rs=rs})end
 end

@@ -3,8 +3,8 @@ local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local R,SECT_HALL_LAND,SMITHY_DOOR_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight,ensurePathWeaponReady=E.R,E.SECT_HALL_LAND,E.SMITHY_DOOR_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensurePathWeaponReady
 local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,hasFlightClearance=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.hasFlightClearance
 local hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isYellowSpringsPos,leaveStation=E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isYellowSpringsPos,E.leaveStation
-local lp,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer,touchLoopBeat=E.lp,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat
-local travelTo,triggerPrompt,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
+local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function stepSoulProjection()if not state.autoSoulProj or not R.SoulRequest or lp:GetAttribute("SoulProjectionUnlocked")~=true then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("IsFloatingMeditation")==true then return false end local training=isActivelyTraining()if not training then return false end local now=os.clock()if now-(state.lastSoulProjCheck or 0)<15 then return false end
 state.lastSoulProjCheck=now local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
@@ -622,7 +622,10 @@ pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor
 end local wantFly=state.autoFlight and(dist3D>12 or vGap>3.5 or blocked or stuck or isFlyingNow())if wantFly then
 if not isFlyingNow()then
 ensureFlight(true)end
-if isFlyingNow()then local steerPt=safeGoal+Vector3.new(0,1.6,0)if blocked or stuck then local climbY=math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 26 or 14)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*14,climbY,hrp.Position.Z+dv.Unit.Z*14)end local toS=steerPt-hrp.Position
+if isFlyingNow()then local steerPt=safeGoal+Vector3.new(0,1.6,0)if blocked or stuck then local climbY=math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 26 or 14)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*14,climbY,hrp.Position.Z+dv.Unit.Z*14)elseif dist3D>9 then local flHere=rayFloor(hrp.Position+Vector3.new(0,6,0),-24,soulNavEx)local aheadPt=hrp.Position+dv.Unit*math.min(dist3D,12)local flAhead=rayFloor(aheadPt+Vector3.new(0,8,0),-26,soulNavEx)
+ local maxFloor=math.max(flHere and flHere.Position.Y or-1e9,flAhead and flAhead.Position.Y or-1e9)if maxFloor>-1e8 and steerPt.Y<maxFloor+4.8 then
+steerPt=Vector3.new(steerPt.X,maxFloor+4.8,steerPt.Z)end
+end local toS=steerPt-hrp.Position
 setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,3.5,soulNavEx,allowBoost and 42 or 999)return dist3D
 end
 end

@@ -479,7 +479,8 @@ if didRefine then
 pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
 return didRefine
 end
-local function runForgeUpgradeCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoForge and not state.autoBiSForge)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end
+local function runForgeUpgradeCycle(allowWhenPaused)if lp:GetAttribute("InFallenRift")==true then return false end
+if(not allowWhenPaused and not state.autoForge and not state.autoBiSForge)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end
 if allowWhenPaused then state._manualU1Task=true end local snap=refreshForgeSnap()if not snap then
 if allowWhenPaused then state._manualU1Task=nil end
 return false

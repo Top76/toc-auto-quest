@@ -3,8 +3,8 @@ local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetServi
 local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,WORLD_CENTER,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.WORLD_CENTER,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline
 local autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,finishDialogue=E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.finishDialogue
 local getChar,getDangerMobs,getMobPos,hasAffordableManualUpgrade,hasTrainingTool,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getChar,E.getDangerMobs,E.getMobPos,E.hasAffordableManualUpgrade,E.hasTrainingTool,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
-local isReqUnlocked,isYellowSpringsPos,leaveStation,lp,needsHeavensBlessing,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,state=E.isReqUnlocked,E.isYellowSpringsPos,E.leaveStation,E.lp,E.needsHeavensBlessing,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.state
-local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local isReqUnlocked,isYellowSpringsPos,leaveStation,lp,needsHeavensBlessing,pickClearApproachPos,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround=E.isReqUnlocked,E.isYellowSpringsPos,E.leaveStation,E.lp,E.needsHeavensBlessing,E.pickClearApproachPos,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround
+local state,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.state,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function getUnlockedStations(statType,filterSet,allowZones,superRad)if allowZones==nil then allowZones=(filterSet==nil)end local superLim=superRad or 210 local statsF=lp:FindFirstChild("Stats")local curRealm=statsF and statsF:FindFirstChild(statType.."Realm")and statsF[statType.."Realm"].Value or 0 local curStage=lp:GetAttribute(statType.."Stage")or 1
  local curVal=statsF and statsF:FindFirstChild(statType)and tonumber(statsF[statType].Value)or 0
 state.knownStations=state.knownStations or{}state.knownStations[statType]=state.knownStations[statType]or{}state.stationSkipUntil=state.stationSkipUntil or{}local cache=state.knownStations[statType]local skipMap=state.stationSkipUntil local candidates,safeLoadedTypes,anyLoadedTypes={},{},{}local _,_,hrpNow=getChar()local refPos=hrpNow and hrpNow.Position local dangers=getDangerMobs(nil)local nowClk=os.clock()local function isNearSuper(pos)
@@ -488,7 +488,8 @@ finishDialogue(2.0)task.wait(0.35)return true
 end
 return false
 end
-local function collectMapChests(allowDuringRecovery,allowCaveExit)state._chestReadyHint=false
+local function collectMapChests(allowDuringRecovery,allowCaveExit)if lp:GetAttribute("InFallenRift")==true then return false end
+state._chestReadyHint=false
 if not state.autoChests or(state.bossRecovery and not allowDuringRecovery)or isInTrialOrBreakthrough()then
 return false
 end local openedAny=false
@@ -543,8 +544,10 @@ abortedGone=true
 return true
 end
 return false
-end
-travelTo(item.pos+Vector3.new(0,3.5,-2.5),stopCh)if abortedGone then
+end local chGoal=pickClearApproachPos(item.pos,3.0)or(item.pos+Vector3.new(0,2.0,0))local trOk=travelTo(chGoal,stopCh)if abortedGone then
+continue
+end local _,_,curChHrp=getChar()if not trOk and(not curChHrp or(curChHrp.Position-item.pos).Magnitude>13)then
+state.chestCooldowns[item.key]=os.clock()+180
 continue
 end
 if not targetModel and item.pos then

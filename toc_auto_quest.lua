@@ -132,7 +132,9 @@ local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillRes
 table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
 if ok==false and type(msg)=="string"then local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillReject
 if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then
-state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,os.clock())elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
+state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,os.clock())if sk=="Flight"or sk=="SwordFlight"then
+state._flightCdUntil=math.max(state._flightCdUntil or 0,os.clock()+1.4)end
+elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
 state.guardBrokenUntil=math.max(state.guardBrokenUntil or 0,os.clock()+1.2)state.combatBlocking=false
 pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
 state.lastSkillUse[sk]=math.max(0,os.clock()-math.max(0,baseCd-0.9))end
@@ -314,7 +316,8 @@ task.wait(0.15)end local ts=lp:GetAttribute("TrainingState")if ts=="Training"or 
 task.wait(0.04)end
 end
 end
-local function ensureWaterRunning()if lp:GetAttribute("Skill_WaterRunning_Active")~=true then
+local function ensureWaterRunning()if lp:GetAttribute("InFallenRift")==true then return end local _,_,wrHrp=getChar()if wrHrp and wrHrp.Position.Z<-3000 and wrHrp.Position.X>-5000 then return end
+if lp:GetAttribute("Skill_WaterRunning_Active")~=true then
 pcall(function()local ok,sState=safeInvoke(R.GetSkillState,5.5)if ok and sState and sState.ownedSkills and sState.ownedSkills.WaterRunning then
 R.RequestSkill:FireServer("WaterRunning","Toggle")end
 end)end
@@ -585,7 +588,7 @@ local function rayCeiling(pos,maxH,baseExclude)return rayCollidable(pos+Vector3.
 local function hasFlightClearance(pos,excludeList,inCave,groundEx)if not inCave then local gEx=groundEx or select(2,buildNavExcludes())return rayCeiling(pos,34,gEx)==nil
 end local ex=excludeList or select(1,buildNavExcludes())return rayCeiling(pos,7.2,ex)==nil
 end
-local function ensureFlight(wantActive)if wantActive and(lp:GetAttribute("HitStunned")==true or lp:GetAttribute("TrainingState")=="Exiting"or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
+local function ensureFlight(wantActive)if wantActive and(os.clock()<(state._flightCdUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("TrainingState")=="Exiting"or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
 return false
 end local function dismountAll()if state._dismountActive then local wt=os.clock()while state._dismountActive and os.clock()-wt<1.9 do
 task.wait(0.04)end local _,humW,hrpW=getChar()if not isFlightBusyOrResidual(humW,hrpW)then
@@ -659,10 +662,11 @@ elseif fid=="SwordFlight"and hum.FloorMaterial~=Enum.Material.Air then
 return false
 end
 pcall(function()R.RequestSkill:FireServer(fid,"Toggle")end)local t=os.clock()local lastToggleAt=t
-while not isFlyingNow()and os.clock()-t<1.35 do local nowW=os.clock()if fid=="SwordFlight"and hum and hum.Parent and hum.FloorMaterial~=Enum.Material.Air and hum:GetStateEnabled(Enum.HumanoidStateType.Jumping)then
+while not isFlyingNow()and os.clock()-t<1.35 do local nowW=os.clock()if nowW<(state._flightCdUntil or 0)then break end
+if fid=="SwordFlight"and hum and hum.Parent and hum.FloorMaterial~=Enum.Material.Air and hum:GetStateEnabled(Enum.HumanoidStateType.Jumping)then
 hum.Jump=true
 end
-if fid=="Flight"and not isFlyingNow()and lp:GetAttribute("FlightStartPending")==nil and(nowW-lastToggleAt)>=0.22 then
+if fid=="Flight"and not isFlyingNow()and lp:GetAttribute("FlightStartPending")==nil and(nowW-lastToggleAt)>=0.65 then
 lastToggleAt=nowW
 if lp:GetAttribute("IsCallingThunder")==true then
 pcall(function()R.RequestSkill:FireServer("HeavenlyThunder","Stop")end)else
