@@ -577,13 +577,18 @@ local function runFallenRiftCycle(allowWhenPaused)if(not allowWhenPaused and not
 if not isFallenRiftOpenNow()then return false end
 leaveStation()if isFlyingNow()then pcall(ensureFlight,false)end
 equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)if not isInFallenRiftNow()then local req=R.FallenRiftRequest or(ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request"))if not req then return false end
-state.statusText="Fallen Rift: Crossing into Rift..."for attempt =1,3 do
+state.statusText="Fallen Rift: Crossing into Rift..."if(os.clock()-(state.lastHurtAt or 0)<4.5)or lp:GetAttribute("DangerKind")=="Mob"then
+state.statusText="Fallen Rift: Clearing hurt-lock..."local hlWait=os.clock()while state.running and(allowWhenPaused or state.autoQuest)and os.clock()-hlWait<4.6
+and((os.clock()-(state.lastHurtAt or 0)<4.3)or lp:GetAttribute("DangerKind")=="Mob")do
+touchLoopBeat()task.wait(0.2)end
+end
+for attempt =1,5 do
 if not state.running or(not allowWhenPaused and not state.autoQuest)then return false end
-if isInFallenRiftNow()then break end local okE,r1,r2=safeInvoke(req,6.0,"Enter")local wt=os.clock()while os.clock()-wt<3.2 and not isInFallenRiftNow()and state.running do
+if isInFallenRiftNow()then break end local okE,r1,r2=safeInvoke(req,6.0,"Enter")local wt=os.clock()while os.clock()-wt<3.0 and not isInFallenRiftNow()and state.running do
 touchLoopBeat()task.wait(0.15)end
 if isInFallenRiftNow()then break end local msg=tostring(r2 or r1 or ""):lower()if msg:find("closed")or msg:find("eligible")then break end
-if attempt<3 then
-state.statusText="Fallen Rift: Waiting hurt-lock to enter..."task.wait(2.0)end
+if attempt<5 then
+state.statusText="Fallen Rift: Waiting hurt-lock to enter..."task.wait(1.8)end
 end
 if not isInFallenRiftNow()then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then pcall(gD,"COMBAT","RIFT_ENTER_FAIL",{status=tostring(state.statusText or "")})end

@@ -437,8 +437,10 @@ if allowWhenPaused then state._manualU1Task=true end local function finishMine(r
 return res
 end local mSt=ensureBestPickaxe()if not mSt or(not mSt.pick and not(mSt.owned and(mSt.owned.Miner or mSt.owned.ColdIron or mSt.owned.JadeDragon)))then
 return finishMine(false)end local minTier=tonumber(wantMinTier)or 1
- local maxTier=tonumber(wantMaxTier)if not allowWhenPaused then local qRM=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0
-if qRM>=11 then local fSnapM=state._forgeSnap or refreshForgeSnap()local coalM=tonumber(fSnapM and fSnapM.materials and fSnapM.materials.SpiritCoal)or 0
+ local maxTier=tonumber(wantMaxTier)local coalOnlyR11=false
+if not allowWhenPaused then local qRM=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0
+if qRM>=11 then
+coalOnlyR11=true local fSnapM=state._forgeSnap or refreshForgeSnap()local coalM=tonumber(fSnapM and fSnapM.materials and fSnapM.materials.SpiritCoal)or 0
 if coalM>=80 then
 return finishMine(false)end
 end
@@ -451,7 +453,7 @@ safeRequestStreamAround(anc,0.35)end
 task.wait(0.2)veinsFolder=workspace:FindFirstChild("StudioOnly_MiningVeins")end
 if not veinsFolder then return finishMine(false)end local minedAny,countDone,capVeins=false,0,math.max(1,tonumber(maxVeins)or 3)while state.running and(allowWhenPaused or state.autoQuest)and countDone<capVeins and not isInTrialOrBreakthrough()do
 touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local bestV,bestScore=nil,-math.huge
-for _,v in ipairs(veinsFolder:GetChildren())do local left=tonumber(v:GetAttribute("Left"))or 5 local tier=tonumber(v:GetAttribute("Tier"))or 1 local pr=v:FindFirstChildWhichIsA("ProximityPrompt",true)if left>0 and pr and pr.Enabled and tier>=minTier and(not maxTier or tier<=maxTier)then local vp=v:IsA("BasePart")and v.Position or v:GetPivot().Position local d=(vp-hrp.Position).Magnitude local sc=tier*500-d
+for _,v in ipairs(veinsFolder:GetChildren())do local left=tonumber(v:GetAttribute("Left"))or 5 local tier=tonumber(v:GetAttribute("Tier"))or 1 local pr=v:FindFirstChildWhichIsA("ProximityPrompt",true)if left>0 and pr and pr.Enabled and tier>=minTier and(not maxTier or tier<=maxTier)then local vp=v:IsA("BasePart")and v.Position or v:GetPivot().Position local d=(vp-hrp.Position).Magnitude local sc=coalOnlyR11 and(-d)or(tier*500-d)
 if sc>bestScore then
 bestScore=sc
 bestV={model=v,prompt=pr,pos=vp,tier=tier,ore=v:GetAttribute("Ore")or v.Name}end

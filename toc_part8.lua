@@ -570,13 +570,15 @@ state.skillMeta={at=now,raw=sState,byId=byId,owned=sState.ownedSkills or{}}state
 state.dashSkillId=state.skillMeta.owned.VoidStep and "VoidStep"or "QiDash"end
 return state.skillMeta
 end
-local function isSkillBusyAttr()return lp:GetAttribute("IsFlightBoosting")==true
+local function isSkillBusyAttr()return lp:GetAttribute("HitStunned")==true
+or lp:GetAttribute("IsFlightBoosting")==true
 or lp:GetAttribute("IsCallingThunder")==true
 or lp:GetAttribute("IsChargingQiBlast")==true
 or lp:GetAttribute("IsDharmaCharging")==true
 or lp:GetAttribute("IsGoldenBell")==true
 or lp:GetAttribute("IsSoulReaping")==true
-end
+or lp:GetAttribute("Skill_QiankunSack_Active")==true
+or os.clock()<(state._channelBusyUntil or 0)end
 local function fireSkillRemote(...)local args=table.pack(...)return pcall(function()R.RequestSkill:FireServer(table.unpack(args,1,args.n))end)end
 local function isCharSkillReady(hm,hrp)return hm and hrp and hrp.Parent and hm.Health>0
 and hm:GetState()~=Enum.HumanoidStateType.Dead
@@ -607,8 +609,8 @@ fireSkillRemote("QiBlast","QuickRelease",pNow)end
 if isAsync then task.delay(0.08,releaseBlast)else task.wait(0.08);releaseBlast()end
 elseif skillId=="HeavenlyThunder"then
 fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
-fireSkillRemote(skillId,info.category=="Form"and "ToggleForm"or "Toggle")elseif info.skillType=="Channel"or skillId=="QiankunSack"or(info.input and info.input.action=="Hold")then
-fireSkillRemote(skillId,"Start",payload)local dur=(skillId=="QiankunSack")and 0.65 or(isAsync and 0.35 or 0.25)if isAsync then
+fireSkillRemote(skillId,info.category=="Form"and "ToggleForm"or "Toggle")elseif info.skillType=="Channel"or skillId=="QiankunSack"or(info.input and info.input.action=="Hold")then local dur=(skillId=="QiankunSack")and 0.65 or(isAsync and 0.35 or 0.25)state._channelBusyUntil=os.clock()+dur+0.18
+fireSkillRemote(skillId,"Start",payload)if isAsync then
 task.delay(dur,function()fireSkillRemote(skillId,"Stop")end)else
 task.wait(dur)fireSkillRemote(skillId,"Stop")end
 else

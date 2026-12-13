@@ -1370,7 +1370,7 @@ local function hasFlightClearance(pos, excludeList, inCave, groundEx)
 end
 
 local function ensureFlight(wantActive)
-    if wantActive and (lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
+    if wantActive and (lp:GetAttribute("HitStunned") == true or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
         return false
     end
     local function dismountAll()
@@ -3882,8 +3882,8 @@ local function diagSampleWatchdog()
     if state.autoDiagLog ~= false and state.autoQuest and hrp and hum and hum.Health > 0
         and not isActivelyTraining() and not isInTrialOrBreakthrough() and lp:GetAttribute("CurrentTrainingStation") == nil then
         local stL = tostring(state.statusText or ""):lower()
-        local isMovingIntent = stL:find("heading") or stL:find("moving") or stL:find("entering")
-            or stL:find("returning") or stL:find("visiting") or stL:find("shrine") or stL:find("crossing")
+        local isMovingIntent = (not stL:find("fast travel ready", 1, true)) and (stL:find("heading") or stL:find("moving") or stL:find("entering")
+            or stL:find("returning") or stL:find("visiting") or stL:find("shrine") or stL:find("crossing"))
         if isMovingIntent then
             if not d.lastPos or (hrp.Position - d.lastPos).Magnitude >= 2.5 then
                 d.lastPos = hrp.Position
@@ -6229,11 +6229,12 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
         local pPos = getPromptPos(pr) or Vector3.new(-25500.0, 525.8, 420.4)
         state.statusText = "Heading to Yellow Springs Exit..."
         state._portalDangerBypass = true
-        local okGate = travelTo(pPos + Vector3.new(0, 1.5, 0), stopCond, true)
+        -- Approach open front side (+Z) of SpringsGate to avoid clipping z2.Cube pillar
+        local okGate = travelTo(pPos + Vector3.new(0, 1.5, 6.5), stopCond, true)
         if okGate then
             sg = w1 and w1:FindFirstChild("YellowSprings") and w1.YellowSprings:FindFirstChild("SpringsGate")
             pr = sg and sg:FindFirstChildWhichIsA("ProximityPrompt", true)
-            if pr and triggerPrompt(pr, Vector3.new(0, 1.5, 0)) then
+            if pr and triggerPrompt(pr, Vector3.new(0, 1.5, 4.5)) then
                 state._portalDangerBypass = nil
                 state.statusText = "Returning to Nine Bends Grotto..."
                 local t0 = os.clock()
@@ -6270,6 +6271,17 @@ ensureCaveState = function(wantInCave, stopCond)
         local _, _, hOut = getChar()
         if hOut and not isCavePos(hOut.Position) then
             return true
+        end
+    end
+    if not wantInCave and state.autoFastTravel and hrpChk and isCavePos(hrpChk.Position) and not isYellowSpringsPos(hrpChk.Position) and hrpChk.Position.X < -24420 then
+        if ensureYellowSpringsState(true, stopCond) then
+            local surfGoal2 = SHRINE_FALLBACK_POS.SectIsle
+            if tryShrineFastTravel(surfGoal2, stopCond) then
+                local _, _, hOut2 = getChar()
+                if hOut2 and not isCavePos(hOut2.Position) and not isYellowSpringsPos(hOut2.Position) then
+                    return true
+                end
+            end
         end
     end
     if (lp:GetAttribute("InCave") == true) == wantInCave and ProximityPromptService.Enabled then
@@ -9701,7 +9713,7 @@ local BOSS_DROP_DEFS = {
     {mob = "AzureDragon", name = "Qinglong, Azure Dragon", tier = "SuperBoss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1002, 94, -60), titles = {"AzureDragonSlayer"}, skills = {"HeavenlyThunder", "AzureSword"}, blood = {"AzureDragon", "VermillionBird"}, relics = {"AzureDragonPearl", "ReverseDragonScale"}},
     {mob = "YanluoKing", name = "Yanluo, King of Ten Courts", tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-25420, 524, 480), summonKey = "NineBendsGrotto/YanluoKingSpawn", skills = {"BonePatriarchPalm", "SoulReap"}, relics = {"JudgesBrush", "LifeDeathLedger"}},
     {mob = "SwordPatriarch", name = "Zhenyu, Sword Patriarch", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1000, 93, -124), skills = {"FloatingSword"}, blood = {"Celestial", "AzureDragon", "WhiteTiger", "VermillionBird"}},
-    {mob = "PuppetMaster", name = "Puppet Master", tier = "Boss", cave = true, wardBoss = true, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-24790, 509, 1270), titles = {"PuppetBreaker"}},
+    {mob = "PuppetMaster", name = "Puppet Master", tier = "Boss", cave = true, wardBoss = true, defaultOn = false, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-24790, 509, 1270), titles = {"PuppetBreaker"}},
     {mob = "Xuemang", name = "Canglan, Sea Serpent", variants = {"SeaSerpent"}, tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-24470, 518, 250), titles = {"BloodMistSlayer"}, blood = {"BloodMistPython", "VermillionBird", "TideStalker"}},
     {mob = "SwordMasterBao", name = "Swordmaster, Bao", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1236, 232, -232), titles = {"SwordHeart"}, blood = {"WhiteTiger", "Celestial", "NineTailedFox"}},
     {mob = "WhiteImpermanence", name = "White Impermanence, Xie Bi'an", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 30, fallbackPos = Vector3.new(-25385, 526, 650), titles = {"Impermanence"}},
@@ -11442,12 +11454,15 @@ local function refreshSkillMeta(force)
 end
 
 local function isSkillBusyAttr()
-    return lp:GetAttribute("IsFlightBoosting") == true
+    return lp:GetAttribute("HitStunned") == true
+        or lp:GetAttribute("IsFlightBoosting") == true
         or lp:GetAttribute("IsCallingThunder") == true
         or lp:GetAttribute("IsChargingQiBlast") == true
         or lp:GetAttribute("IsDharmaCharging") == true
         or lp:GetAttribute("IsGoldenBell") == true
         or lp:GetAttribute("IsSoulReaping") == true
+        or lp:GetAttribute("Skill_QiankunSack_Active") == true
+        or os.clock() < (state._channelBusyUntil or 0)
 end
 
 local function fireSkillRemote(...)
@@ -11518,8 +11533,9 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
     elseif info.skillType == "Toggle" then
         fireSkillRemote(skillId, info.category == "Form" and "ToggleForm" or "Toggle")
     elseif info.skillType == "Channel" or skillId == "QiankunSack" or (info.input and info.input.action == "Hold") then
-        fireSkillRemote(skillId, "Start", payload)
         local dur = (skillId == "QiankunSack") and 0.65 or (isAsync and 0.35 or 0.25)
+        state._channelBusyUntil = os.clock() + dur + 0.18
+        fireSkillRemote(skillId, "Start", payload)
         if isAsync then
             task.delay(dur, function() fireSkillRemote(skillId, "Stop") end)
         else
@@ -13175,7 +13191,8 @@ local function fightMobs(obj, stopCond, questId)
                         lowestBossHp = mHum.Health
                         lastBossDamageAt = os.clock()
                     end
-                    local stalled = bossFight and engaged and (os.clock() - lastBossDamageAt >= 25)
+                    local stallLim = (mobIdStr == "FallenImmortalAscendant" or mobIdStr == "AscendantBoundHeart") and 45 or 25
+                    local stalled = bossFight and engaged and (os.clock() - lastBossDamageAt >= stallLim)
                     local lowHpThresh = bossFight and (aerialKite and 0.28 or 0.42) or 0.30
                     local burstThresh = bossFight and 0.38 or 0.50
                     if hum.Health < hum.MaxHealth * lowHpThresh
@@ -14399,9 +14416,11 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
     end
     local minTier = tonumber(wantMinTier) or 1
     local maxTier = tonumber(wantMaxTier)
+    local coalOnlyR11 = false
     if not allowWhenPaused then
         local qRM = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("QiRealm") and tonumber(lp.Stats.QiRealm.Value) or 0
         if qRM >= 11 then
+            coalOnlyR11 = true
             local fSnapM = state._forgeSnap or refreshForgeSnap()
             local coalM = tonumber(fSnapM and fSnapM.materials and fSnapM.materials.SpiritCoal) or 0
             if coalM >= 80 then
@@ -14440,7 +14459,7 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
             if left > 0 and pr and pr.Enabled and tier >= minTier and (not maxTier or tier <= maxTier) then
                 local vp = v:IsA("BasePart") and v.Position or v:GetPivot().Position
                 local d = (vp - hrp.Position).Magnitude
-                local sc = tier * 500 - d
+                local sc = coalOnlyR11 and (-d) or (tier * 500 - d)
                 if sc > bestScore then
                     bestScore = sc
                     bestV = { model = v, prompt = pr, pos = vp, tier = tier, ore = v:GetAttribute("Ore") or v.Name }
@@ -16021,22 +16040,31 @@ local function runFallenRiftCycle(allowWhenPaused)
         local req = R.FallenRiftRequest or (ReplicatedStorage:FindFirstChild("FallenRift") and ReplicatedStorage.FallenRift:FindFirstChild("Request"))
         if not req then return false end
         state.statusText = "Fallen Rift: Crossing into Rift..."
-        for attempt = 1, 3 do
+        -- Clear HURT_LOCK (4s) cleanly if recently hit in YellowSprings/Cave
+        if (os.clock() - (state.lastHurtAt or 0) < 4.5) or lp:GetAttribute("DangerKind") == "Mob" then
+            state.statusText = "Fallen Rift: Clearing hurt-lock..."
+            local hlWait = os.clock()
+            while state.running and (allowWhenPaused or state.autoQuest) and os.clock() - hlWait < 4.6
+                and ((os.clock() - (state.lastHurtAt or 0) < 4.3) or lp:GetAttribute("DangerKind") == "Mob") do
+                touchLoopBeat()
+                task.wait(0.2)
+            end
+        end
+        for attempt = 1, 5 do
             if not state.running or (not allowWhenPaused and not state.autoQuest) then return false end
             if isInFallenRiftNow() then break end
             local okE, r1, r2 = safeInvoke(req, 6.0, "Enter")
             local wt = os.clock()
-            while os.clock() - wt < 3.2 and not isInFallenRiftNow() and state.running do
+            while os.clock() - wt < 3.0 and not isInFallenRiftNow() and state.running do
                 touchLoopBeat()
                 task.wait(0.15)
             end
             if isInFallenRiftNow() then break end
-            -- Retry after brief pause if HURT_LOCK (4s) or cooldown prevented immediate entry
             local msg = tostring(r2 or r1 or ""):lower()
             if msg:find("closed") or msg:find("eligible") then break end
-            if attempt < 3 then
+            if attempt < 5 then
                 state.statusText = "Fallen Rift: Waiting hurt-lock to enter..."
-                task.wait(2.0)
+                task.wait(1.8)
             end
         end
         if not isInFallenRiftNow() then

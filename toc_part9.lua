@@ -621,7 +621,7 @@ or lp:GetAttribute("GuardBroken")==true or burst>=hum.MaxHealth*0.22)then
 pcall(function()R.Evasive:FireServer("Use")end)end
 if bossFight and mHum.Health<lowestBossHp then
 lowestBossHp=mHum.Health
-lastBossDamageAt=os.clock()end local stalled=bossFight and engaged and(os.clock()-lastBossDamageAt>=25)local lowHpThresh=bossFight and(aerialKite and 0.28 or 0.42)or 0.30 local burstThresh=bossFight and 0.38 or 0.50
+lastBossDamageAt=os.clock()end local stallLim=(mobIdStr=="FallenImmortalAscendant"or mobIdStr=="AscendantBoundHeart")and 45 or 25 local stalled=bossFight and engaged and(os.clock()-lastBossDamageAt>=stallLim)local lowHpThresh=bossFight and(aerialKite and 0.28 or 0.42)or 0.30 local burstThresh=bossFight and 0.38 or 0.50
 if hum.Health<hum.MaxHealth*lowHpThresh
 or(not aerialKite and burst>=hum.MaxHealth*burstThresh and hum.Health<hum.MaxHealth*0.68)or stalled then
 setCombatAirAim(nil)if not aerialKite and isFlyingNow()then ensureFlight(false)end
