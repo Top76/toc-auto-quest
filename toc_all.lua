@@ -52,17 +52,18 @@ or((_prevSt and _prevSt.autoNoclip==true)and "Always"or "Smart"),stuckPockets={}
 replayDate=_prevSt and _prevSt.replayDate or nil,replayCooldowns=(_prevSt and type(_prevSt.replayCooldowns)=="table")and _prevSt.replayCooldowns or{},autoChests=true,autoBlockParry=true,autoBlessing=true,autoSectFree=true,autoCombineMaps=true,autoRefineManuals=false,skipLowChestsAtEndgame=false,autoPathLaw=true,autoPathTurbo=(_prevSt and _prevSt.autoPathTurbo==true)or false,autoMining=(_prevSt and _prevSt.autoMining==true)or false,
 autoBuyJadePick=(_prevSt and _prevSt.autoBuyJadePick==true)or false,autoForge=(_prevSt and _prevSt.autoForge==true)or false,autoBiSForge=(_prevSt and _prevSt.autoBiSForge==true)or false,autoGatherForgeMats=(_prevSt and _prevSt.autoGatherForgeMats==true)or false,autoSwapGearSet=not(_prevSt and _prevSt.autoSwapGearSet==false),autoSalvageTrash=not(_prevSt and _prevSt.autoSalvageTrash==false),
 combatWeaponKind=(_prevSt and(_prevSt.combatWeaponKind=="Sword"or _prevSt.combatWeaponKind=="Dagger"or _prevSt.combatWeaponKind=="Spear"or _prevSt.combatWeaponKind=="Greatsword"))and _prevSt.combatWeaponKind or "Sword",autoBuyMerchantForgeMats=not(_prevSt and _prevSt.autoBuyMerchantForgeMats==false),autoGhostMarket=(_prevSt and _prevSt.autoGhostMarket==true)or false,
-ghostMarketAllowDemonic=(_prevSt and _prevSt.ghostMarketAllowDemonic==true)or false,autoWinterFortune=(_prevSt and _prevSt.autoWinterFortune==true)or false,autoSectShop=(_prevSt and _prevSt.autoSectShop==true)or false,autoFallenRift=(_prevSt==nil)and true or(_prevSt.autoFallenRift==true),autoSoulCultivation=(_prevSt and _prevSt.autoSoulCultivation==true)or false,autoVoidTear=not(_prevSt and _prevSt.autoVoidTear==false),
-autoRelics=not(_prevSt and _prevSt.autoRelics==false),autoEvolveBloodlines=(_prevSt and _prevSt.autoEvolveBloodlines==true)or false,autoMendWeapon=not(_prevSt and _prevSt.autoMendWeapon==false),forgeRunePreset=(_prevSt and(_prevSt.forgeRunePreset=="Balanced"or _prevSt.forgeRunePreset=="Cultivation"or _prevSt.forgeRunePreset=="Combat"))and _prevSt.forgeRunePreset or "Balanced",autoBossTickets=(_prevSt and _prevSt.autoBossTickets==true)or false,
-autoSoulProj=(_prevSt and _prevSt.autoSoulProj==true)or false,_wearUrgent=nil,_mineSession=nil,_forgeSnap=nil,_pathSnap=nil,_activeGearSet=nil,_lastGearSwapAt=0,_activeRelicCtx=nil,_lastRelicSwapAt=0,_soulDiveSession=nil,_soulTrialState=nil,_soulEchoQueue={},_soulFerryQueue={},lastForgeMatGatherCheck=0,lastMerchantSuppliesAt=0,merchantSuppliesResetAt=0,_needLooseGate=false,_needUndyingGate=false,_needLawThunder=false,lastPathCheck=0,
-lastTicketCheck=0,lastForgeCheck=0,lastMiningCheck=0,lastSoulProjCheck=0,lastGhostMarketCheck=0,lastWinterCheck=0,lastSectShopCheck=0,lastFallenRiftCheck=0,lastSoulCultCheck=0,chestCfgVer=(_prevSt and tonumber(_prevSt.chestCfgVer))or 2,bossHuntMode=(_prevSt and(_prevSt.bossHuntMode=="Selected"or _prevSt.bossHuntMode=="Missing"))and _prevSt.bossHuntMode or "Selected",bossIncludeCave=not(_prevSt and _prevSt.bossIncludeCave==false),
-bossFilter=_prevSt and type(_prevSt.bossFilter)=="table"and _prevSt.bossFilter or nil,_bossSpawnDirty=false,_chestSpawnDirty=false,qiPillChoice=_prevSt and _prevSt.qiPillChoice or "Auto",bodyPillChoice=_prevSt and _prevSt.bodyPillChoice or "Auto",pillFallbackAuto=(_prevSt and _prevSt.pillFallbackAuto==true)or false,pillInvCache=_prevSt and _prevSt.pillInvCache or nil,pillInvCacheAt=0,pillFallbackActive={},
-endgameStatMode=_prevSt and _prevSt.endgameStatMode or "Auto",endgameQiStation=_prevSt and _prevSt.endgameQiStation or "Auto",endgameBodyStation=_prevSt and _prevSt.endgameBodyStation or "Auto",endgameConfigRev=0,chestCollectAll=not(_prevSt and _prevSt.chestCollectAll==false),chestIncludeGuarded=not(_prevSt and _prevSt.chestIncludeGuarded==false),chestFilter={T1=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T1==false),
-T2=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T2==false),T3=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T3==false),T4=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T4==false),T5=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T5==false),Buried=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.Buried==false),},
-bossSafetyVersion=5,chestCooldowns={},lastChestCheck=0,bossDeaths=_prevSt and _prevSt.bossDeaths or{},bossHuntCooldowns=_prevSt and _prevSt.bossHuntCooldowns or{},bossRecovery=(_prevSt and _prevSt.bossRecovery and not _prevSt.bossRecovery.targetQi)and _prevSt.bossRecovery or nil,combatRetryAfter=0,savedShrineId=_curLp and _curLp:GetAttribute("SpawnShrine")or nil,savedShrinePos=nil,statusText="Starting...",questText="-",objText="-",swingId=1000,
-comboIdx=0,lastMerchantCheck=0,lastMerchantStonesSnap=0,lastMerchantMinMissingCost=25000,lastMerchantManualResetAt=0,lastPillCheck=0,lastPillPauseReq={},autoPausedByScript={},lastStationActionAt=0,isToolTraining=false,toolTrainingStat=nil,lastRewardCheck=0,lastAutoBtCheck=0,lastTitleCheck=0,lastTitleFetchAt=0,lastTitleRemoteAt=0,lastTitleContext=nil,lastTitleTargetKey=nil,lastDomainToggleAt=0,lastBloodlineCheck=0,lastBloodlineContext=nil,
-lastRecoverMaint=0,lastRecoverChest=0,lastCharSpawnAt=os.clock(),lastHurtAt=0,lastShrineTravelAt=0,comboShrineTargetId=nil,lastSteleAttempt=0,lastBossHunt=0,flightCheckedAt=0,flightSkillId=nil,flightSkills=nil,dashSkillId="QiDash",lastSkillUse={},skippedQuests={},stationLockCooldown={},stationSkipUntil={},conns={},hurtConn=nil,lastAptRoll=nil,activeTrial=nil,circuitTrialActive=false,mobTells={},combatBlocking=false,lastParrySuccessAt=0,
-ownedGoldenBell=false,skillMeta=nil,rootAnywhereUnlocked=nil,rootAnywhereCheckedAt=0,lastSmartRespawnAt=0,respawnTeleporting=false,loopGen=0,lastLoopBeat=0,btCache=nil,questStateCache=nil,questStateCacheAt=0,lastBlessingAttempt=0,lastSectCheck=0,lastMiscCheck=0,lastRefineCheck=0,lastMaintAt=0,lastAntiAfkPulseAt=0,antiAfkPulseCount=0,}
+ghostMarketAllowDemonic=(_prevSt and _prevSt.ghostMarketAllowDemonic==true)or false,autoWinterFortune=(_prevSt and _prevSt.autoWinterFortune==true)or false,autoSectShop=(_prevSt and _prevSt.autoSectShop==true)or false,autoFallenRift=(_prevSt==nil)and true or(_prevSt.autoFallenRift==true),autoDiagLog=(_prevSt==nil)and true or(_prevSt.autoDiagLog~=false),autoSoulCultivation=(_prevSt and _prevSt.autoSoulCultivation==true)or false,
+autoVoidTear=not(_prevSt and _prevSt.autoVoidTear==false),autoRelics=not(_prevSt and _prevSt.autoRelics==false),autoEvolveBloodlines=(_prevSt and _prevSt.autoEvolveBloodlines==true)or false,autoMendWeapon=not(_prevSt and _prevSt.autoMendWeapon==false),forgeRunePreset=(_prevSt and(_prevSt.forgeRunePreset=="Balanced"or _prevSt.forgeRunePreset=="Cultivation"or _prevSt.forgeRunePreset=="Combat"))and _prevSt.forgeRunePreset or "Balanced",
+autoBossTickets=(_prevSt and _prevSt.autoBossTickets==true)or false,autoSoulProj=(_prevSt and _prevSt.autoSoulProj==true)or false,_wearUrgent=nil,_mineSession=nil,_forgeSnap=nil,_pathSnap=nil,_activeGearSet=nil,_lastGearSwapAt=0,_activeRelicCtx=nil,_lastRelicSwapAt=0,_soulDiveSession=nil,_soulTrialState=nil,_soulEchoQueue={},_soulFerryQueue={},lastForgeMatGatherCheck=0,lastMerchantSuppliesAt=0,merchantSuppliesResetAt=0,_needLooseGate=false,
+_needUndyingGate=false,_needLawThunder=false,lastPathCheck=0,lastTicketCheck=0,lastForgeCheck=0,lastMiningCheck=0,lastSoulProjCheck=0,lastGhostMarketCheck=0,lastWinterCheck=0,lastSectShopCheck=0,lastFallenRiftCheck=0,lastSoulCultCheck=0,chestCfgVer=(_prevSt and tonumber(_prevSt.chestCfgVer))or 2,bossHuntMode=(_prevSt and(_prevSt.bossHuntMode=="Selected"or _prevSt.bossHuntMode=="Missing"))and _prevSt.bossHuntMode or "Selected",
+bossIncludeCave=not(_prevSt and _prevSt.bossIncludeCave==false),bossFilter=_prevSt and type(_prevSt.bossFilter)=="table"and _prevSt.bossFilter or nil,_bossSpawnDirty=false,_chestSpawnDirty=false,qiPillChoice=_prevSt and _prevSt.qiPillChoice or "Auto",bodyPillChoice=_prevSt and _prevSt.bodyPillChoice or "Auto",pillFallbackAuto=(_prevSt and _prevSt.pillFallbackAuto==true)or false,pillInvCache=_prevSt and _prevSt.pillInvCache or nil,
+pillInvCacheAt=0,pillFallbackActive={},endgameStatMode=_prevSt and _prevSt.endgameStatMode or "Auto",endgameQiStation=_prevSt and _prevSt.endgameQiStation or "Auto",endgameBodyStation=_prevSt and _prevSt.endgameBodyStation or "Auto",endgameConfigRev=0,chestCollectAll=not(_prevSt and _prevSt.chestCollectAll==false),chestIncludeGuarded=not(_prevSt and _prevSt.chestIncludeGuarded==false),chestFilter={
+T1=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T1==false),T2=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T2==false),T3=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T3==false),T4=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T4==false),T5=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T5==false),
+Buried=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.Buried==false),},bossSafetyVersion=5,chestCooldowns={},lastChestCheck=0,bossDeaths=_prevSt and _prevSt.bossDeaths or{},bossHuntCooldowns=_prevSt and _prevSt.bossHuntCooldowns or{},bossRecovery=(_prevSt and _prevSt.bossRecovery and not _prevSt.bossRecovery.targetQi)and _prevSt.bossRecovery or nil,combatRetryAfter=0,
+savedShrineId=_curLp and _curLp:GetAttribute("SpawnShrine")or nil,savedShrinePos=nil,statusText="Starting...",questText="-",objText="-",swingId=1000,comboIdx=0,lastMerchantCheck=0,lastMerchantStonesSnap=0,lastMerchantMinMissingCost=25000,lastMerchantManualResetAt=0,lastPillCheck=0,lastPillPauseReq={},autoPausedByScript={},lastStationActionAt=0,isToolTraining=false,toolTrainingStat=nil,lastRewardCheck=0,lastAutoBtCheck=0,lastTitleCheck=0,
+lastTitleFetchAt=0,lastTitleRemoteAt=0,lastTitleContext=nil,lastTitleTargetKey=nil,lastDomainToggleAt=0,lastBloodlineCheck=0,lastBloodlineContext=nil,lastRecoverMaint=0,lastRecoverChest=0,lastCharSpawnAt=os.clock(),lastHurtAt=0,lastShrineTravelAt=0,comboShrineTargetId=nil,lastSteleAttempt=0,lastBossHunt=0,flightCheckedAt=0,flightSkillId=nil,flightSkills=nil,dashSkillId="QiDash",lastSkillUse={},skippedQuests={},stationLockCooldown={},
+stationSkipUntil={},conns={},hurtConn=nil,lastAptRoll=nil,activeTrial=nil,circuitTrialActive=false,mobTells={},combatBlocking=false,lastParrySuccessAt=0,ownedGoldenBell=false,skillMeta=nil,rootAnywhereUnlocked=nil,rootAnywhereCheckedAt=0,lastSmartRespawnAt=0,respawnTeleporting=false,loopGen=0,lastLoopBeat=0,btCache=nil,questStateCache=nil,questStateCacheAt=0,lastBlessingAttempt=0,lastSectCheck=0,lastMiscCheck=0,lastRefineCheck=0,lastMaintAt=0,
+lastAntiAfkPulseAt=0,antiAfkPulseCount=0,}
 local function isInTrialOrBreakthrough()if lp:GetAttribute("IsBreakingThrough")==true then return true end local ibt=lp:GetAttribute("InBreakthroughTrial")if ibt~=nil and ibt~=false and ibt~=""then return true end
 if lp:GetAttribute("InHeartDemonArena")~=nil then return true end
 if lp:GetAttribute("InYanluoArena")~=nil then return true end
@@ -228,9 +229,11 @@ timeoutThread=task.delay(lim,function()timedOut=true
 wake()end)yielded=true
 coroutine.yield()if timeoutThread and not timedOut then pcall(task.cancel,timeoutThread)end
 end
-if not done then
+if not done then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD and state.running then pcall(gD,"SYS","REMOTE_TIMEOUT",{r=remote.Name,to=tonumber(timeout)or 5.5})end
 return false,state.running and "timeout"or "stopped"end
-if not ok then
+if not ok then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"SYS","REMOTE_ERR",{r=remote.Name,err=tostring(res[2]):sub(1,140)})end
 return false,res[2]end
 return true,table.unpack(res,2,res.n)end
 local function invalidateBreakthroughCache()state.btCache=nil
@@ -851,7 +854,9 @@ return
 end
 end
 table.insert(state.stuckPockets,{pos=pos,untilAt=now+25})if #state.stuckPockets>16 then
-table.remove(state.stuckPockets,1)end
+table.remove(state.stuckPockets,1)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"MOVE","STUCK_POCKET",{pos=pos,status=tostring(state.statusText or "")})end
 end
 local function hasGeometryOverlap(pos,_wallExclude,char,partRad,caveMarginBump,tightTerrain)local c=char or lp.Character
 if not pos or not c then return false end local ov=OverlapParams.new()ov.FilterType=Enum.RaycastFilterType.Exclude
@@ -1609,11 +1614,11 @@ end)()
 -- ===== part 3: toc_part3.lua =====
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local Players,ReplicatedStorage=game:GetService("Players"),game:GetService("ReplicatedStorage")
+local HttpService,Players,ReplicatedStorage=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage")
 local R,Remotes,SEA_Y,clearFlightAttrs,closeShrinePanel,ensureFlight,getChar,getDangerMobs,getShrineCatalog,getSpawnShrineInfo=E.R,E.Remotes,E.SEA_Y,E.clearFlightAttrs,E.closeShrinePanel,E.ensureFlight,E.getChar,E.getDangerMobs,E.getShrineCatalog,E.getSpawnShrineInfo
-local isCavePos,isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isYellowSpringsPos=E.isCavePos,E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isYellowSpringsPos
-local lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,sphereCollidable,state,syncAutoPausePills,toVec3=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.sphereCollidable,E.state,E.syncAutoPausePills,E.toVec3
-local touchLoopBeat=E.touchLoopBeat
+local isActivelyTraining,isCavePos,isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isActivelyTraining,E.isCavePos,E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
+local isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,sphereCollidable,state,syncAutoPausePills=E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.sphereCollidable,E.state,E.syncAutoPausePills
+local toVec3,touchLoopBeat=E.toVec3,E.touchLoopBeat
 local function trySmartRespawnReturn(dest,stopCond)if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
 if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end
 if not Players.CharacterAutoLoads then return false end
@@ -1702,6 +1707,161 @@ state.statusText=prevStatus local okRespawn=newChar~=nil and newHrp~=nil and new
 state.comboShrineTargetId=okRespawn and comboTargetId or nil
 return okRespawn
 end
+local DIAG_MAX_BYTES=100*1024*1024
+local function diagGetPaths()if isfolder and pcall(function()return isfolder("dex-explorer/bridge-files")end)and isfolder("dex-explorer/bridge-files")then
+return "dex-explorer/bridge-files/toc_diag.jsonl","dex-explorer/bridge-files/toc_diag.prev.jsonl"end
+if isfile and pcall(function()return isfile("dex-explorer/bridge-files/toc_auto_quest.lua")end)and isfile("dex-explorer/bridge-files/toc_auto_quest.lua")then
+return "dex-explorer/bridge-files/toc_diag.jsonl","dex-explorer/bridge-files/toc_diag.prev.jsonl"end
+return "toc_diag.jsonl","toc_diag.prev.jsonl"end
+local function diagFmtPos(v)if typeof(v)=="Vector3"then
+return{math.floor(v.X+0.5),math.floor(v.Y+0.5),math.floor(v.Z+0.5)}end
+return nil
+end
+local function diagDetectZone(pos)if lp:GetAttribute("InFallenRift")==true or(pos and pos.X>14000)then return "FallenRift"end
+if pos and isYellowSpringsPos(pos)then return "YellowSprings"end
+if pos and isCavePos(pos)then return "NineBendsGrotto"end
+if pos and isInsideSectHall(pos)then return "SectHall"end
+if lp:GetAttribute("InSmithy")==true then return "Smithy"end
+return "Surface"end
+local function diagFindBlocker(pos,lookDir)if typeof(pos)~="Vector3"then return nil end local char=lp.Character
+ local rp=RaycastParams.new()rp.FilterType=Enum.RaycastFilterType.Exclude
+rp.IgnoreWater=true local ex={}if char then table.insert(ex,char)end local w1=workspace:FindFirstChild("World1")local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")if am then table.insert(ex,am)end
+rp.FilterDescendantsInstances=ex local dirs={lookDir and lookDir.Magnitude>0.1 and(lookDir.Unit*9)or Vector3.new(0,0,-9),Vector3.new(8,0,0),Vector3.new(-8,0,0),Vector3.new(0,0,8),Vector3.new(0,0,-8),Vector3.new(0,8,0),}local bestName,bestDist=nil,999
+for _,dv in ipairs(dirs)do local hit=workspace:Raycast(pos+Vector3.new(0,1.5,0),dv,rp)if hit and hit.Instance and hit.Instance.CanCollide and hit.Distance<bestDist then local nm=hit.Instance.Name
+if nm~="LocalWaterRunningSupport"and nm~="LocalAirWalkSupport"then
+bestDist=hit.Distance local okF,full=pcall(function()return hit.Instance:GetFullName()end)bestName=(okF and full or nm):gsub("^Workspace%.World1%.","W1.")end
+end
+end
+return bestName and string.format("%s (%.1fm)",bestName,bestDist)or nil
+end
+local function diagEnsureState()if type(state._diag)~="table"then local pMain=diagGetPaths()local initBytes=0
+if isfile and readfile then
+pcall(function()if isfile(pMain)then local okR,content=pcall(readfile,pMain)if okR and type(content)=="string"then initBytes=#content end
+end
+end)end
+state._diag={startedAt=os.clock(),buf={},lastFlush=os.clock(),fileBytes=initBytes,counts={},hotspots={},recent={},phases={},curPhase=nil,curPhaseAt=os.clock(),lastPos=nil,stillSince=os.clock(),lastIdleLog=0,lastEventText="Ready",dedupAt={},}end
+return state._diag
+end
+local function diagFlush(force)local d=diagEnsureState()if #d.buf==0 then return end local now=os.clock()if not force and #d.buf<20 and now-(d.lastFlush or 0)<3.0 then return end
+d.lastFlush=now local chunk=table.concat(d.buf,"\n").."\n"d.buf={}if not writefile then return end local pMain,pPrev=diagGetPaths()pcall(function()if(d.fileBytes or 0)+#chunk>=DIAG_MAX_BYTES then
+if isfile and isfile(pMain)and readfile then
+pcall(function()if delfile and isfile(pPrev)then delfile(pPrev)end
+end)if d.fileBytes<=25*1024*1024 then
+pcall(function()writefile(pPrev,readfile(pMain))end)end
+end
+writefile(pMain,chunk)d.fileBytes=#chunk
+elseif appendfile and isfile and isfile(pMain)then
+appendfile(pMain,chunk)d.fileBytes=(d.fileBytes or 0)+#chunk
+else local prev=(isfile and readfile and isfile(pMain))and(select(2,pcall(readfile,pMain))or "")or ""if type(prev)~="string"then prev=""end
+writefile(pMain,prev..chunk)d.fileBytes=#prev+#chunk
+end
+end)end
+local function diagLog(cat,kind,data)if state.autoDiagLog==false then return end local d=diagEnsureState()
+ local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
+if minGap>0 and now-(d.dedupAt[dk]or 0)<minGap then return end
+d.dedupAt[dk]=now local _,_,hrp=getChar()local curPos=(type(data)=="table"and typeof(data.pos)=="Vector3")and data.pos or(hrp and hrp.Position or nil)local zone=diagDetectZone(curPos)local blocker=nil
+if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"then
+blocker=diagFindBlocker(curPos,hrp and hrp.CFrame.LookVector or nil)end local rec={ts=os.date("!%H:%M:%S"),up=math.floor((now-d.startedAt)*10)/10,cat=cat,kind=kind,zone=zone,pos=diagFmtPos(curPos),fly=isFlyingNow(),blk=blocker,}if type(data)=="table"then
+for k,v in pairs(data)do
+if k~="pos"then
+if typeof(v)=="Vector3"then
+rec[k]=diagFmtPos(v)elseif type(v)=="number"or type(v)=="string"or type(v)=="boolean"then
+rec[k]=v
+end
+end
+end
+end
+d.counts[kind]=(d.counts[kind]or 0)+1
+d.counts["_cat_"..tostring(cat)]=(d.counts["_cat_"..tostring(cat)]or 0)+1 local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
+if kind~="ACTIVITY_PHASE"and kind~="WARP_OK"then
+table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,48))or(rec.err and(" — "..tostring(rec.err):sub(1,48))or "")))if #d.recent>30 then table.remove(d.recent,1)end
+end
+if curPos and(kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL")then local matched=nil
+for _,hs in ipairs(d.hotspots)do
+if hs.zone==zone and(hs.v3-curPos).Magnitude<=20 then
+matched=hs
+break
+end
+end
+if matched then
+matched.count=matched.count+1
+if blocker and not matched.blk then matched.blk=blocker end
+matched.lastStatus=tostring(rec.status or state.statusText or "")matched.lastKind=kind
+elseif #d.hotspots<40 then
+table.insert(d.hotspots,{v3=curPos,zone=zone,count=1,blk=blocker,lastKind=kind,lastStatus=tostring(rec.status or state.statusText or ""),})end
+end local okJ,line=pcall(function()return HttpService:JSONEncode(rec)end)if okJ and type(line)=="string"then
+table.insert(d.buf,line)if #d.buf>=20 or kind=="WATCHDOG_RESTART"or kind=="LUA_ERR"then
+diagFlush(true)end
+end
+end
+local function diagClassifyPhase()if not state.autoQuest then return "Paused"end
+if isInTrialOrBreakthrough()then return "Breakthrough"end
+if lp:GetAttribute("InFallenRift")==true then return "FallenRift"end local st=tostring(state.statusText or ""):lower()if st:find("training")or st:find("pre-farming")or isActivelyTraining()then return "Train"end
+if st:find("fighting")or st:find("boss")or st:find("hunting")or st:find("replay")or state.activeFightMob then return "Boss/Combat"end
+if st:find("smithy")or st:find("forge")or st:find("smelt")or st:find("refine")or st:find("mend")then return "Smithy"end
+if st:find("mining")or st:find("vein")or st:find("ore")then return "Mining"end
+if st:find("chest")then return "Chests"end
+if st:find("merchant")or st:find("ghost")or st:find("winter")or st:find("shop")then return "Shops"end
+if st:find("soul")then return "Soul"end
+if st:find("heading")or st:find("moving")or st:find("entering")or st:find("returning")or st:find("shrine")or st:find("void")then return "Travel"end
+return "Other"end
+local function diagSampleWatchdog()local d=diagEnsureState()local now=os.clock()local ph=diagClassifyPhase()if d.curPhase and d.curPhase~=ph then local dt=now-(d.curPhaseAt or now)d.phases[d.curPhase]=(d.phases[d.curPhase]or 0)+dt
+if dt>=4.0 and state.autoDiagLog~=false then
+diagLog("SYS","ACTIVITY_PHASE",{phase=d.curPhase,next=ph,sec=math.floor(dt*10)/10})end
+d.curPhase=ph
+d.curPhaseAt=now
+elseif not d.curPhase then
+d.curPhase=ph
+d.curPhaseAt=now
+end local _,hum,hrp=getChar()if state.autoDiagLog~=false and state.autoQuest and hrp and hum and hum.Health>0
+and not isActivelyTraining()and not isInTrialOrBreakthrough()and lp:GetAttribute("CurrentTrainingStation")==nil then local stL=tostring(state.statusText or ""):lower()local isMovingIntent=stL:find("heading")or stL:find("moving")or stL:find("entering")or stL:find("returning")or stL:find("visiting")or stL:find("shrine")or stL:find("crossing")if isMovingIntent then
+if not d.lastPos or(hrp.Position-d.lastPos).Magnitude>=2.5 then
+d.lastPos=hrp.Position
+d.stillSince=now
+elseif now-(d.stillSince or now)>=6.0 and now-(d.lastIdleLog or 0)>=8.0 then
+d.lastIdleLog=now
+diagLog("MOVE","IDLE_STALL",{pos=hrp.Position,stillSec=math.floor((now-d.stillSince)*10)/10,status=tostring(state.statusText or ""),})end
+else
+d.lastPos=hrp.Position
+d.stillSince=now
+end
+end
+diagFlush(false)end
+local function diagClear()local d=diagEnsureState()d.buf={}d.counts={}d.hotspots={}d.recent={}d.phases={}d.startedAt=os.clock()d.curPhaseAt=os.clock()d.fileBytes=0
+d.lastEventText="Cleared"local pMain,pPrev=diagGetPaths()if writefile then
+pcall(writefile,pMain,"")end
+if delfile and isfile then
+pcall(function()if isfile(pPrev)then delfile(pPrev)end end)end
+end
+local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local lines={
+string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
+string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
+for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
+if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
+totalPh+=dt
+end
+if totalPh>0 then local pList={}for k,v in pairs(phCopy)do table.insert(pList,{k =k,v =v})end
+table.sort(pList,function(a,b)return a.v>b.v end)
+ local pParts={}for _,it in ipairs(pList)do
+table.insert(pParts,string.format("%s %.0fs (%.0f%%)",it.k,it.v,100*it.v/totalPh))end
+table.insert(lines,"PHASES: "..table.concat(pParts," | "))end
+if #(d.hotspots or{})>0 then local hsList={table.unpack(d.hotspots)}table.sort(hsList,function(a,b)return a.count>b.count end)table.insert(lines,"[TOP STUCK / FAIL HOTSPOTS]")for i =1,math.min(#hsList,10)do
+ local hsItem=hsList[i]table.insert(lines,string.format("  #%d x%d [%s] (%d,%d,%d) %s | blk=%s | %s",i,hsItem.count,hsItem.zone,math.floor(hsItem.v3.X),math.floor(hsItem.v3.Y),math.floor(hsItem.v3.Z),tostring(hsItem.lastKind),tostring(hsItem.blk or "none"),tostring(hsItem.lastStatus):sub(1,50)))end
+end
+if #(d.recent or{})>0 then
+table.insert(lines,"[RECENT ANOMALIES]")local sIdx=math.max(1,#d.recent-11)for i =sIdx,#d.recent do
+table.insert(lines,"  "..d.recent[i])end
+end
+return table.concat(lines,"\n")end
+do local gEnvD=getgenv and getgenv().__TocEnv
+if gEnvD then
+gEnvD.diagLog=diagLog
+gEnvD.diagFlush=diagFlush
+gEnvD.diagClear=diagClear
+gEnvD.diagBuildSummary=diagBuildSummary
+gEnvD.diagSampleWatchdog=diagSampleWatchdog
+end
+end
 local function getPromptPos(pr)if not pr or not pr.Parent then return nil end
 if pr.Parent:IsA("BasePart")then return pr.Parent.Position end
 if pr.Parent:IsA("Attachment")then return pr.Parent.WorldPosition end
@@ -1787,7 +1947,7 @@ break
 end
 hmN:MoveTo(hrpN.Position+hrpN.CFrame.LookVector*12)task.wait(0.08)end
 state.statusText=prevStatus
-return jumped
+diagLog("MOVE",jumped and "WARP_OK"or "WARP_MISS",{warp="VoidTear",destId=tostring(bestId),sec=math.floor((os.clock()-t0)*100)/100,})return jumped
 end
 local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
 state.comboShrineTargetId=nil
@@ -1869,7 +2029,7 @@ state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invo
 state.lastShrineTravelAt=os.clock()task.wait(0.15)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
 state.lastHurtAt=os.clock()end
 state.statusText=prevStatus
-return okTravel
+diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
 end
 local function findEscapePoint(pos,goalPos,wallExclude,groundExclude,inCave,wantAir,char)local bestPt,bestScore=nil,-math.huge local goalFlat=goalPos and Vector3.new(goalPos.X-pos.X,0,goalPos.Z-pos.Z)local goalDir=(goalFlat and goalFlat.Magnitude>0.5)and goalFlat.Unit or Vector3.new(1,0,0)local yOffs=wantAir and{0,12,24,-8}or(inCave and{0,6,-4}or{0,8,-4})
  local cardDirs={Vector3.new(5.5,0,0),Vector3.new(-5.5,0,0),Vector3.new(0,0,5.5),Vector3.new(0,0,-5.5)}for _,rad in ipairs({10,18,30})do
@@ -1976,7 +2136,8 @@ end
 end
 return true,bestLand
 end
-E.analyzePhaseStrategy,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.invokeShrineActionAt,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=analyzePhaseStrategy,findEscapePoint,findOpenLandingNearRoof,getPromptPos,invokeShrineActionAt,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
+E.analyzePhaseStrategy,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagSampleWatchdog,E.findEscapePoint,E.findOpenLandingNearRoof=analyzePhaseStrategy,diagBuildSummary,diagClear,diagFlush,diagLog,diagSampleWatchdog,findEscapePoint,findOpenLandingNearRoof
+E.getPromptPos,E.invokeShrineActionAt,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=getPromptPos,invokeShrineActionAt,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
 
 end)()
 -- ===== part 4: toc_part4.lua =====
@@ -1988,7 +2149,7 @@ local computeCaveWaypoints,computeGridPath,ensureFlight,ensureWaterRunning,findE
 local isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry=E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry
 local leaveStation,lp,maybeAutoCaveFlightFloatingSword,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround,scanBestDirection=E.leaveStation,E.lp,E.maybeAutoCaveFlightFloatingSword,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround,E.scanBestDirection
 local sphereCollidable,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
-local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
+local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local _tStart=os.clock()local _,_,_hrp0=getChar()local _pStart=_hrp0 and _hrp0.Position or nil local function _runTravel()local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
 if not state.running or not state.autoQuest then return false end local wt=os.clock()while state.running and state.autoQuest and(not ProximityPromptService.Enabled)and os.clock()-wt<15 do
 task.wait(0.1)end local char,hum,hrp=getChar()if not hrp then return false end
 if state.combatBlocking or lp:GetAttribute("IsBlocking")==true or lp:GetAttribute("Skill_Block_Active")==true then
@@ -2764,6 +2925,13 @@ task.wait(0.04)end
 end
 end
 rescueIfUnderground(dest)return arrived
+end local _okT=_runTravel()local _elT=os.clock()-_tStart local _,_,_hrpEnd=getChar()local _endPos=_hrpEnd and _hrpEnd.Position or nil local _distLeft=(_endPos and typeof(dest)=="Vector3")and math.floor((_endPos-dest).Magnitude)or-1 local _stoppedByCaller=(stopCond and stopCond()==true)or not state.running or not state.autoQuest local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD and not _stoppedByCaller then
+if not _okT then
+pcall(gD,"MOVE","TRAVEL_FAIL",{pos=_endPos or _pStart,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,status=tostring(state.statusText or ""),})elseif _elT>=14.0 then
+pcall(gD,"MOVE","TRAVEL_SLOW",{pos=_endPos,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,status=tostring(state.statusText or ""),})end
+end
+return _okT
 end
 E.travelTo=travelTo
 
@@ -5990,9 +6158,9 @@ local BOSS_DROP_DEFS,CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_
 local autoOptimizeRoots,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget=E.autoOptimizeRoots,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget
 local clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,equipBestManual,equipBestRoots,fireSwordManifestVolley=E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.equipBestManual,E.equipBestRoots,E.fireSwordManifestVolley
 local getBreakthroughInfoCached,getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,hasReadyMapChest,isBossMob,isBossSelected,isCavePos=E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.hasReadyMapChest,E.isBossMob,E.isBossSelected,E.isCavePos
-local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor
-local resolvePath,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,toVec3=E.resolvePath,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.toVec3
-local touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
+local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm
+local rayFloor,resolvePath,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills=E.rayFloor,E.resolvePath,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills
+local toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
 local function gatherHerbs(stopCond)leaveStation()local folder=workspace.World1:FindFirstChild("SpiritHerbs")if not folder then return false end
 while state.running and state.autoQuest and not(stopCond and stopCond())do
 touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local bestHerb,bestPrompt,bestPos,bestDist=nil,nil,nil,math.huge
@@ -6337,7 +6505,7 @@ end)if not trained then task.wait(2)end
 end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
 "autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoBiSForge","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop","autoFallenRift","autoSoulCultivation","autoVoidTear","autoRelics","autoEvolveBloodlines",
-"autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3",}
+"autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
@@ -6418,8 +6586,8 @@ if not mHrp or not mHrp.Parent then return false,nil end local fl=rayFloor(mHrp.
  local flY=fl and fl.Position.Y or nil
 return(flY==nil)or(mHrp.Position.Y-flY>10.5),flY
 end
-local function stepCombatAirSteer(hrp,hm,pos,meleeDist,gEx)if not hrp or not hm or not isFlyingNow()then return false end local delta=pos-hrp.Position
- local dist3D=delta.Magnitude local flatDist=Vector2.new(delta.X,delta.Z).Magnitude local predDy=pos.Y-(hrp.Position.Y+hrp.AssemblyLinearVelocity.Y*0.12)local isBoosting=lp:GetAttribute("IsFlightBoosting")==true local wantBoost=lp:GetAttribute("DangerNoBoost")~=true and(dist3D>36 or(isBoosting and dist3D>24))lp:SetAttribute("FlightBoostHeld",wantBoost and true or nil)if predDy>3.4 then
+local function stepCombatAirSteer(hrp,hm,pos,meleeDist,gEx,boostThresh)if not hrp or not hm or not isFlyingNow()then return false end local delta=pos-hrp.Position
+ local dist3D=delta.Magnitude local flatDist=Vector2.new(delta.X,delta.Z).Magnitude local predDy=pos.Y-(hrp.Position.Y+hrp.AssemblyLinearVelocity.Y*0.12)local isBoosting=lp:GetAttribute("IsFlightBoosting")==true local bOn=boostThresh or 36 local bOff=math.max(20,bOn-12)local wantBoost=lp:GetAttribute("DangerNoBoost")~=true and(dist3D>bOn or(isBoosting and dist3D>bOff))lp:SetAttribute("FlightBoostHeld",wantBoost and true or nil)if predDy>3.4 then
 lp:SetAttribute("FlightUpHeld",true)lp:SetAttribute("FlightDownHeld",nil)elseif predDy<-3.4 then local flBelow=gEx and rayFloor(hrp.Position+Vector3.new(0,1.5,0),-18,gEx)or nil local descLeadY=hrp.Position.Y+math.min(0,hrp.AssemblyLinearVelocity.Y)*0.20
 if not flBelow or(descLeadY>flBelow.Position.Y+7.5 and hrp.Position.Y>flBelow.Position.Y+7.0)then
 lp:SetAttribute("FlightUpHeld",nil)lp:SetAttribute("FlightDownHeld",true)else
@@ -6463,9 +6631,19 @@ wantCave=true
 elseif isCavePos(toVec3(obj.targetPosition))then
 wantCave=true
 end
-if wantCave and not isInCaveNow()then
+if wantCave and not isInCaveNow()then local targetV=toVec3(obj.targetPosition)local deepShortcutOk=false
+if targetV and targetV.X<-24250 and not isYellowSpringsPos(targetV)and state.autoFastTravel then local gEnvS=getgenv and getgenv().__TocEnv
+if gEnvS and gEnvS.ensureYellowSpringsState then
+if gEnvS.ensureYellowSpringsState(true,stopCond)and gEnvS.ensureYellowSpringsState(false,stopCond)then local _,_,hrpS=getChar()if hrpS and isCavePos(hrpS.Position)and not isYellowSpringsPos(hrpS.Position)then
+deepShortcutOk=true
+end
+end
+end
+end
+if not deepShortcutOk then
 autoSaveNearestShrine(CAVE_ENTRANCE_POS,850)if not ensureCaveState(true,stopCond)then
 stopCombatBuffs()task.wait(0.8)return
+end
 end
 elseif not wantCave and isInCaveNow()then
 if not ensureCaveState(false,stopCond)then
@@ -6587,7 +6765,11 @@ stopCombatBuffs()return false
 end
 if os.clock()-lastBuffCheck>=3 then
 lastBuffCheck=os.clock()ensureCombatBuffs(true,mHum,false,pathFocus)end local burst=previousMaxHealth==hum.MaxHealth and previousHealth-hum.Health or 0
-previousHealth,previousMaxHealth=hum.Health,hum.MaxHealth local evMeter=tonumber(lp:GetAttribute("EvasiveMeter"))or 0
+previousHealth,previousMaxHealth=hum.Health,hum.MaxHealth
+if burst>=hum.MaxHealth*0.18 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"COMBAT","HEAVY_HIT",{mob=tostring(mob:GetAttribute("MobId")or mob.Name),dmgPct=math.floor((burst/math.max(1,hum.MaxHealth))*1000)/10,hpPct=math.floor((hum.Health/math.max(1,hum.MaxHealth))*1000)/10,dist=mHrp and math.floor((hrp.Position-mHrp.Position).Magnitude)or-1,blk=lp:GetAttribute("IsBlocking")==true,kite=aerialKite==true,})end
+end local evMeter=tonumber(lp:GetAttribute("EvasiveMeter"))or 0
 if R.Evasive and evMeter>=1 and(lp:GetAttribute("ParryStaggered")==true
 or lp:GetAttribute("GuardBroken")==true or burst>=hum.MaxHealth*0.22)then
 pcall(function()R.Evasive:FireServer("Use")end)end
@@ -6598,8 +6780,10 @@ if hum.Health<hum.MaxHealth*lowHpThresh
 or(not aerialKite and burst>=hum.MaxHealth*burstThresh and hum.Health<hum.MaxHealth*0.68)or stalled then
 setCombatAirAim(nil)if not aerialKite and isFlyingNow()then ensureFlight(false)end
 setCombatBlock(false)if not stalled then tryGoldenBell(hum,1.0,os.clock())end
-state.statusText=stalled and "Boss took no damage (25s) - resetting"or "Low HP - kiting & poking..."local gEx=getCombatGroundExclude(char,mob)if stalled then local awayDir=(hrp.Position-mHrp.Position)local flatAway=Vector3.new(awayDir.X,0,awayDir.Z)local dirUnit=flatAway.Magnitude>0.1 and flatAway.Unit or Vector3.new(1,0,0)local retreatPos=hrp.Position+dirUnit*44 local safePt=safeCombatGroundPos(hrp.Position,retreatPos,gEx,{char,mob})
-if safePt then
+state.statusText=stalled and "Boss took no damage (25s) - resetting"or "Low HP - kiting & poking..."local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"COMBAT",stalled and "BOSS_STALL"or "BOSS_RETREAT",{mob=tostring(mob:GetAttribute("MobId")or mob.Name),hpPct=math.floor((hum.Health/math.max(1,hum.MaxHealth))*1000)/10,bossPct=math.floor((mHum.Health/math.max(1,mHum.MaxHealth))*1000)/10,kite=aerialKite==true,})end local gEx=getCombatGroundExclude(char,mob)if stalled then local awayDir=(hrp.Position-mHrp.Position)local flatAway=Vector3.new(awayDir.X,0,awayDir.Z)
+ local dirUnit=flatAway.Magnitude>0.1 and flatAway.Unit or Vector3.new(1,0,0)local retreatPos=hrp.Position+dirUnit*44 local safePt=safeCombatGroundPos(hrp.Position,retreatPos,gEx,{char,mob})if safePt then
 hrp.AssemblyLinearVelocity=Vector3.zero
 hrp.CFrame=CFrame.lookAt(safePt,Vector3.new(mHrp.Position.X,safePt.Y,mHrp.Position.Z))else
 travelTo(retreatPos,stopCond)end
@@ -6671,6 +6855,9 @@ desired=pickClearApproachPos(mHrp.Position,meleeDist,nil,nil,-mHrp.CFrame.LookVe
  local distToBoss=Vector2.new(mHrp.Position.X-hrp.Position.X,mHrp.Position.Z-hrp.Position.Z).Magnitude local distToPos=(hrp.Position-pos).Magnitude local aimV=mHrp.Position-hrp.Position local distToMob3D=aimV.Magnitude local vertGap=math.abs(pos.Y-hrp.Position.Y)if airHover then
 if dangerous then tryGoldenBell(hum,0.65,now)end
 if not isFlyingNow()then
+if aerialKite and engaged then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","AERIAL_KITE_DROP",{mob=mobIdStr,dist=math.floor(distToMob3D)})end
+end
 ensureFlight(true)end
 if distToMob3D>450 then
 setCombatAirAim(nil)local chaseHandover=false local chaseOk=travelTo(pos,function()if readyHum.Health<=0 or stopCond()or not mob.Parent or mHum.Health<=0 then return true end local _,_,rNow=getChar()if rNow~=nil and isFlyingNow()and(mHrp.Position-rNow.Position).Magnitude<=300 then
@@ -6684,13 +6871,13 @@ state.bossHuntCooldowns[tostring(mob:GetAttribute("MobId")or mob.Name)]=os.clock
 end
 stopCombatBuffs()return false
 end
-elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(aerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,aerialKite and 14 or meleeDist,gEx)if aerialKite then
+elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(aerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,aerialKite and 14 or meleeDist,gEx,aerialKite and 60 or nil)if aerialKite then
 if distToMob3D<=105 then
 engaged=true
 if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
 and now-(state.lastSkillUse["FloatingSword"]or 0)>1.5 then
 castSkillFast("FloatingSword",mHrp.Position,mHrp)end
-fireSwordManifestVolley(now,mHrp,atkSt)if not bossBlocking then
+fireSwordManifestVolley(now,mHrp,atkSt)if not bossBlocking and lp:GetAttribute("IsFlightBoosting")~=true then
 tryRangedPoke(hrp,mHrp,now,0.35,true)end
 end
 elseif lp:GetAttribute("IsFlightBoosting")~=true then
@@ -8040,7 +8227,11 @@ if isInFallenRiftNow()then break end local msg=tostring(r2 or r1 or ""):lower()i
 if attempt<3 then
 state.statusText="Fallen Rift: Waiting hurt-lock to enter..."task.wait(2.0)end
 end
-if not isInFallenRiftNow()then return false end
+if not isInFallenRiftNow()then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","RIFT_ENTER_FAIL",{status=tostring(state.statusText or "")})end
+return false
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","RIFT_ENTER",{ok=true})end
 end local didWork=false local riftDeadline=os.clock()+1200 local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
 while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<riftDeadline do
 touchLoopBeat()local bossUp,bossId=hasLiveFallenRiftBoss()if bossUp and fightFn then
@@ -8623,7 +8814,15 @@ bBis.Activated:Connect(function()runManualU1(function()local prevB=state.autoBiS
 state.autoBiSForge=true
 runForgeUpgradeCycle(true)state.autoBiSForge=prevB
 end)end)local bShop=mkBtn(rAct2,2,"Smart Shops",24,Color3.fromRGB(54,122,134),nil,10)bShop.Size=UDim2.new(0.333,-3,1,0)bShop.Activated:Connect(function()runManualU1(function()pcall(checkMerchantForManuals,true)pcall(autoClaimSectFree)pcall(runGhostMarketBuyer,true)pcall(runWinterFortuneCycle,true)end)end)local bSoul=mkBtn(rAct2,3,"Soul Cult",24,Color3.fromRGB(92,74,152),nil,10)bSoul.Size=UDim2.new(0.333,-3,1,0)
-bSoul.Activated:Connect(function()runManualU1(function()runSoulCultivationCycle(true)end)end)local rAct3=mkRow(pg,nxt(),24)local bGather=mkBtn(rAct3,1,"Gather Forge Mats Now (Silk/Wood/Hide/Smelt)",24,Color3.fromRGB(48,126,94),nil,10)bGather.Size=UDim2.new(1,0,1,0)bGather.Activated:Connect(function()runManualU1(function()runForgeMatGatherCycle(true)end)end)task.defer(function()if pg.Parent then pg.CanvasPosition=prevPos end
+bSoul.Activated:Connect(function()runManualU1(function()runSoulCultivationCycle(true)end)end)local rAct3=mkRow(pg,nxt(),24)local bGather=mkBtn(rAct3,1,"Gather Forge Mats Now (Silk/Wood/Hide/Smelt)",24,Color3.fromRGB(48,126,94),nil,10)bGather.Size=UDim2.new(1,0,1,0)bGather.Activated:Connect(function()runManualU1(function()runForgeMatGatherCycle(true)end)end)local dSt=state._diag local dc=(dSt and dSt.counts)or{}
+ local szKB=math.floor((((dSt and dSt.fileBytes)or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2fMB",szKB/1024)or string.format("%.1fKB",szKB)mkLbl(pg,nxt(),"Movement & Diagnostics Log (JSONL 100MB Auto-Rotate):",20,nil,Color3.fromRGB(245,214,145),true)local diagSummaryTxt=string.format("Stuck: %d | Stall: %d | Fail: %d | Err: %d | File: %s\nLast: %s",dc.STUCK_POCKET or 0,dc.IDLE_STALL or 0,dc.TRAVEL_FAIL or 0,
+(dc.LUA_ERR or 0)+(dc.REMOTE_ERR or 0)+(dc.REMOTE_TIMEOUT or 0),szStr,tostring((dSt and dSt.lastEventText)or "Ready"):sub(1,60))mkLbl(pg,nxt(),diagSummaryTxt,32,Color3.fromRGB(30,32,42),Color3.fromRGB(195,225,255),true)local rDiag=mkRow(pg,nxt(),24)local logOn=state.autoDiagLog~=false local bLogTog=mkBtn(rDiag,1,"Log: "..(logOn and "ON"or "OFF"),24,logOn and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82),nil,10)
+bLogTog.Size=UDim2.new(0.30,-2,1,0)bLogTog.Activated:Connect(function()state.autoDiagLog=not(state.autoDiagLog~=false)saveUserSettings();buildUpdate1Tab(false)end)local bLogCopy=mkBtn(rDiag,2,"Copy Summary",24,Color3.fromRGB(58,96,142),nil,10)bLogCopy.Size=UDim2.new(0.42,-2,1,0)bLogCopy.Activated:Connect(function()local gD=getgenv and getgenv().__TocEnv local txt=(gD and gD.diagBuildSummary and gD.diagBuildSummary())or "No log data yet"
+if setclipboard then
+pcall(setclipboard,txt)bLogCopy.Text="Copied!"task.delay(1.2,function()if bLogCopy and bLogCopy.Parent then bLogCopy.Text="Copy Summary"end end)end
+end)local bLogClr=mkBtn(rDiag,3,"Clear Log",24,Color3.fromRGB(125,58,62),nil,10)bLogClr.Size=UDim2.new(0.28,-2,1,0)bLogClr.Activated:Connect(function()local gD=getgenv and getgenv().__TocEnv
+if gD and gD.diagClear then pcall(gD.diagClear)end
+buildUpdate1Tab(false)end)task.defer(function()if pg.Parent then pg.CanvasPosition=prevPos end
 end)end local function selectTab(name)activeTab=name
 for _,tn in ipairs(tabNames)do
 tabPages[tn].Visible=(tn==name)tabButtons[tn].BackgroundColor3=(tn==name)and Color3.fromRGB(212,168,86)or Color3.fromRGB(45,43,54)tabButtons[tn].TextColor3=(tn==name)and Color3.fromRGB(24,22,28)or Color3.fromRGB(230,230,235)end
@@ -8798,11 +8997,21 @@ end
 end
 touchLoopBeat()task.wait(0.25)end
 end)end
-state._watchdogThread=task.spawn(function()local lastAntiAfk=os.clock()while state.running do
-pcall(syncAutoPausePills)if state.autoQuest and os.clock()-lastAntiAfk>=75 then
+pcall(function()local LogService=game:GetService("LogService")table.insert(state.conns,LogService.MessageOut:Connect(function(msg,mType)if not state.running or mType~=Enum.MessageType.MessageError then return end local sMsg=tostring(msg or "")if sMsg:find("toc_",1,true)or sMsg:find("TocAutoQuest",1,true)then
+ local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"SYS","LUA_ERR",{err=sMsg:sub(1,220)})end
+end
+end))end)state._watchdogThread=task.spawn(function()local lastAntiAfk=os.clock()local lastDiagSample=0
+while state.running do
+pcall(syncAutoPausePills)if os.clock()-lastDiagSample>=1.0 then
+lastDiagSample=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSampleWatchdog
+if gD then pcall(gD)end
+end
+if state.autoQuest and os.clock()-lastAntiAfk>=75 then
 lastAntiAfk=os.clock()task.spawn(sendAntiAfkPulse)end
 if state.autoQuest and state.lastLoopBeat and state.lastLoopBeat>0
-and not isInTrialOrBreakthrough()and lp:GetAttribute("TrainingType")~="RootAwakening"and os.clock()-state.lastLoopBeat>=35 then
+and not isInTrialOrBreakthrough()and lp:GetAttribute("TrainingType")~="RootAwakening"and os.clock()-state.lastLoopBeat>=35 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"SYS","WATCHDOG_RESTART",{status=tostring(state.statusText or ""),obj=tostring(state.objText or "")})end
 state.lastLoopBeat=os.clock()state.isToolTraining=false
 state.toolTrainingStat=nil
 state.combatBlocking=false

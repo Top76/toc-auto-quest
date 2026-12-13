@@ -35,6 +35,7 @@ DYNAMIC_EXPORTS = {
     "equipBestGearSet", "getBiSProgressSummary", "isFallenRiftOpenNow", "getFallenRiftClockInfo", "getDropNeedSnapshot",
     "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "runSoulCultivationCycle",
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
+    "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",

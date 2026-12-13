@@ -5,7 +5,7 @@ local computeCaveWaypoints,computeGridPath,ensureFlight,ensureWaterRunning,findE
 local isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry=E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry
 local leaveStation,lp,maybeAutoCaveFlightFloatingSword,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround,scanBestDirection=E.leaveStation,E.lp,E.maybeAutoCaveFlightFloatingSword,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround,E.scanBestDirection
 local sphereCollidable,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
-local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
+local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local _tStart=os.clock()local _,_,_hrp0=getChar()local _pStart=_hrp0 and _hrp0.Position or nil local function _runTravel()local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
 if not state.running or not state.autoQuest then return false end local wt=os.clock()while state.running and state.autoQuest and(not ProximityPromptService.Enabled)and os.clock()-wt<15 do
 task.wait(0.1)end local char,hum,hrp=getChar()if not hrp then return false end
 if state.combatBlocking or lp:GetAttribute("IsBlocking")==true or lp:GetAttribute("Skill_Block_Active")==true then
@@ -781,5 +781,12 @@ task.wait(0.04)end
 end
 end
 rescueIfUnderground(dest)return arrived
+end local _okT=_runTravel()local _elT=os.clock()-_tStart local _,_,_hrpEnd=getChar()local _endPos=_hrpEnd and _hrpEnd.Position or nil local _distLeft=(_endPos and typeof(dest)=="Vector3")and math.floor((_endPos-dest).Magnitude)or-1 local _stoppedByCaller=(stopCond and stopCond()==true)or not state.running or not state.autoQuest local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD and not _stoppedByCaller then
+if not _okT then
+pcall(gD,"MOVE","TRAVEL_FAIL",{pos=_endPos or _pStart,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,status=tostring(state.statusText or ""),})elseif _elT>=14.0 then
+pcall(gD,"MOVE","TRAVEL_SLOW",{pos=_endPos,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,status=tostring(state.statusText or ""),})end
+end
+return _okT
 end
 E.travelTo=travelTo

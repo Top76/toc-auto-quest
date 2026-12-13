@@ -43,7 +43,9 @@ return
 end
 end
 table.insert(state.stuckPockets,{pos=pos,untilAt=now+25})if #state.stuckPockets>16 then
-table.remove(state.stuckPockets,1)end
+table.remove(state.stuckPockets,1)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"MOVE","STUCK_POCKET",{pos=pos,status=tostring(state.statusText or "")})end
 end
 local function hasGeometryOverlap(pos,_wallExclude,char,partRad,caveMarginBump,tightTerrain)local c=char or lp.Character
 if not pos or not c then return false end local ov=OverlapParams.new()ov.FilterType=Enum.RaycastFilterType.Exclude

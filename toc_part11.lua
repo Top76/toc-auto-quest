@@ -585,7 +585,11 @@ if isInFallenRiftNow()then break end local msg=tostring(r2 or r1 or ""):lower()i
 if attempt<3 then
 state.statusText="Fallen Rift: Waiting hurt-lock to enter..."task.wait(2.0)end
 end
-if not isInFallenRiftNow()then return false end
+if not isInFallenRiftNow()then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","RIFT_ENTER_FAIL",{status=tostring(state.statusText or "")})end
+return false
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","RIFT_ENTER",{ok=true})end
 end local didWork=false local riftDeadline=os.clock()+1200 local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
 while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<riftDeadline do
 touchLoopBeat()local bossUp,bossId=hasLiveFallenRiftBoss()if bossUp and fightFn then
