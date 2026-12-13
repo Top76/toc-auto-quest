@@ -730,6 +730,59 @@ if req.ok~=true then return false end
 end
 return true
 end
-E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.ensureBossFilterDefaults,E.ensureSmithyState,E.fightMobs=SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,ensureBossFilterDefaults,ensureSmithyState,fightMobs
-E.findSmithyPrompt,E.getQuestById,E.getUpdate1Snapshot,E.isGateCleared,E.isInSmithyNow,E.loadUserSettings,E.pickForgeSnap,E.processQuest=findSmithyPrompt,getQuestById,getUpdate1Snapshot,isGateCleared,isInSmithyNow,loadUserSettings,pickForgeSnap,processQuest
+local function autoUpgradePathsAndLaws(force)if not state.autoPathLaw or isInTrialOrBreakthrough()then return false end local now=os.clock()if not force and now-(state.lastPathCheck or 0)<12 then return false end
+state.lastPathCheck=now
+if not R.PathRequest then return false end local okD,depthTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetDepth"))
+ local okA,artsTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetArts"))local okE,evoTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetEvolution"))state._pathSnap={at=now,depth=(okD and type(depthTbl)=="table")and depthTbl or(state._pathSnap and state._pathSnap.depth),arts=(okA and type(artsTbl)=="table")and artsTbl or(state._pathSnap and state._pathSnap.arts),
+evo=(okE and type(evoTbl)=="table")and evoTbl or(state._pathSnap and state._pathSnap.evo),}local dTbl=state._pathSnap.depth local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local gates=dTbl and dTbl.gates
+state._needLooseGate=(qR==10)and not isGateCleared(gates,"LooseImmortal")state._needUndyingGate=(pR==10)and not isGateCleared(gates,"UndyingBody")state._needLawThunder=(tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<3 and(qR>=10 or state.autoPathTurbo)local didAct=false local pMod=ReplicatedStorage:FindFirstChild("Paths")local pcReq=pMod and pMod:FindFirstChild("PathConfig")local okPC,PC=pcall(function()return pcReq and require(pcReq)end)
+if okPC and type(PC)=="table"then
+for _,pDef in ipairs(PC.Paths or{})do local pid=pDef.id local curStage=tonumber(lp:GetAttribute("PathStage_"..pid))or 0 local maxStage=tonumber(PC.MaxStage)or(PC.Stages and #PC.Stages)or 6 local insight=tonumber(lp:GetAttribute("PathInsight_"..pid))or 0 local wins=tonumber(lp:GetAttribute("PathWins_"..pid))or 0 local duels=tonumber(lp:GetAttribute("PathDuels_"..pid))or 0 local realm=tonumber(lp:GetAttribute("PathRealm"))or qR
+ local nxtStg=(curStage<maxStage and PC.Stages)and PC.Stages[curStage+1]or nil
+if type(nxtStg)=="table"then local needIns=(PC.stageInsight and tonumber(PC.stageInsight(curStage+1)))or tonumber(nxtStg.insight)or 99999999 local needWins=tonumber(nxtStg.victories)or 0 local needDuels=tonumber(nxtStg.duels)or 0 local needRealm=tonumber(nxtStg.realm)or 0 local needBodyR=tonumber(nxtStg.bodyRealm)or 0
+if insight>=needIns and wins>=needWins and duels>=needDuels and realm>=needRealm and pR>=needBodyR then local okB=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Breakthrough",pid))if okB then
+didAct=true
+state.statusText=string.format("Path Stage %d: %s",curStage+1,tostring(pDef.name or pid))task.wait(0.25)end
+end
+end
+end
+end
+if type(state._pathSnap.arts)=="table"then
+for sid,info in pairs(state._pathSnap.arts)do
+if type(info)=="table"and info.owned then
+if not info.awakened and(tonumber(info.level)or 0)>=50 and(tonumber(info.wins)or 0)>=100 then local okAw=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Awaken",sid))if okAw then
+didAct=true
+state.statusText="Awakened Skill: "..tostring(sid)task.wait(0.25)end
+elseif info.awakened and info.formOff==true then
+safeInvoke(R.PathRequest,5.5,"SetForm",{skill=sid,on=true})end
+end
+end
+end local eTbl=state._pathSnap.evo
+if type(eTbl)=="table"and eTbl.active and type(eTbl.lines)=="table"then local ln=eTbl.lines[eTbl.active]if type(ln)=="table"and ln.owned and not ln.evolved
+and(tonumber(ln.purity)or 0)>=60 and(tonumber(ln.hunts)or 0)>=150
+and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",nil))if okEv then
+didAct=true
+state.statusText="Evolved Bloodline: "..tostring(eTbl.active)task.wait(0.25)end
+end
+end
+if didAct then
+task.spawn(autoUpgradeMeridians)getUpdate1Snapshot(true)end
+return didAct
+end
+local function findFastPathMobCluster()local _,myHum,myHrp=getChar()if not myHum or myHum.Health<=0 then return nil end local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return nil end local statsF=lp:FindFirstChild("Stats")
+ local qR=statsF and statsF:FindFirstChild("QiRealm")and tonumber(statsF.QiRealm.Value)or 0 local pR=statsF and statsF:FindFirstChild("PhysiqueRealm")and tonumber(statsF.PhysiqueRealm.Value)or 0 local myMaxR=math.max(qR,pR)if myMaxR>=10 then local ysPrio={WhiteImpermanence=-650,BlackImpermanence=-650,HorseFaceGaoler=-320,DrownedShade=-200,OxHeadGaoler=0,}return{
+mobs={"WhiteImpermanence","BlackImpermanence","HorseFaceGaoler","DrownedShade","OxHeadGaoler"},inCave=true,pos=Vector3.new(-25480,526,680),name="Yellow Springs Realm-10 Pack",scoreFn=function(m,d,_ratio,_rank,dangerPenalty)local id=tostring(m:GetAttribute("MobId")or "")return d+dangerPenalty+(ysPrio[id]or 200)end,}end local myHp=myHum.MaxHealth
+ local inCave=isInCaveNow()local bestScore,bestMob=-math.huge,nil
+for _,m in ipairs(am:GetChildren())do
+if m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true and m:GetAttribute("IsTrainingDummy")~=true then local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)local rk=tostring(m:GetAttribute("MobRank")or "Mob")local mobR=tonumber(m:GetAttribute("MobRealm")or m:GetAttribute("MobQiRealm")or m:GetAttribute("QiRealm")or m:GetAttribute("Realm"))or 0
+if mh and mh.Health>0 and mp and rk~="SuperBoss"and mh.MaxHealth<=myHp*0.35 then local mc=isCavePos(mp)local d=myHrp and(mp-myHrp.Position).Magnitude or 9999 local gap=myMaxR-mobR local realmSc=(gap<=0 and 3000)or(gap==1 and 2200)or(gap==2 and 1200)or-3000 local rankSc=(rk=="Boss"and 180)or(rk=="MiniBoss"and 120)or(rk=="Elite"and 60)or 20 local sc=realmSc+rankSc+(mc==inCave and 200 or 0)-math.min(250,d*0.01)if sc>bestScore then
+bestScore=sc
+bestMob={mob=m:GetAttribute("MobId"),inCave=mc,pos=mp,name=m:GetAttribute("MobDisplayName")or m.Name}end
+end
+end
+end
+if bestMob then return bestMob end
+return{mob=myMaxR>=9 and "DrownedShade"or "CorpsePuppet",inCave=true,pos=myMaxR>=9 and Vector3.new(-25380,524,703)or Vector3.new(-24560,520,915),name=myMaxR>=9 and "Drowned Shade"or "Corpse Puppet"}end
+E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureBossFilterDefaults,E.ensureSmithyState,E.fightMobs=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureBossFilterDefaults,ensureSmithyState,fightMobs
+E.findFastPathMobCluster,E.findSmithyPrompt,E.getQuestById,E.getUpdate1Snapshot,E.isInSmithyNow,E.loadUserSettings,E.pickForgeSnap,E.processQuest=findFastPathMobCluster,findSmithyPrompt,getQuestById,getUpdate1Snapshot,isInSmithyNow,loadUserSettings,pickForgeSnap,processQuest
 E.saveUserSettings,E.stepCombatAirSteer,E.unpackRemoteOk=saveUserSettings,stepCombatAirSteer,unpackRemoteOk

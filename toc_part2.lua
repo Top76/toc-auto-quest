@@ -28,7 +28,7 @@ local _combatAirSteerBound=false
 local function setCombatAirAim(aimUnit)_combatAirAim=aimUnit
 if aimUnit and not _combatAirSteerBound then
 _combatAirSteerBound=true
-pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)RunService:BindToRenderStep("TocCombatFlightSteer",Enum.RenderPriority.Camera.Value+8,function()if _combatAirAim and state.running and state.autoQuest and isFlyingNow()then local cam=workspace.CurrentCamera
+pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)RunService:BindToRenderStep("TocCombatFlightSteer",Enum.RenderPriority.Camera.Value+8,function()if _combatAirAim and state.running and(state.autoQuest or state._manualU1Task or lp:GetAttribute("SoulProjected")==true)and isFlyingNow()then local cam=workspace.CurrentCamera
 if cam then local flatAim=Vector3.new(_combatAirAim.X,0,_combatAirAim.Z)local clampedAim=_combatAirAim
 if flatAim.Magnitude>0.05 then
 clampedAim=Vector3.new(_combatAirAim.X,math.clamp(_combatAirAim.Y,-0.80,0.80),_combatAirAim.Z).Unit

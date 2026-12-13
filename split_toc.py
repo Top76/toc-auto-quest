@@ -14,8 +14,8 @@ markers = [
     "\nlocal function getUnlockedStations(",
     "\ntrainWithTool = function(",
     "\nlocal function ensureBossFilterDefaults(",
-    "\nlocal function autoUpgradePathsAndLaws(",
-    "\nlocal function hasUrgentUpdate1Work(",
+    "\nlocal function grindPathAndLaw(",
+    "\nlocal function farmSpiritSilk(",
     "\nlocal function runBossReplays(",
 ]
 idx = [src.find(m) for m in markers]

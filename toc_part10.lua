@@ -1,61 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,ensureCaveState,ensureSmithyState,fightMobs,findSmithyPrompt=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.ensureCaveState,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt
-local getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isGateCleared,isInCaveNow,isInTrialOrBreakthrough=E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isGateCleared,E.isInCaveNow,E.isInTrialOrBreakthrough
-local lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function autoUpgradePathsAndLaws(force)if not state.autoPathLaw or isInTrialOrBreakthrough()then return false end local now=os.clock()if not force and now-(state.lastPathCheck or 0)<12 then return false end
-state.lastPathCheck=now
-if not R.PathRequest then return false end local okD,depthTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetDepth"))
- local okA,artsTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetArts"))local okE,evoTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetEvolution"))state._pathSnap={at=now,depth=(okD and type(depthTbl)=="table")and depthTbl or(state._pathSnap and state._pathSnap.depth),arts=(okA and type(artsTbl)=="table")and artsTbl or(state._pathSnap and state._pathSnap.arts),
-evo=(okE and type(evoTbl)=="table")and evoTbl or(state._pathSnap and state._pathSnap.evo),}local dTbl=state._pathSnap.depth local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local gates=dTbl and dTbl.gates
-state._needLooseGate=(qR==10)and not isGateCleared(gates,"LooseImmortal")state._needUndyingGate=(pR==10)and not isGateCleared(gates,"UndyingBody")state._needLawThunder=(tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<3 and(qR>=10 or state.autoPathTurbo)local didAct=false local pMod=ReplicatedStorage:FindFirstChild("Paths")local pcReq=pMod and pMod:FindFirstChild("PathConfig")local okPC,PC=pcall(function()return pcReq and require(pcReq)end)
-if okPC and type(PC)=="table"then
-for _,pDef in ipairs(PC.Paths or{})do local pid=pDef.id local curStage=tonumber(lp:GetAttribute("PathStage_"..pid))or 0 local maxStage=tonumber(PC.MaxStage)or(PC.Stages and #PC.Stages)or 6 local insight=tonumber(lp:GetAttribute("PathInsight_"..pid))or 0 local wins=tonumber(lp:GetAttribute("PathWins_"..pid))or 0 local duels=tonumber(lp:GetAttribute("PathDuels_"..pid))or 0 local realm=tonumber(lp:GetAttribute("PathRealm"))or qR
- local nxtStg=(curStage<maxStage and PC.Stages)and PC.Stages[curStage+1]or nil
-if type(nxtStg)=="table"then local needIns=(PC.stageInsight and tonumber(PC.stageInsight(curStage+1)))or tonumber(nxtStg.insight)or 99999999 local needWins=tonumber(nxtStg.victories)or 0 local needDuels=tonumber(nxtStg.duels)or 0 local needRealm=tonumber(nxtStg.realm)or 0 local needBodyR=tonumber(nxtStg.bodyRealm)or 0
-if insight>=needIns and wins>=needWins and duels>=needDuels and realm>=needRealm and pR>=needBodyR then local okB=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Breakthrough",pid))if okB then
-didAct=true
-state.statusText=string.format("Path Stage %d: %s",curStage+1,tostring(pDef.name or pid))task.wait(0.25)end
-end
-end
-end
-end
-if type(state._pathSnap.arts)=="table"then
-for sid,info in pairs(state._pathSnap.arts)do
-if type(info)=="table"and info.owned then
-if not info.awakened and(tonumber(info.level)or 0)>=50 and(tonumber(info.wins)or 0)>=100 then local okAw=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Awaken",sid))if okAw then
-didAct=true
-state.statusText="Awakened Skill: "..tostring(sid)task.wait(0.25)end
-elseif info.awakened and info.formOff==true then
-safeInvoke(R.PathRequest,5.5,"SetForm",{skill=sid,on=true})end
-end
-end
-end local eTbl=state._pathSnap.evo
-if type(eTbl)=="table"and eTbl.active and type(eTbl.lines)=="table"then local ln=eTbl.lines[eTbl.active]if type(ln)=="table"and ln.owned and not ln.evolved
-and(tonumber(ln.purity)or 0)>=60 and(tonumber(ln.hunts)or 0)>=150
-and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",nil))if okEv then
-didAct=true
-state.statusText="Evolved Bloodline: "..tostring(eTbl.active)task.wait(0.25)end
-end
-end
-if didAct then
-task.spawn(autoUpgradeMeridians)getUpdate1Snapshot(true)end
-return didAct
-end
-local function findFastPathMobCluster()local _,myHum,myHrp=getChar()if not myHum or myHum.Health<=0 then return nil end local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return nil end local statsF=lp:FindFirstChild("Stats")
- local qR=statsF and statsF:FindFirstChild("QiRealm")and tonumber(statsF.QiRealm.Value)or 0 local pR=statsF and statsF:FindFirstChild("PhysiqueRealm")and tonumber(statsF.PhysiqueRealm.Value)or 0 local myMaxR=math.max(qR,pR)if myMaxR>=10 then local ysPrio={WhiteImpermanence=-650,BlackImpermanence=-650,HorseFaceGaoler=-320,DrownedShade=-200,OxHeadGaoler=0,}return{
-mobs={"WhiteImpermanence","BlackImpermanence","HorseFaceGaoler","DrownedShade","OxHeadGaoler"},inCave=true,pos=Vector3.new(-25480,526,680),name="Yellow Springs Realm-10 Pack",scoreFn=function(m,d,_ratio,_rank,dangerPenalty)local id=tostring(m:GetAttribute("MobId")or "")return d+dangerPenalty+(ysPrio[id]or 200)end,}end local myHp=myHum.MaxHealth
- local inCave=isInCaveNow()local bestScore,bestMob=-math.huge,nil
-for _,m in ipairs(am:GetChildren())do
-if m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true and m:GetAttribute("IsTrainingDummy")~=true then local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)local rk=tostring(m:GetAttribute("MobRank")or "Mob")local mobR=tonumber(m:GetAttribute("MobRealm")or m:GetAttribute("MobQiRealm")or m:GetAttribute("QiRealm")or m:GetAttribute("Realm"))or 0
-if mh and mh.Health>0 and mp and rk~="SuperBoss"and mh.MaxHealth<=myHp*0.35 then local mc=isCavePos(mp)local d=myHrp and(mp-myHrp.Position).Magnitude or 9999 local gap=myMaxR-mobR local realmSc=(gap<=0 and 3000)or(gap==1 and 2200)or(gap==2 and 1200)or-3000 local rankSc=(rk=="Boss"and 180)or(rk=="MiniBoss"and 120)or(rk=="Elite"and 60)or 20 local sc=realmSc+rankSc+(mc==inCave and 200 or 0)-math.min(250,d*0.01)if sc>bestScore then
-bestScore=sc
-bestMob={mob=m:GetAttribute("MobId"),inCave=mc,pos=mp,name=m:GetAttribute("MobDisplayName")or m.Name}end
-end
-end
-end
-if bestMob then return bestMob end
-return{mob=myMaxR>=9 and "DrownedShade"or "CorpsePuppet",inCave=true,pos=myMaxR>=9 and Vector3.new(-25380,524,703)or Vector3.new(-24560,520,915),name=myMaxR>=9 and "Drowned Shade"or "Corpse Puppet"}end
+local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,autoUpgradePathsAndLaws,ensureCaveState,ensureSmithyState,ensureYellowSpringsState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.ensureCaveState,E.ensureSmithyState,E.ensureYellowSpringsState
+local fightMobs,findFastPathMobCluster,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining,isCavePos=E.fightMobs,E.findFastPathMobCluster,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos
+local isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo
+local triggerPrompt,unpackRemoteOk=E.triggerPrompt,E.unpackRemoteOk
 local function grindPathAndLaw()if isInTrialOrBreakthrough()then return false end
 autoUpgradePathsAndLaws(state._needUndyingGate==nil)pcall(autoUpgradeMeridians)local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0 local swordLv=tonumber(lp:GetAttribute("PathLevel_Sword"))or 0
  local daggerLv=tonumber(lp:GetAttribute("PathLevel_Dagger"))or 0 local spearLv=tonumber(lp:GetAttribute("PathLevel_Spear"))or 0 local saberLv=tonumber(lp:GetAttribute("PathLevel_Saber"))or 0 local lawLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local wantGate=(state.autoPathLaw and((qR==10 and(lawLv<3 or fistLv<16 or state._needLooseGate))or(pR==10 and(fistLv<13 or state._needUndyingGate))))
@@ -896,5 +844,61 @@ return true
 end
 local isFallenRiftOpenNow
 local isSoulNightWorkReady
-E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.gatherSpiritWood,E.getBiSProgressSummary,E.grindPathAndLaw,E.isFallenRiftOpenNow=autoUpgradePathsAndLaws,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,gatherSpiritWood,getBiSProgressSummary,grindPathAndLaw,isFallenRiftOpenNow
-E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets
+local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
+if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
+if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
+if state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen")==true and os.clock()-(state.lastGhostMarketCheck or 0)>=90 then return true end
+if state.autoWinterFortune and(tonumber(lp:GetAttribute("AuspiciousSnowEndsAt"))or 0)>workspace:GetServerTimeNow()then return true end
+if state.autoSoulCultivation and isSoulNightWorkReady and isSoulNightWorkReady()then return true end
+return false
+end
+do local gEnv=getgenv and getgenv().__TocEnv
+if gEnv then
+gEnv.hasUrgentUpdate1Work=hasUrgentUpdate1Work
+gEnv.gatherSpiritWood=gatherSpiritWood
+gEnv.ensurePathWeaponReady=ensurePathWeaponReady
+gEnv.equipBestGearSet=equipBestGearSet
+gEnv.getBiSProgressSummary=getBiSProgressSummary
+end
+end
+local FORGE_STOCKPILE_TARGETS={SpiritSilk=50,SpiritWood=30,BeastHide=60,SpiritCoal=150,ChaosIronIngot=40,}
+local PUPPET_HOLLOW_POS=Vector3.new(-24790,510,1265)
+local BEAST_HIDE_FARM_POS=Vector3.new(-1000,62,274)
+local function getForgeMatDeficits(snap)local s=snap or state._forgeSnap or refreshForgeSnap()local mats=(type(s)=="table"and type(s.materials)=="table")and s.materials or{}local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local silk=tonumber(mats.SpiritSilk)or 0 local wood=tonumber(mats.SpiritWood)or 0 local hide=tonumber(mats.BeastHide)or 0 local coal=tonumber(mats.SpiritCoal)or 0
+ local chaosOre=tonumber(mats.PrimordialChaosOre)or 0 local chaosIngot=tonumber(mats.ChaosIronIngot)or 0 local deficits={}local function push(id,have,target,prio,source)if have<target then
+table.insert(deficits,{id=id,have=have,target=target,need=target-have,prio=prio,source=source})end
+end
+if silk<12 then
+push("SpiritSilk",silk,FORGE_STOCKPILE_TARGETS.SpiritSilk,200,"PuppetHollow")else
+push("SpiritSilk",silk,FORGE_STOCKPILE_TARGETS.SpiritSilk,130,"PuppetHollow")end
+if wood<4 then
+push("SpiritWood",wood,FORGE_STOCKPILE_TARGETS.SpiritWood,170,"SpiritTrees")else
+push("SpiritWood",wood,FORGE_STOCKPILE_TARGETS.SpiritWood,100,"SpiritTrees")end
+if hide<6 then
+push("BeastHide",hide,FORGE_STOCKPILE_TARGETS.BeastHide,160,"SpiritWolf")else
+push("BeastHide",hide,FORGE_STOCKPILE_TARGETS.BeastHide,80,"SpiritWolf")end
+push("SpiritCoal",coal,FORGE_STOCKPILE_TARGETS.SpiritCoal,coal<15 and 180 or 70,"Mining")if qR<11 then local oreByTier={"BlackIronOre","ColdIronOre","FlameCopperOre","StarIronOre","ProfoundGoldOre"}local ingByTier={"BlackIronIngot","ColdIronIngot","FlameCopperIngot","StarIronIngot","ProfoundGoldIngot"}local tIdx=math.clamp(math.floor((qR+1)/2),1,5)
+ local curIng=(tonumber(mats[ingByTier[tIdx]])or 0)+math.floor((tonumber(mats[oreByTier[tIdx]])or 0)/3)push(oreByTier[tIdx],curIng,25,110,"MiningTier"..tIdx)end
+table.sort(deficits,function(a,b)return a.prio>b.prio end)
+ local canSmeltChaos=(chaosOre>=3 and coal>=1)return deficits,mats,canSmeltChaos
+end
+local function enterPuppetHollowFast(stopCond)local _,_,hrp=getChar()if hrp and isCavePos(hrp.Position)and not isYellowSpringsPos(hrp.Position)then
+return true
+end
+if hrp and not isCavePos(hrp.Position)then
+if ensureYellowSpringsState(true,stopCond)then
+if ensureYellowSpringsState(false,stopCond)then local _,_,hrp2=getChar()if hrp2 and isCavePos(hrp2.Position)and not isYellowSpringsPos(hrp2.Position)then
+return true
+end
+end
+end
+elseif hrp and isYellowSpringsPos(hrp.Position)then
+if ensureYellowSpringsState(false,stopCond)then local _,_,hrp2=getChar()if hrp2 and isCavePos(hrp2.Position)and not isYellowSpringsPos(hrp2.Position)then
+return true
+end
+end
+end
+return ensureCaveState(true,stopCond)end
+E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.PUPPET_HOLLOW_POS,E.checkAndMendGear,E.ensurePathWeaponReady,E.enterPuppetHollowFast,E.equipBestGearSet,E.gatherSpiritWood=BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,PUPPET_HOLLOW_POS,checkAndMendGear,ensurePathWeaponReady,enterPuppetHollowFast,equipBestGearSet,gatherSpiritWood
+E.getBiSProgressSummary,E.getForgeMatDeficits,E.grindPathAndLaw,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining=getBiSProgressSummary,getForgeMatDeficits,grindPathAndLaw,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining
+E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets
