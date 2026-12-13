@@ -411,11 +411,12 @@ pcall(runFallenRiftCycle,false)end
 if state.autoGhostMarket and not state.bossRecovery and not isInTrialOrBreakthrough()and workspace:GetAttribute("GhostMarketOpen")==true and os.clock()-(state.lastGhostMarketCheck or 0)>=90 then
 pcall(runGhostMarketBuyer,false)end
 if state.autoWinterFortune and not state.bossRecovery and not isInTrialOrBreakthrough()and(tonumber(lp:GetAttribute("AuspiciousSnowEndsAt"))or 0)>workspace:GetServerTimeNow()then
-pcall(runWinterFortuneCycle,false)end
-if urgentBoss then
-pcall(huntOpBossDrops,nil,gateGrindActive)end
+pcall(runWinterFortuneCycle,false)end local urgentSuperBoss=state.autoBossHunt and not isInTrialOrBreakthrough()and hasReadyOpBossHunt(true,true)if urgentSuperBoss then
+pcall(huntOpBossDrops,nil,true)end
 if state.autoSoulCultivation and not state.bossRecovery and not isInTrialOrBreakthrough()and isSoulNightWorkReady and isSoulNightWorkReady()then
 pcall(runSoulCultivationCycle,false)end
+if urgentBoss then
+pcall(huntOpBossDrops,nil,gateGrindActive)end
 if state.autoBossReplays and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()then
 pcall(runBossReplays,false)end
 if state.autoChests and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()and(urgentChest or hasReadyMapChest(true,false,nil,true))then

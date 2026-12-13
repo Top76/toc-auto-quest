@@ -1,8 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildZoneRayExcludes,findQiAreaPart,getChar=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildZoneRayExcludes,E.findQiAreaPart,E.getChar
-local getDangerMobs,getMobPos,hasTrainingTool,isCavePos,isInCaveNow,isInTrialOrBreakthrough,isOpenSkyStandable,isPointInsideZone,isReqUnlocked,lp=E.getDangerMobs,E.getMobPos,E.hasTrainingTool,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isOpenSkyStandable,E.isPointInsideZone,E.isReqUnlocked,E.lp
-local rayCollidable,rayZoneSurface,resolvePath,safeInvoke,state,toVec3=E.rayCollidable,E.rayZoneSurface,E.resolvePath,E.safeInvoke,E.state,E.toVec3
+local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildZoneRayExcludes,ensureCaveState,findQiAreaPart=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildZoneRayExcludes,E.ensureCaveState,E.findQiAreaPart
+local finishDialogue,getChar,getDangerMobs,getMobPos,hasTrainingTool,isCavePos,isInCaveNow,isInTrialOrBreakthrough,isOpenSkyStandable,isPointInsideZone=E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.hasTrainingTool,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isOpenSkyStandable,E.isPointInsideZone
+local isReqUnlocked,leaveStation,lp,rayCollidable,rayZoneSurface,resolvePath,safeInvoke,state,toVec3,touchLoopBeat=E.isReqUnlocked,E.leaveStation,E.lp,E.rayCollidable,E.rayZoneSurface,E.resolvePath,E.safeInvoke,E.state,E.toVec3,E.touchLoopBeat
+local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
 local function resolveZoneStandPos(zoneInfo,refPos,avoidPosList)if not zoneInfo then return refPos end local function notAvoided(p)if not avoidPosList or #avoidPosList==0 then return true end
 for _,ap in ipairs(avoidPosList)do
 if Vector2.new(p.X-ap.X,p.Z-ap.Z).Magnitude<26 then
@@ -528,6 +529,111 @@ end
 state._chestReadyHint=ready
 return ready
 end
-E.BOSS_DROP_DEFS,E.classifyChest,E.collectReadyBosses,E.farmStonesForManual,E.findChestModelNear,E.getDropNeedSnapshot,E.getReadyMapChests,E.getUnlockedStations=BOSS_DROP_DEFS,classifyChest,collectReadyBosses,farmStonesForManual,findChestModelNear,getDropNeedSnapshot,getReadyMapChests,getUnlockedStations
-E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossMob,E.isBossSelected,E.isChestAllowed,E.isChestUnavailable,E.pickFastestStatToFarm,E.resolveZoneStandPos=hasReadyMapChest,hasReadyOpBossHunt,isBossMob,isBossSelected,isChestAllowed,isChestUnavailable,pickFastestStatToFarm,resolveZoneStandPos
-E.scanLiveMapChests,E.shouldFarmStonesForManual=scanLiveMapChests,shouldFarmStonesForManual
+local function talkToNpc(npcName)finishDialogue(0.1)state.statusText="Talking to "..tostring(npcName)local npc=workspace.World1.NPCs:FindFirstChild(npcName)if not npc and workspace.World1:FindFirstChild("TribulationNPCs")then
+npc=workspace.World1.TribulationNPCs:FindFirstChild(npcName)end
+if not npc and isInCaveNow()then
+ensureCaveState(false)task.wait(0.4)npc=workspace.World1.NPCs:FindFirstChild(npcName)if not npc and workspace.World1:FindFirstChild("TribulationNPCs")then
+npc=workspace.World1.TribulationNPCs:FindFirstChild(npcName)end
+end
+if not npc then return false end
+state.statusText="Talking to "..tostring(npcName)local prompt=npc:FindFirstChildWhichIsA("ProximityPrompt",true)if not prompt then return false end
+if triggerPrompt(prompt,nil)then
+finishDialogue(2.0)task.wait(0.35)return true
+end
+return false
+end
+local function collectMapChests(allowDuringRecovery,allowCaveExit)state._chestReadyHint=false
+if not state.autoChests or(state.bossRecovery and not allowDuringRecovery)or isInTrialOrBreakthrough()then
+return false
+end local openedAny=false
+for _ =1,8 do
+touchLoopBeat()if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()then break end local list=getReadyMapChests()local item=nil local curInCave=isInCaveNow()for _,cand in ipairs(list)do
+if not curInCave or allowCaveExit or cand.inCave then
+item=cand
+break
+end
+end
+if not item then break end
+leaveStation()if curInCave and not item.inCave then
+state.lastCaveChestExit=os.clock()local gEnvC=getgenv and getgenv().__TocEnv
+if gEnvC and gEnvC.ensureCaveState then
+if not gEnvC.ensureCaveState(false,function()return not state.running or not state.autoQuest or not state.autoChests end)then
+break
+end
+end
+end local gEnv=getgenv and getgenv().__TocEnv
+if item.guarded then local fightFn=gEnv and gEnv.fightMobs local ch,cPos,guardEnd=item.model,item.pos,os.clock()+65
+if not fightFn or not ch or not ch.Parent then
+state.chestCooldowns[item.key]=os.clock()+90
+item=nil
+else
+fightFn({targetPosition=cPos,ignoreGuardDanger=true,text="Chest Guards: "..(item.tierLabel or ch.Name),matchFn=function(m)local mr=m:FindFirstChild("HumanoidRootPart")return m:GetAttribute("WorldInheritanceGuard")~=nil and m:GetAttribute("MobInvulnerable")~=true
+and mr~=nil and(mr.Position-cPos).Magnitude<=135
+end,},function()return not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()or os.clock()>=guardEnd or isChestUnavailable(ch)or((tonumber(ch:GetAttribute("GuardsLeft"))or 0)<=0 and ch:GetAttribute("Sealed")~=true)end,nil)if isChestUnavailable(ch)or(tonumber(ch:GetAttribute("GuardsLeft"))or 0)>0 or ch:GetAttribute("Sealed")==true then
+state.chestCooldowns[item.key]=os.clock()+90
+item=nil
+end
+end
+end
+if item then local targetModel=item.model or findChestModelNear(item.pos,item.path)local rKey,_,rLabel=classifyChest(targetModel,item.nameHint,item.path,item.isBuried)local isG=(targetModel~=nil and not item.isBuried)and((targetModel:GetAttribute("Guarded")==true and(tonumber(targetModel:GetAttribute("GuardsLeft"))or 0)>0)or targetModel:GetAttribute("Sealed")==true)if not isChestAllowed(rKey,isG)then
+state.chestCooldowns[item.key]=os.clock()+30
+item=nil
+else
+state.statusText="Collecting "..(rLabel or item.tierLabel or "[Chest]")..(item.isBuried and ""or(" "..(targetModel and targetModel.Name or "")))end
+end
+if item then local targetModel=item.model or findChestModelNear(item.pos,item.path)local abortedGone=false local function stopCh()if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()then return true end
+if item.isBuried then
+if targetModel~=nil and not targetModel.Parent then abortedGone=true;return true end
+return false
+end
+if(not targetModel or not targetModel.Parent)and item.pos then
+targetModel=findChestModelNear(item.pos,item.path)end
+if targetModel~=nil and isChestUnavailable(targetModel)then
+abortedGone=true
+return true
+end
+if item.presence and not item.presence.Parent and(not targetModel or not targetModel.Parent)then
+abortedGone=true
+return true
+end
+return false
+end
+travelTo(item.pos+Vector3.new(0,3.5,-2.5),stopCh)if abortedGone then
+continue
+end
+if not targetModel and item.pos then
+targetModel=findChestModelNear(item.pos,item.path)end
+if targetModel then local rKey2,_,rLabel2=classifyChest(targetModel,item.nameHint,item.path,item.isBuried)local isG2=(not item.isBuried)and((targetModel:GetAttribute("Guarded")==true and(tonumber(targetModel:GetAttribute("GuardsLeft"))or 0)>0)or targetModel:GetAttribute("Sealed")==true)if not isChestAllowed(rKey2,isG2)then
+state.chestCooldowns[item.key]=os.clock()+30
+targetModel=nil
+item=nil
+else
+state.statusText="Collecting "..(rLabel2 or item.tierLabel or "[Chest]")..(item.isBuried and ""or(" "..targetModel.Name))end
+end
+if item and item.isBuried and lp:GetAttribute("Skill_QiSense_Active")~=true then
+pcall(function()R.RequestSkill:FireServer("QiSense","Toggle")end)task.wait(0.12)end local pp,wtP=item and item.prompt,os.clock()while item and(not pp or not pp.Parent or(item.isBuried and not pp.Enabled))and os.clock()-wtP<2.0 and not stopCh()do
+if targetModel then pp=targetModel:FindFirstChildWhichIsA("ProximityPrompt",true)end
+task.wait(0.1)end local gotIt=false
+if item and pp and pp.Parent and pp.Enabled and not stopCh()then
+for _ =1,2 do
+triggerPrompt(pp,Vector3.new(0,2.5,-2.8),true)task.wait(0.35)if item.isBuried then
+if not targetModel or not targetModel.Parent then gotIt=true;break end
+elseif not targetModel or not targetModel.Parent or targetModel:GetAttribute("OpenedAt")~=nil or not pp.Parent or not pp.Enabled then
+gotIt=true;break
+end
+end
+end
+if gotIt then
+openedAny=true
+task.wait(0.20)elseif not abortedGone then
+state.chestCooldowns[item.key]=os.clock()+90
+end
+end
+end
+state.lastChestCheck=os.clock()state._chestSpawnDirty=false
+return openedAny
+end
+local trainWithTool,maybeSaveTrainShrine,periodicTrainMaint
+E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.farmStonesForManual,E.getDropNeedSnapshot,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt=BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,farmStonesForManual,getDropNeedSnapshot,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt
+E.isBossMob,E.isBossSelected,E.isChestAllowed,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.pickFastestStatToFarm,E.resolveZoneStandPos,E.scanLiveMapChests=isBossMob,isBossSelected,isChestAllowed,maybeSaveTrainShrine,periodicTrainMaint,pickFastestStatToFarm,resolveZoneStandPos,scanLiveMapChests
+E.shouldFarmStonesForManual,E.talkToNpc,E.trainWithTool=shouldFarmStonesForManual,talkToNpc,trainWithTool

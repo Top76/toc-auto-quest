@@ -12,10 +12,10 @@ markers = [
     "\nlocal function finishDialogue(",
     "\nlocal function checkMerchantForManuals(",
     "\nlocal function resolveZoneStandPos(",
-    "\nlocal function talkToNpc(",
-    "\nlocal function gatherHerbs(",
-    "\nlocal function isObjComplete(",
-    "\n-- ===== Live 3D Forge Minigame",
+    "\nlocal function trainAtStation(",
+    "\nlocal function huntOpBossDrops(",
+    "\nlocal function isInSmithyNow(",
+    "\nlocal function ensurePathWeaponReady(",
     "\nlocal function runBossReplays(",
 ]
 idx = [src.find(m) for m in markers]

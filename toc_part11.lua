@@ -1,96 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,checkAndMendGear,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState
-local equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining=E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining
-local isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap=E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap
-local runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-do local afgPadHeld=false local afgStruck=false local afgFoldedAt=0 local afgQuenched=false local afgSceneHooked=false local function afgSetPad(pad,want)if want==afgPadHeld then return end
-afgPadHeld=want
-if type(firesignal)=="function"and pad then
-pcall(firesignal,want and pad.MouseButton1Down or pad.MouseButton1Up)else
-pcall(function()VirtualInputManager:SendKeyEvent(want,Enum.KeyCode.Space,false,game)end)end
-end local function afgReadDialVal(dial)local np=dial and dial:FindFirstChild("NeedlePivot")if not np then return nil end
-return math.clamp((np.Rotation+90)/180,0,1)end local function afgReadDialBand(dial,fallbackBand)if type(fallbackBand)=="table"and tonumber(fallbackBand[1])and tonumber(fallbackBand[2])then
- local lo,hi=tonumber(fallbackBand[1]),tonumber(fallbackBand[2])return 0.5*(lo+hi),lo,hi
-end
-if not dial then return nil,nil,nil end local lo,hi=nil,nil
-for i =1,30 do local seg=dial:FindFirstChild("Seg"..i)if seg and seg.BackgroundTransparency<0.35 then local v=(i-0.5)/30
-if not lo then lo=v end
-hi=v
-end
-end
-if lo and hi then return 0.5*(lo+hi),lo,hi end
-return nil,nil,nil
-end local function afgReadHoneCenter(dial)local arc=dial and dial:FindFirstChild("HoneArc")if not arc or not arc.Visible then return nil end local okP,pts=pcall(function()return arc:GetControlPoints()end)if not okP or type(pts)~="table"or #pts<2 then return nil end local function ptToVal(cp)
- local px,py=cp.Position.X.Scale,cp.Position.Y.Scale local cosA=math.clamp((px-0.5)/0.335,-1,1)local sinA=math.clamp((0.8406-py)/(0.335*1.6),-1,1)local ang=math.atan2(sinA,cosA)if ang<0 then ang=0 end
-return math.clamp(1-(ang/math.pi),0,1)end local v1,v2=ptToVal(pts[1]),ptToVal(pts[#pts])return 0.5*(v1+v2)end local function tryHookForgeSceneStart()if afgSceneHooked then return end local pg=lp:FindFirstChild("PlayerGui")
- local fg=pg and pg:FindFirstChild("Forge")local ss=fg and fg:FindFirstChild("SceneStart")if ss and ss:IsA("BindableEvent")then
-afgSceneHooked=true
-table.insert(state.conns,ss.Event:Connect(function(workTbl)if type(workTbl)=="table"then
-state._manualForgeWork=workTbl
-afgStruck=false
-afgQuenched=false
-afgFoldedAt=0
-end
-end))end
-end
-tryHookForgeSceneStart()table.insert(state.conns,RunService.RenderStepped:Connect(function()if not state.running then
-if afgPadHeld then afgSetPad(nil,false)end
-return
-end
-if not afgSceneHooked then tryHookForgeSceneStart()end local pg=lp:FindFirstChild("PlayerGui")local hud=pg and pg:FindFirstChild("AnvilSceneHud")local pad=hud and hud:FindFirstChild("Pad")if not state.autoForgeMinigame or not hud or not hud.Enabled then
-if afgPadHeld then afgSetPad(pad,false)end
-afgStruck=false
-afgQuenched=false
-return
-end local work=state._manualForgeWork local foldBtn=hud:FindFirstChild("Fold")local target=hud:FindFirstChild("Target")local dial=hud:FindFirstChild("Dial")local heatHeld=hud:FindFirstChild("HeatHeld")local honeTime=hud:FindFirstChild("HoneTime")if foldBtn and foldBtn.Visible then
-afgSetPad(pad,false)if os.clock()-afgFoldedAt>=0.8 then
-afgFoldedAt=os.clock()if type(firesignal)=="function"then
-pcall(firesignal,foldBtn.Activated)else
-pcall(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.F,false,game)end)task.delay(0.05,function()pcall(function()VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.F,false,game)end)end)end
-end
-return
-end
-if target and target.Visible then
-afgSetPad(pad,false)local closer=target:FindFirstChild("Closer")local aim=target:FindFirstChild("Aim")local sc=closer and closer.Size.X.Scale or 9
-if sc>1.35 then
-afgStruck=false
-elseif not afgStruck and sc<=1.035 and sc>=0.45 and aim then
-afgStruck=true
-if type(firesignal)=="function"then
-pcall(firesignal,aim.MouseButton1Down)task.delay(0.03,function()pcall(firesignal,aim.MouseButton1Up)end)else local cPos=aim.AbsolutePosition+aim.AbsoluteSize*0.5
-pcall(function()VirtualInputManager:SendMouseButtonEvent(cPos.X,cPos.Y,0,true,game,1)task.delay(0.03,function()VirtualInputManager:SendMouseButtonEvent(cPos.X,cPos.Y,0,false,game,1)end)end)end
-end
-return
-end
-if dial and dial.Visible and heatHeld and heatHeld.Visible then
-afgQuenched=false
-afgStruck=false local val=afgReadDialVal(dial)local mid=afgReadDialBand(dial,work and work.band)or 0.73
-if val then
-if val<mid-0.015 then
-afgSetPad(pad,true)elseif val>mid+0.015 then
-afgSetPad(pad,false)end
-end
-return
-end
-if dial and dial.Visible and honeTime and honeTime.Visible then
-afgQuenched=false local val=afgReadDialVal(dial)local ctr=afgReadHoneCenter(dial)or 0.5
-if val then
-if val<ctr-0.012 then
-afgSetPad(pad,true)elseif val>ctr+0.012 then
-afgSetPad(pad,false)end
-end
-return
-end local capLbl=dial and dial:FindFirstChild("Caption")if dial and dial.Visible and capLbl and capLbl.Text=="Color"then local val=afgReadDialVal(dial)local qMid,qLo=afgReadDialBand(dial,work and work.quench and work.quench.band)if not afgQuenched and val and qMid and val<=qMid+0.015 and val>=(qLo or 0.08)-0.08 then
-afgQuenched=true
-if type(firesignal)=="function"and pad then
-pcall(firesignal,pad.MouseButton1Down)task.delay(0.05,function()pcall(firesignal,pad.MouseButton1Up)end)else
-pcall(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)end)task.delay(0.05,function()pcall(function()VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)end)end
-else
-afgSetPad(pad,false)end
-return
-end
-afgSetPad(pad,false)end))end
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkAndMendGear,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
+local ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,getUpdate1Snapshot,hasFlightClearance=E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasFlightClearance
+local hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp=E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp
+local pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
+local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function ensurePathWeaponReady(pathId)local kindMap={Dagger="Dagger",Spear="Spear",Saber="Greatsword",Sword="Sword"}local kind=kindMap[pathId]if not kind then return true end
 if not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()if not snap then return false end local function isWepDamaged(it)if type(it)~="table"then return true end local ed=type(it.edge)=="table"and it.edge or nil
 return it.broken==true or(ed~=nil and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0))end local function findOwned()
@@ -621,15 +535,27 @@ end
 end
 return nil
 end
-local function returnSoulToBody(bodyPos)if lp:GetAttribute("SoulProjected")~=true then return true end local bPos=findMySoulBodyPos()or bodyPos
-if bPos then local _,hum,hrp=getChar()if hum and hrp then local t0=os.clock()while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<8 do
+local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulProjected")~=true then return true end local bPos=findMySoulBodyPos()or bodyPos
+if bPos then local _,hum,hrp=getChar()if hum and hrp then local gEx=buildNavExcludes()local t0=os.clock()local lastP,stillAt=hrp.Position,t0
+while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<12 do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
-if(hrp.Position-bPos).Magnitude<=5.5 then
-hum:MoveTo(bPos)task.wait(0.25)else
-hum.WalkSpeed=math.max(hum.WalkSpeed,36)hum:MoveTo(bPos)task.wait(0.12)end
+bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
+lastP=hrp.Position
+stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if d3<=10.5 and not blocked and vGap<=4.5 then
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)task.wait(0.1)elseif state.autoFlight and(d3>12 or vGap>4.0 or blocked or stuck or isFlyingNow())then
+if not isFlyingNow()then ensureFlight(true)end
+if isFlyingNow()then local steerPt=bPos+Vector3.new(0,2.2,0)if blocked or stuck then local climbY=math.max(hrp.Position.Y,bPos.Y)+(stuck and 26 or 14)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*14,climbY,hrp.Position.Z+dv.Unit.Z*14)end local toS=steerPt-hrp.Position
+setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,gEx,48)else
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
+end
+task.wait(0.05)else
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
+task.wait(0.1)end
 end
 end
 end
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
 pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end
 return lp:GetAttribute("SoulProjected")~=true
@@ -660,10 +586,12 @@ end
 end local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local ess=tonumber(lp:GetAttribute("SoulEssence"))or tonumber(snap.essence)or 0 local wantNightFerry=nightNow and(soulStage<6 or ess<cap)and R.SoulRequest~=nil
 if(wantNightFerry or lp:GetAttribute("SoulProjected")==true)and(allowWhenPaused or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
 if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=readyAt then
-equipBestGearSet("Soul",false)local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
+equipBestGearSet("Soul",false)if isInSmithyNow()then
+ensureSmithyState(false)end local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
 ensureYellowSpringsState(false)end
 if isInCaveNow()then
-ensureCaveState(false)end
+ensureCaveState(false)end local _,_,openHrp=getChar()if openHrp and not hasFlightClearance(openHrp.Position,buildNavExcludes())then
+travelTo(Vector3.new(-10,160,0),function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)end
 if not isActivelyTraining()then local char,hum,hrp=getChar()if char and hum and hrp then
 if isFlyingNow()then ensureFlight(false)end local tool=char:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if tool then
 if tool.Parent~=char then pcall(function()hum:EquipTool(tool)end)end
@@ -682,11 +610,11 @@ else
 state._soulNightCooldownUntil=os.clock()+20
 end
 end
-if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()or(select(3,getChar())and select(3,getChar()).Position)local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local ferryEnd=os.clock()+(allowWhenPaused and 65 or 180)local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
+if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()or(select(3,getChar())and select(3,getChar()).Position)local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local ferryEnd=os.clock()+(allowWhenPaused and 90 or 620)local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
 if lp:GetAttribute("SoulProjected")~=true or os.clock()>=ferryEnd then return true end
 if not allowWhenPaused then
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
-if state.autoBossHunt and hasReadyOpBossHunt and hasReadyOpBossHunt(true,false)then return true end
+if state.autoBossHunt and hasReadyOpBossHunt and hasReadyOpBossHunt(true,true)then return true end
 end local eNow=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if cap>0 and eNow>=cap and soulStage==1 then return true end
 if not isSoulNightNow()and not state._activeFerry then return true end
@@ -696,19 +624,29 @@ if dv.Magnitude>tether then
 return bodyPos+dv.Unit*tether
 end
 return pt
-end local function moveSoulToward(goalPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)if not isFlyingNow()then
-hum.WalkSpeed=math.max(hum.WalkSpeed,38)end
-hum:MoveTo(safeGoal)return(hrp.Position-safeGoal).Magnitude
+end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local function moveSoulToward(goalPos,allowBoost)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)
+ local dv=safeGoal-hrp.Position local dist3D=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-soulLastPos).Magnitude>=2.2 then
+soulLastPos=hrp.Position
+soulStillAt=os.clock()end local stuck=dist3D>6 and(os.clock()-soulStillAt>=0.65)local blocked=dist3D>4.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,36),1.35,soulNavEx)local wantFly=state.autoFlight and(dist3D>12 or vGap>3.5 or blocked or stuck or isFlyingNow())if wantFly then
+if not isFlyingNow()then
+ensureFlight(true)end
+if isFlyingNow()then local steerPt=safeGoal+Vector3.new(0,1.6,0)if blocked or stuck then local climbY=math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 26 or 14)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*14,climbY,hrp.Position.Z+dv.Unit.Z*14)end local toS=steerPt-hrp.Position
+setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,3.5,soulNavEx,allowBoost and 42 or 999)return dist3D
+end
+end
+setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
+return dist3D
 end
 state.statusText="Soul Ferrying: Waiting for Lost Soul (Night)..."local lastFerryInvoke=0
 while not shouldStopFerry()do
-touchLoopBeat()bodyPos=findMySoulBodyPos()or bodyPos local _,hum,hrp=getChar()if not hum or not hrp then break end local ferry=state._activeFerry
+touchLoopBeat()bodyPos=findMySoulBodyPos()or bodyPos local _,hum,hrp=getChar()if not hum or not hrp then break end local ferry=state._activeFerry local activeStep=false
 if ferry and(tonumber(ferry.endsAt)or 0)>workspace:GetServerTimeNow()and typeof(ferry.pos)=="Vector3"then
 didAny=true
+activeStep=true
 if ferry.phase=="waiting"then
-state.statusText="Soul Ferrying: Approaching Lost Soul..."local distS=moveSoulToward(ferry.pos)if distS<=11.5 and os.clock()-lastFerryInvoke>=1.2 then
+state.statusText="Soul Ferrying: Flying to Lost Soul..."local distS=moveSoulToward(ferry.pos,true)if distS<=12.5 and os.clock()-lastFerryInvoke>=1.1 then
 lastFerryInvoke=os.clock()local ferryAct=(snap.path=="Demonic")and "devour"or "guide"pcall(safeInvoke,R.SoulCultRequest,4.0,"Ferry",ferry.id,ferryAct)end
-elseif ferry.phase=="guide"and typeof(ferry.gate)=="Vector3"then local nearWraithPos,nearWDist=nil,28
+elseif ferry.phase=="guide"and typeof(ferry.gate)=="Vector3"then local nearWraithPos,nearWDist=nil,30
 for _,wr in pairs(ferry.wraiths or{})do local wp=type(wr)=="table"and wr.pos or wr
 if typeof(wp)=="Vector3"then local wd=(wp-ferry.pos).Magnitude
 if wd<nearWDist then
@@ -718,12 +656,12 @@ end
 end
 end
 if nearWraithPos then
-state.statusText="Soul Ferrying: Banishing Wraith..."moveSoulToward(nearWraithPos)elseif(hrp.Position-ferry.pos).Magnitude>26 then
-state.statusText="Soul Ferrying: Regrouping with Lost Soul..."moveSoulToward(ferry.pos)else
-state.statusText="Soul Ferrying: Guiding Lost Soul to Gate (+120)..."local toGate=ferry.gate-ferry.pos local leadPt=toGate.Magnitude>14 and(ferry.pos+toGate.Unit*16)or ferry.gate
-moveSoulToward(leadPt)end
+state.statusText="Soul Ferrying: Flying to Banish Wraith..."moveSoulToward(nearWraithPos,true)elseif(hrp.Position-ferry.pos).Magnitude>24 then
+state.statusText="Soul Ferrying: Flying back to Lost Soul..."moveSoulToward(ferry.pos,true)else
+state.statusText="Soul Ferrying: Guiding Lost Soul to Gate (+120)..."local toGate=ferry.gate-ferry.pos local leadPt=toGate.Magnitude>11 and(ferry.pos+toGate.Unit*13)or ferry.gate
+moveSoulToward(leadPt,false)end
 elseif ferry.phase=="devour"then
-state.statusText="Soul Ferrying: Catching Lost Soul..."moveSoulToward(ferry.pos)end
+state.statusText="Soul Ferrying: Chasing Lost Soul..."moveSoulToward(ferry.pos,true)end
 elseif soulStage>=2 and state._soulEchoMap then local bestEc,bestED=nil,tether local nowE=os.clock()for eid,ec in pairs(state._soulEchoMap)do
 if ec.exp and ec.exp<=nowE then
 state._soulEchoMap[eid]=nil
@@ -732,18 +670,23 @@ if dE<bestED then bestED=dE;bestEc=ec end
 end
 end
 if bestEc then
-state.statusText="Soul Echo: Moving to Boss Echo..."if moveSoulToward(bestEc.pos)<=9 then
+activeStep=true
+state.statusText="Soul Echo: Flying to Boss Echo..."if moveSoulToward(bestEc.pos,true)<=10 then
 pcall(safeInvoke,R.SoulCultRequest,4.0,"Echo",bestEc.id)state._soulEchoMap[bestEc.id]=nil
 didAny=true
 end
-elseif bodyPos and(hrp.Position-bodyPos).Magnitude>35 then
-moveSoulToward(bodyPos)end
+elseif bodyPos and(hrp.Position-bodyPos).Magnitude>30 then
+activeStep=true
+moveSoulToward(bodyPos+Vector3.new(0,6,0),true)else
+setCombatAirAim(nil)end
 else
-state.statusText=string.format("Soul Ferrying: Watching Night (%d/%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0,cap)if bodyPos and(hrp.Position-bodyPos).Magnitude>35 then
-moveSoulToward(bodyPos)end
+state.statusText=string.format("Soul Ferrying: Watching Night (%d/%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0,cap)if bodyPos and(hrp.Position-bodyPos).Magnitude>30 then
+activeStep=true
+moveSoulToward(bodyPos+Vector3.new(0,6,0),true)else
+setCombatAirAim(nil)end
 end
-task.wait(0.12)end
-state.statusText="Soul Cultivation: Returning Soul to Body..."returnSoulToBody(bodyPos)state._soulNightCooldownUntil=os.clock()+12
+task.wait(activeStep and 0.05 or 0.12)end
+setCombatAirAim(nil)state.statusText="Soul Cultivation: Returning Soul to Body..."returnSoulToBody(bodyPos)state._soulNightCooldownUntil=os.clock()+3
 end
 end
 ess=tonumber(lp:GetAttribute("SoulEssence"))or ess

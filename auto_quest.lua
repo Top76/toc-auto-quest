@@ -16662,27 +16662,63 @@ local function findMySoulBodyPos()
 end
 
 local function returnSoulToBody(bodyPos)
+    setCombatAirAim(nil)
     if lp:GetAttribute("SoulProjected") ~= true then return true end
     local bPos = findMySoulBodyPos() or bodyPos
     if bPos then
         local _, hum, hrp = getChar()
         if hum and hrp then
+            local gEx = buildNavExcludes()
             local t0 = os.clock()
-            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < 8 do
+            local lastP, stillAt = hrp.Position, t0
+            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < 12 do
                 touchLoopBeat()
                 _, hum, hrp = getChar()
                 if not hum or not hrp then break end
-                if (hrp.Position - bPos).Magnitude <= 5.5 then
+                bPos = findMySoulBodyPos() or bPos
+                local dv = bPos - hrp.Position
+                local d3 = dv.Magnitude
+                local vGap = math.abs(dv.Y)
+                if (hrp.Position - lastP).Magnitude >= 2.2 then
+                    lastP = hrp.Position
+                    stillAt = os.clock()
+                end
+                local stuck = d3 > 6 and (os.clock() - stillAt >= 0.7)
+                local blocked = d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
+                if d3 <= 10.5 and not blocked and vGap <= 4.5 then
+                    setCombatAirAim(nil)
+                    if isFlyingNow() then ensureFlight(false) end
+                    hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
                     hum:MoveTo(bPos)
-                    task.wait(0.25)
+                    task.wait(0.1)
+                elseif state.autoFlight and (d3 > 12 or vGap > 4.0 or blocked or stuck or isFlyingNow()) then
+                    if not isFlyingNow() then ensureFlight(true) end
+                    if isFlyingNow() then
+                        local steerPt = bPos + Vector3.new(0, 2.2, 0)
+                        if blocked or stuck then
+                            local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 26 or 14)
+                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 14, climbY, hrp.Position.Z + dv.Unit.Z * 14)
+                        end
+                        local toS = steerPt - hrp.Position
+                        setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
+                        stepCombatAirSteer(hrp, hum, steerPt, 4, gEx, 48)
+                    else
+                        hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
+                        hum:MoveTo(bPos)
+                        if blocked or stuck then hum.Jump = true end
+                    end
+                    task.wait(0.05)
                 else
-                    hum.WalkSpeed = math.max(hum.WalkSpeed, 36)
+                    hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
                     hum:MoveTo(bPos)
-                    task.wait(0.12)
+                    if blocked or stuck then hum.Jump = true end
+                    task.wait(0.1)
                 end
             end
         end
     end
+    setCombatAirAim(nil)
+    if isFlyingNow() then pcall(ensureFlight, false) end
     if lp:GetAttribute("SoulProjected") == true and R.SoulRequest then
         pcall(safeInvoke, R.SoulRequest, 4.5, "Return")
         task.wait(0.25)
@@ -16747,12 +16783,21 @@ local function runSoulCultivationCycle(allowWhenPaused)
         if lp:GetAttribute("SoulProjected") ~= true and workspace:GetServerTimeNow() >= readyAt then
             -- Body must be actively training on open World1 surface before SoulProjection("Project")!
             equipBestGearSet("Soul", false)
+            if isInSmithyNow() then
+                ensureSmithyState(false)
+            end
             local _, _, ysHrp = getChar()
             if ysHrp and isYellowSpringsPos(ysHrp.Position) then
                 ensureYellowSpringsState(false)
             end
             if isInCaveNow() then
                 ensureCaveState(false)
+            end
+            local _, _, openHrp = getChar()
+            if openHrp and not hasFlightClearance(openHrp.Position, buildNavExcludes()) then
+                travelTo(Vector3.new(-10, 160, 0), function()
+                    return not state.running or (not allowWhenPaused and not state.autoQuest) or isInTrialOrBreakthrough()
+                end)
             end
             if not isActivelyTraining() then
                 local char, hum, hrp = getChar()
@@ -16788,13 +16833,14 @@ local function runSoulCultivationCycle(allowWhenPaused)
         if lp:GetAttribute("SoulProjected") == true then
             local bodyPos = findMySoulBodyPos() or (select(3, getChar()) and select(3, getChar()).Position)
             local tether = math.max(120, (tonumber(lp:GetAttribute("SoulStageTether")) or 250) - 22)
-            local ferryEnd = os.clock() + (allowWhenPaused and 65 or 180)
+            local ferryEnd = os.clock() + (allowWhenPaused and 90 or 620)
             local function shouldStopFerry()
                 if not state.running or (not allowWhenPaused and not state.autoQuest) then return true end
                 if lp:GetAttribute("SoulProjected") ~= true or os.clock() >= ferryEnd then return true end
                 if not allowWhenPaused then
                     if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then return true end
-                    if state.autoBossHunt and hasReadyOpBossHunt and hasReadyOpBossHunt(true, false) then return true end
+                    -- Only SuperBosses (AzureDragon / Xuemang / HeartDemon) preempt Night Ferrying; minor bosses wait until Dawn!
+                    if state.autoBossHunt and hasReadyOpBossHunt and hasReadyOpBossHunt(true, true) then return true end
                 end
                 local eNow = tonumber(lp:GetAttribute("SoulEssence")) or 0
                 if cap > 0 and eNow >= cap and soulStage == 1 then return true end
@@ -16811,15 +16857,45 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 return pt
             end
 
-            local function moveSoulToward(goalPos)
+            local soulNavEx = buildNavExcludes()
+            local soulLastPos = select(3, getChar()) and select(3, getChar()).Position or Vector3.zero
+            local soulStillAt = os.clock()
+
+            local function moveSoulToward(goalPos, allowBoost)
                 local _, hum, hrp = getChar()
                 if not hum or not hrp or not goalPos then return 999 end
                 local safeGoal = clampToTether(goalPos)
-                if not isFlyingNow() then
-                    hum.WalkSpeed = math.max(hum.WalkSpeed, 38)
+                local dv = safeGoal - hrp.Position
+                local dist3D = dv.Magnitude
+                local vGap = math.abs(dv.Y)
+                if (hrp.Position - soulLastPos).Magnitude >= 2.2 then
+                    soulLastPos = hrp.Position
+                    soulStillAt = os.clock()
                 end
+                local stuck = dist3D > 6 and (os.clock() - soulStillAt >= 0.65)
+                local blocked = dist3D > 4.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 36), 1.35, soulNavEx)
+                local wantFly = state.autoFlight and (dist3D > 12 or vGap > 3.5 or blocked or stuck or isFlyingNow())
+                if wantFly then
+                    if not isFlyingNow() then
+                        ensureFlight(true)
+                    end
+                    if isFlyingNow() then
+                        local steerPt = safeGoal + Vector3.new(0, 1.6, 0)
+                        if blocked or stuck then
+                            local climbY = math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 26 or 14)
+                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 14, climbY, hrp.Position.Z + dv.Unit.Z * 14)
+                        end
+                        local toS = steerPt - hrp.Position
+                        setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
+                        stepCombatAirSteer(hrp, hum, steerPt, 3.5, soulNavEx, allowBoost and 42 or 999)
+                        return dist3D
+                    end
+                end
+                setCombatAirAim(nil)
+                hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
                 hum:MoveTo(safeGoal)
-                return (hrp.Position - safeGoal).Magnitude
+                if blocked or stuck then hum.Jump = true end
+                return dist3D
             end
 
             state.statusText = "Soul Ferrying: Waiting for Lost Soul (Night)..."
@@ -16831,19 +16907,21 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 if not hum or not hrp then break end
 
                 local ferry = state._activeFerry
+                local activeStep = false
                 if ferry and (tonumber(ferry.endsAt) or 0) > workspace:GetServerTimeNow() and typeof(ferry.pos) == "Vector3" then
                     didAny = true
+                    activeStep = true
                     if ferry.phase == "waiting" then
-                        state.statusText = "Soul Ferrying: Approaching Lost Soul..."
-                        local distS = moveSoulToward(ferry.pos)
-                        if distS <= 11.5 and os.clock() - lastFerryInvoke >= 1.2 then
+                        state.statusText = "Soul Ferrying: Flying to Lost Soul..."
+                        local distS = moveSoulToward(ferry.pos, true)
+                        if distS <= 12.5 and os.clock() - lastFerryInvoke >= 1.1 then
                             lastFerryInvoke = os.clock()
                             local ferryAct = (snap.path == "Demonic") and "devour" or "guide"
                             pcall(safeInvoke, R.SoulCultRequest, 4.0, "Ferry", ferry.id, ferryAct)
                         end
                     elseif ferry.phase == "guide" and typeof(ferry.gate) == "Vector3" then
                         -- Banish any Wraith closing in on the Lost Soul (TouchRange = 6 vs ReachRange = 3.5)!
-                        local nearWraithPos, nearWDist = nil, 28
+                        local nearWraithPos, nearWDist = nil, 30
                         for _, wr in pairs(ferry.wraiths or {}) do
                             local wp = type(wr) == "table" and wr.pos or wr
                             if typeof(wp) == "Vector3" then
@@ -16855,20 +16933,20 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             end
                         end
                         if nearWraithPos then
-                            state.statusText = "Soul Ferrying: Banishing Wraith..."
-                            moveSoulToward(nearWraithPos)
-                        elseif (hrp.Position - ferry.pos).Magnitude > 26 then
-                            state.statusText = "Soul Ferrying: Regrouping with Lost Soul..."
-                            moveSoulToward(ferry.pos)
+                            state.statusText = "Soul Ferrying: Flying to Banish Wraith..."
+                            moveSoulToward(nearWraithPos, true)
+                        elseif (hrp.Position - ferry.pos).Magnitude > 24 then
+                            state.statusText = "Soul Ferrying: Flying back to Lost Soul..."
+                            moveSoulToward(ferry.pos, true)
                         else
                             state.statusText = "Soul Ferrying: Guiding Lost Soul to Gate (+120)..."
                             local toGate = ferry.gate - ferry.pos
-                            local leadPt = toGate.Magnitude > 14 and (ferry.pos + toGate.Unit * 16) or ferry.gate
-                            moveSoulToward(leadPt)
+                            local leadPt = toGate.Magnitude > 11 and (ferry.pos + toGate.Unit * 13) or ferry.gate
+                            moveSoulToward(leadPt, false)
                         end
                     elseif ferry.phase == "devour" then
-                        state.statusText = "Soul Ferrying: Catching Lost Soul..."
-                        moveSoulToward(ferry.pos)
+                        state.statusText = "Soul Ferrying: Chasing Lost Soul..."
+                        moveSoulToward(ferry.pos, true)
                     end
                 elseif soulStage >= 2 and state._soulEchoMap then
                     -- Stage 2+: Claim nearby Boss Echoes within tether!
@@ -16883,27 +16961,35 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         end
                     end
                     if bestEc then
-                        state.statusText = "Soul Echo: Moving to Boss Echo..."
-                        if moveSoulToward(bestEc.pos) <= 9 then
+                        activeStep = true
+                        state.statusText = "Soul Echo: Flying to Boss Echo..."
+                        if moveSoulToward(bestEc.pos, true) <= 10 then
                             pcall(safeInvoke, R.SoulCultRequest, 4.0, "Echo", bestEc.id)
                             state._soulEchoMap[bestEc.id] = nil
                             didAny = true
                         end
-                    elseif bodyPos and (hrp.Position - bodyPos).Magnitude > 35 then
-                        moveSoulToward(bodyPos)
+                    elseif bodyPos and (hrp.Position - bodyPos).Magnitude > 30 then
+                        activeStep = true
+                        moveSoulToward(bodyPos + Vector3.new(0, 6, 0), true)
+                    else
+                        setCombatAirAim(nil)
                     end
                 else
                     state.statusText = string.format("Soul Ferrying: Watching Night (%d/%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0, cap)
-                    if bodyPos and (hrp.Position - bodyPos).Magnitude > 35 then
-                        moveSoulToward(bodyPos)
+                    if bodyPos and (hrp.Position - bodyPos).Magnitude > 30 then
+                        activeStep = true
+                        moveSoulToward(bodyPos + Vector3.new(0, 6, 0), true)
+                    else
+                        setCombatAirAim(nil)
                     end
                 end
-                task.wait(0.12)
+                task.wait(activeStep and 0.05 or 0.12)
             end
-            -- Walk soul back into body so we keep 100% of pouch loot & exit cleanly
+            setCombatAirAim(nil)
+            -- Fly/walk soul back into body so we keep 100% of pouch loot & exit cleanly
             state.statusText = "Soul Cultivation: Returning Soul to Body..."
             returnSoulToBody(bodyPos)
-            state._soulNightCooldownUntil = os.clock() + 12
+            state._soulNightCooldownUntil = os.clock() + 3
         end
     end
 
@@ -18480,11 +18566,15 @@ local function startMainLoop()
                 if state.autoWinterFortune and not state.bossRecovery and not isInTrialOrBreakthrough() and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then
                     pcall(runWinterFortuneCycle, false)
                 end
-                if urgentBoss then
-                    pcall(huntOpBossDrops, nil, gateGrindActive)
+                local urgentSuperBoss = state.autoBossHunt and not isInTrialOrBreakthrough() and hasReadyOpBossHunt(true, true)
+                if urgentSuperBoss then
+                    pcall(huntOpBossDrops, nil, true)
                 end
                 if state.autoSoulCultivation and not state.bossRecovery and not isInTrialOrBreakthrough() and isSoulNightWorkReady and isSoulNightWorkReady() then
                     pcall(runSoulCultivationCycle, false)
+                end
+                if urgentBoss then
+                    pcall(huntOpBossDrops, nil, gateGrindActive)
                 end
                 if state.autoBossReplays and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough() then
                     pcall(runBossReplays, false)
