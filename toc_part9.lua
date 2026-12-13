@@ -186,6 +186,11 @@ local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
 end
+state.bisSetEnabled=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
+if state.bisSetEnabled[sk]==nil then
+state.bisSetEnabled[sk]=true
+end
+end
 end
 local function getSettingsFilePath()if isfolder and pcall(function()return isfolder("dex-explorer/bridge-files")end)and isfolder("dex-explorer/bridge-files")then
 return "dex-explorer/bridge-files/toc_settings.json"end
@@ -194,7 +199,7 @@ return "dex-explorer/bridge-files/toc_settings.json"end
 return "toc_settings.json"end
 local function saveUserSettings()if not writefile then return end
 ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
-forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
 payload[k]=state[k]==true
 end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
 pcall(writefile,getSettingsFilePath(),encoded)end
@@ -219,6 +224,12 @@ if type(dec.bossFilter)=="table"then
 for _,def in ipairs(BOSS_DROP_DEFS)do
 if type(dec.bossFilter[def.mob])=="boolean"then
 state.bossFilter[def.mob]=dec.bossFilter[def.mob]end
+end
+end
+if type(dec.bisSetEnabled)=="table"then
+for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
+if type(dec.bisSetEnabled[sk])=="boolean"then
+state.bisSetEnabled[sk]=dec.bisSetEnabled[sk]end
 end
 end
 if dec.noclipMode=="Smart"or dec.noclipMode=="Always"or dec.noclipMode=="Off"then

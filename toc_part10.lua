@@ -401,13 +401,36 @@ end
 getgenv().__LastForgeTrace=trace
 return okH
 end
-local BIS_SET_ORDER={"Combat","Fortune","Qi","Body","Soul"}
+local BIS_SET_ORDER={"Combat","Fortune","Soul","Qi","Body"}
 local BIS_SLOTS={"Helm","Body","Bracers","Boots","Weapon"}
 local QUALITY_RANK={Crude=1,Common=2,Fine=3,Superior=4,Flawless=5}
 local function getQualityRank(q)return tonumber(q)or QUALITY_RANK[tostring(q or "")]or 1
 end
-local BIS_GEAR_SETS={Combat={Helm="Damage",Body="Guard",Bracers="Guard",Boots="Damage",Weapon="Health",minGrade=1},Fortune={Helm="Fortune",Body="Fortune",Bracers="Fortune",Boots="Fortune",Weapon="Fortune",minGrade=1},Qi={Helm="ManualExp",Body="QiGain",Bracers="QiGain",Boots="QiGain",Weapon="QiGain",minGrade=1},Body={Helm="PhysiqueGain",Body="Health",Bracers="PhysiqueGain",Boots="PhysiqueGain",Weapon="PhysiqueGain",minGrade=1},
-Soul={Helm="SoulEssence",Body="SoulEssence",Bracers="SoulEssence",Boots="SoulEssence",Weapon="SoulEssence",minGrade=6},}
+local BIS_GEAR_SETS={Combat={Helm="Damage",Body="Guard",Bracers="Guard",Boots="Damage",Weapon="Health",minGrade=1},Fortune={Helm="Fortune",Body="Fortune",Bracers="Fortune",Boots="Fortune",Weapon="Fortune",minGrade=1},Soul={Helm="SoulEssence",Body="SoulEssence",Bracers="SoulEssence",Boots="SoulEssence",Weapon="SoulEssence",minGrade=6},Qi={Helm="ManualExp",Body="QiGain",Bracers="QiGain",Boots="QiGain",Weapon="QiGain",minGrade=1},
+Body={Helm="PhysiqueGain",Body="Health",Bracers="PhysiqueGain",Boots="PhysiqueGain",Weapon="PhysiqueGain",minGrade=1},}
+local BIS_SUBSTAT_EQUIV_MIN={Fortune=0.215,QiGain=0.089,PhysiqueGain=0.089,ManualExp=0.125,Health=0.105,Guard=0.085,Damage=0.095,}
+local function hasSatisfiedBiSSlot(items,setKey,slotName,targetGradeIdx,gradeMap,minQual)local setDef=BIS_GEAR_SETS[setKey]if not setDef or type(items)~="table"then return false,nil,nil end local wantRune=setDef[slotName]if not wantRune then return false,nil,nil end
+minQual=tonumber(minQual)or 5 local wantWepKind=(setKey=="Combat"and slotName=="Weapon")and(state.combatWeaponKind or "Sword")or nil local subMin=(wantRune~="SoulEssence")and BIS_SUBSTAT_EQUIV_MIN[wantRune]or nil
+if wantRune=="Health"and slotName=="Body"then subMin=0.24 end local exactBest,subBest,subBestVal=nil,nil,-1
+for _,it in ipairs(items)do
+if type(it)=="table"and not it.broken and it.slot==slotName then local gNum=gradeMap[it.grade]or tonumber(it.grade)or 0 local qNum=getQualityRank(it.quality)if gNum>=targetGradeIdx and qNum>=minQual and(not wantWepKind or it.kind==wantWepKind)then
+if it.rune==wantRune then
+if not exactBest or(tonumber(it.refine)or 0)>(tonumber(exactBest.refine)or 0)then
+exactBest=it
+end
+elseif subMin and type(it.stats)=="table"then local sv=tonumber(it.stats[wantRune])or 0
+if sv>=subMin and sv>subBestVal then
+subBestVal=sv
+subBest=it
+end
+end
+end
+end
+end
+if exactBest then return true,exactBest,"exact"end
+if subBest then return true,subBest,"substat"end
+return false,nil,nil
+end
 local function getForgeGradeMap(FC)local map={}if type(FC)=="table"and type(FC.Grades)=="table"then
 for _,g in ipairs(FC.Grades)do map[g.id] =g.index end
 else
@@ -423,16 +446,13 @@ return math.floor(statVal*1000000)+runeMatch*50000+g*5000+q*800+ref*100+wepPref
 end
 return g*100000+runeMatch*25000+q*4000+ref*300+statVal*100+wepPref
 end
-local function getBiSProgressSummary(snap)local s=snap or state._forgeSnap local gradeMap=getForgeGradeMap(nil)local out={}for _,setKey in ipairs(BIS_SET_ORDER)do local done,flawless6=0,0
-for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
-for _,it in ipairs((s and s.items)or{})do
-if type(it)=="table"and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestIt=it end
-end
-end
-if bestIt then local g=gradeMap[bestIt.grade]or tonumber(bestIt.grade)or 0 local q=getQualityRank(bestIt.quality)local wantR=BIS_GEAR_SETS[setKey][slotName]if g>=6 and bestIt.rune==wantR then
+local function getBiSProgressSummary(snap)local s=snap or state._forgeSnap local gradeMap=getForgeGradeMap(nil)local items=(s and s.items)or{}local out={}for _,setKey in ipairs(BIS_SET_ORDER)do local done,flawless6=0,0
+for _,slotName in ipairs(BIS_SLOTS)do
+if hasSatisfiedBiSSlot(items,setKey,slotName,6,gradeMap,1)then
 done+=1
-if q>=5 then flawless6+=1 end
 end
+if hasSatisfiedBiSSlot(items,setKey,slotName,6,gradeMap,5)then
+flawless6+=1
 end
 end
 out[setKey]={chaos=done,flawless=flawless6}end
@@ -465,12 +485,10 @@ state._lastGearSwapAt=os.clock()if changed then
 refreshForgeSnap()state._forgeSnapAt=os.clock()end
 return changed
 end
-local function salvageRedundantGear(snap,gradeMap)if not state.autoSalvageTrash or not snap or snap.atAnvil~=true or type(snap.items)~="table"then return 0 end local protected={}
- local bestByKind={}for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.uid then
-if it.equipped then protected[it.uid]=true end
-if(tonumber(it.refine)or 0)>=4 then protected[it.uid]=true end
-if it.slot=="Weapon"and it.kind then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)local sc=g*1000+q*100+(tonumber(it.refine)or 0)*10
+local function buildProtectedGearSet(items,gradeMap)local protected={}local bestByKind={}for _,it in ipairs(items or{})do
+if type(it)=="table"and it.uid then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)if it.equipped then protected[it.uid]=true end
+if g>=6 and(tonumber(it.refine)or 0)>=4 then protected[it.uid]=true end
+if it.slot=="Weapon"and it.kind then local sc=g*1000+q*100+(tonumber(it.refine)or 0)*10
 if not bestByKind[it.kind]or sc>bestByKind[it.kind].sc then
 bestByKind[it.kind]={uid=it.uid,sc=sc}end
 end
@@ -479,13 +497,17 @@ end
 for _,info in pairs(bestByKind)do protected[info.uid] =true end
 for _,setKey in ipairs(BIS_SET_ORDER)do
 for _,slotName in ipairs(BIS_SLOTS)do local bestUid,bestSc=nil,-1
-for _,it in ipairs(snap.items)do
+for _,it in ipairs(items or{})do
 if type(it)=="table"and it.uid and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestUid=it.uid end
 end
 end
-if bestUid then protected[bestUid]=true end
+if bestUid then protected[bestUid]=true end local satOk,satIt=hasSatisfiedBiSSlot(items,setKey,slotName,6,gradeMap,5)if satOk and satIt and satIt.uid then protected[satIt.uid]=true end
 end
-end local salvaged=0 local bagCount=#snap.items
+end
+return protected
+end
+local function salvageRedundantGear(snap,gradeMap)if not state.autoSalvageTrash or not snap or snap.atAnvil~=true or type(snap.items)~="table"then return 0 end local protected=buildProtectedGearSet(snap.items,gradeMap)
+ local salvaged=0 local bagCount=#snap.items
 for _,it in ipairs(snap.items)do
 if not state.running then break end
 if type(it)=="table"and it.uid and not protected[it.uid]then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)if q<5 or bagCount>=32 or g<6 then local okS=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Salvage",it.uid))if okS then
@@ -555,17 +577,15 @@ return false
 end
 end
 return true
-end local function computeWantedCrafts(curSnap,curMats)local list={}if state.autoBiSForge then local targetGradeIdx=(qR>=11)and 6 or math.min(#(FC.Grades or{}),math.max(1,math.floor((qR+1)/2)))local targetG=FC.Grades and FC.Grades[targetGradeIdx]if not targetG then return list end
-for _,setKey in ipairs(BIS_SET_ORDER)do local setDef=BIS_GEAR_SETS[setKey]if targetGradeIdx>=(setDef.minGrade or 1)then
-for _,slotName in ipairs(BIS_SLOTS)do local wantRune=setDef[slotName]local kindId=(slotName=="Weapon")and((setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger")or slotName local kDef=FC.KindById and FC.KindById[kindId]if kDef then local hasFlawlessTarget=false
-for _,it in ipairs((curSnap and curSnap.items)or{})do
-if type(it)=="table"and it.slot==slotName then local gNum=gradeIdxById[it.grade]or tonumber(it.grade)or 0 local qNum=getQualityRank(it.quality)if gNum>=targetGradeIdx and qNum>=5 and it.rune==wantRune then
-hasFlawlessTarget=true
-break
+end local function computeWantedCrafts(curSnap,curMats)local list={}local items=(curSnap and curSnap.items)or{}if state.autoBiSForge then local targetGradeIdx=(qR>=11)and 6 or math.min(#(FC.Grades or{}),math.max(1,math.floor((qR+1)/2)))local targetG=FC.Grades and FC.Grades[targetGradeIdx]if not targetG then return list end local soulOn=ReplicatedStorage:GetAttribute("SoulCultivationOn")==true
+ local planned={}local setCfg=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}for _,setKey in ipairs(BIS_SET_ORDER)do local setDef=BIS_GEAR_SETS[setKey]local enabledSet=(setCfg[setKey]~=false)local soulAllowed=(setKey~="Soul")or(soulOn and targetGradeIdx>=6)if enabledSet and soulAllowed and targetGradeIdx>=(setDef.minGrade or 1)then
+for _,slotName in ipairs(BIS_SLOTS)do local wantRune=setDef[slotName]local kindId=(slotName=="Weapon")and((setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger")or slotName local kDef=FC.KindById and FC.KindById[kindId]local pKey=slotName..":"..kindId..":"..tostring(wantRune)if kDef and not planned[pKey]then local satisfied=hasSatisfiedBiSSlot(items,setKey,slotName,targetGradeIdx,gradeIdxById,5)local runeAllowed=true
+if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,kDef.id,targetGradeIdx)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,wantRune)then
+runeAllowed=false
 end
 end
-end
-if not hasFlawlessTarget and hasMatsForRecipe(kDef,targetG,curMats)then
+if not satisfied and runeAllowed and hasMatsForRecipe(kDef,targetG,curMats)then
+planned[pKey]=true
 table.insert(list,{kind=kDef.id,slot=kDef.slot,grade=targetG.id,gradeIdx=targetG.index,rune=wantRune,setKey=setKey})if #list>=3 then return list end
 end
 end
@@ -573,10 +593,13 @@ end
 end
 end
 return list
-end local slotKinds={"Helm","Body","Bracers","Boots",state.combatWeaponKind or "Sword"}local eqBySlot={}for _,it in ipairs((curSnap and curSnap.items)or{})do
-if type(it)=="table"and it.equipped and it.slot then eqBySlot[it.slot]=it end
+end local slotKinds={"Helm","Body","Bracers","Boots",state.combatWeaponKind or "Sword"}local bestOwnedBySlot={}for _,it in ipairs(items)do
+if type(it)=="table"and not it.broken and it.slot then local gNum=gradeIdxById[it.grade]or tonumber(it.grade)or 0
+if it.slot~="Weapon"or it.kind==(state.combatWeaponKind or "Sword")then
+bestOwnedBySlot[it.slot]=math.max(bestOwnedBySlot[it.slot]or 0,gNum)end
 end
-for _,kId in ipairs(slotKinds)do local kDef=FC.KindById and FC.KindById[kId]if kDef then local curEq=eqBySlot[kDef.slot]local curG=(curEq and(gradeIdxById[curEq.grade]or tonumber(curEq.grade)))or 0 local bestG=nil
+end
+for _,kId in ipairs(slotKinds)do local kDef=FC.KindById and FC.KindById[kId]if kDef then local curG=bestOwnedBySlot[kDef.slot]or 0 local bestG=nil
 for gi =#FC.Grades,curG+1,-1 do local g=FC.Grades[gi]if qR>=(g.realm or 1)and hasMatsForRecipe(kDef,g,curMats)then
 bestG=g;break
 end
@@ -602,7 +625,15 @@ if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",best.uid))then didEquipA
 end
 end
 if didEquipAny then snap=refreshForgeSnap()or snap end
-end local wantedCrafts=computeWantedCrafts(snap,mats)local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and #snap.items>=28 local hasRefineCand=false
+end local wantedCrafts=computeWantedCrafts(snap,mats)local hasObsoleteSalvage=false
+if state.autoSalvageTrash and type(snap.items)=="table"then local protChk=buildProtectedGearSet(snap.items,gradeIdxById)for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.uid and not protChk[it.uid]then local gN=gradeIdxById[it.grade]or tonumber(it.grade)or 0 local qN=getQualityRank(it.quality)if gN<6 or qN<5 or #snap.items>=32 then
+hasObsoleteSalvage=true
+break
+end
+end
+end
+end local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and(#snap.items>=28 or hasObsoleteSalvage)local hasRefineCand=false
 if state.autoBiSForge and(tonumber(mats.TemperingStone)or 0)>0 and type(snap.items)=="table"then local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(mats.TemperingStone)or 0
 for _,setKey in ipairs(BIS_SET_ORDER)do
 for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
@@ -648,7 +679,7 @@ travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))local aChk=refreshForgeSnap()if
 aChk=refreshForgeSnap()end
 snap=aChk or snap
 mats=(snap and snap.materials)or mats
-if state.autoSalvageTrash and snap and snap.atAnvil==true and #(snap.items or{})>=26 then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
+if state.autoSalvageTrash and snap and snap.atAnvil==true and(#(snap.items or{})>=26 or hasObsoleteSalvage)then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
 didAny=true
 snap=refreshForgeSnap()or snap
 mats=(snap and snap.materials)or mats
@@ -656,10 +687,18 @@ wantedCrafts=computeWantedCrafts(snap,mats)end
 end local presetMap=RUNE_BY_PRESET_SLOT[state.forgeRunePreset or "Balanced"]or RUNE_BY_PRESET_SLOT.Balanced
 for _,cw in ipairs(wantedCrafts)do
 if not state.running then break end
+if cw.setKey and hasSatisfiedBiSSlot(snap and snap.items or{},cw.setKey,cw.slot,cw.gradeIdx,gradeIdxById,5)then
+continue
+end local kDefCur=FC.KindById and FC.KindById[cw.kind]local gCur=FC.Grades and FC.Grades[cw.gradeIdx]if kDefCur and gCur and not hasMatsForRecipe(kDefCur,gCur,mats)then
+continue
+end
 if #(snap and snap.items or{})>=39 and state.autoSalvageTrash then
 salvageRedundantGear(snap,gradeIdxById)snap=refreshForgeSnap()or snap
 end
-if #(snap and snap.items or{})>=40 then break end local runeId=cw.rune or presetMap[cw.slot]or "Health"if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,cw.kind)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,runeId)and runeId~="SoulEssence"then
+if #(snap and snap.items or{})>=40 then break end local runeId=cw.rune or presetMap[cw.slot]or "Health"if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,cw.kind,cw.gradeIdx)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,runeId)then
+if cw.setKey then
+continue
+end
 runeId=allowed[1]end
 end
 state.statusText=string.format("Forging %s %s (%s)...",cw.grade,cw.kind,runeId)local bOk,workRes,_,bSnap=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Begin",cw.kind,cw.gradeIdx,runeId))if bOk then
