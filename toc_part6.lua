@@ -8,8 +8,10 @@ local function checkMerchantForManuals(forceVisit)if(not state.autoManuals and n
 if stones<20000 then return end local function getMp()
  local sh=workspace.World1:FindFirstChild("Shops")local pv=sh and sh:FindFirstChild("PillPavilion")return pv and pv.Counter:FindFirstChild("MerchantPrompt")end local mp=getMp()
  local _,_,hrp=getChar()if not hrp then return end local mpPos=(mp and mp.Parent and mp.Parent.Position)or Vector3.new(-1110,158,672)
- local near=(hrp.Position-mpPos).Magnitude<=7.5 and math.abs(hrp.Position.Y-mpPos.Y)<=5
-if not near and not forceVisit and not hasAffordableManualUpgrade()then
+ local near=(hrp.Position-mpPos).Magnitude<=7.5 and math.abs(hrp.Position.Y-mpPos.Y)<=5 local nowM=os.clock()local wantForgeVisit=(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=50000
+and nowM>=(state.merchantSuppliesResetAt or 0)and(nowM-(state.lastMerchantSuppliesAt or 0)>=90)local wantPillVisit=state.autoPills
+and stones>=500000
+and nowM>=(state.lastMerchantPillResetAt or 0)and(nowM-(state.lastMerchantCheck or 0)>=180)if not near and not forceVisit and not hasAffordableManualUpgrade()and not wantForgeVisit and not wantPillVisit then
 return
 end
 if not near then local prevMerchantStatus=state.statusText
@@ -101,21 +103,29 @@ end
 end
 end
 if type(data.supplies)=="table"then
-state.lastMerchantSuppliesAt=os.clock()local rst=tonumber(data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)if rst and rst>10 then
+state.lastMerchantSuppliesAt=os.clock()local rst=tonumber(data.supplies.endsIn or data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)if rst and rst>10 then
 state.merchantSuppliesResetAt=os.clock()+rst+3
 end
 end
-if(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and type(data.supplies)=="table"and stones>=50000 then local wantForgeMats={RefinedTemperingStone=100,TemperingStone=95,SpiritSilk=92,ImmortalMarrow=90,PrimordialChaosOre=88,DragonScale=85,SpiritCoal=70,}local supOffers={}for _,offer in ipairs(data.supplies.offers or{})do
-if type(offer)=="table"then local matKey=tostring(offer.material or offer.id or "")if wantForgeMats[matKey]or wantForgeMats[tostring(offer.id or "")]then
-table.insert(supOffers,offer)end
+if(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and type(data.supplies)=="table"and stones>=50000 then local wantForgeMats={SpiritSilk={prio=100,cap=9999},RefinedTemperingStone={prio=98,cap=9999},TemperingStone={prio=95,cap=9999},ImmortalMarrow={prio=92,cap=9999},PrimordialChaosOre={prio=90,cap=9999},DragonScale={prio=85,cap=9999},SpiritWood={prio=80,cap=150},SpiritCoal={prio=75,cap=300},BeastHide={prio=65,cap=200},}
+ local function getMatKey(offer)local rawId=tostring(offer.id or "")local stripped=rawId:gsub("^mat:","")if type(offer.material)=="string"and offer.material~=""then return offer.material end
+return stripped
+end local supOffers={}for _,offer in ipairs(data.supplies.offers or{})do
+if type(offer)=="table"then local cfg=wantForgeMats[getMatKey(offer)]if cfg then
+table.insert(supOffers,{offer=offer,cfg=cfg})end
 end
 end
-table.sort(supOffers,function(a,b)local ka=wantForgeMats[tostring(a.material or a.id or "")]or wantForgeMats[tostring(a.id or "")]or 0 local kb=wantForgeMats[tostring(b.material or b.id or "")]or wantForgeMats[tostring(b.id or "")]or 0
-return ka>kb
-end)for _,offer in ipairs(supOffers)do local left=tonumber(offer.left)or 0 local price=tonumber(offer.price)or math.huge local cur=tostring(offer.currency or "SpiritStones")if left>0 and(cur=="SpiritStones"or cur=="Stones"or cur=="")and price<=stones then local qty=math.min(left,math.floor((stones*0.35)/math.max(price,1)))if qty>0 then
-task.wait(0.55)local bOk,sOk=safeInvoke(R.MerchantRequest,5.5,"BuyToken",offer.id,qty)if bOk and sOk then
+table.sort(supOffers,function(a,b)return a.cfg.prio>b.cfg.prio end)for _,entry in ipairs(supOffers)do
+ local offer,cfg=entry.offer,entry.cfg local left=tonumber(offer.left)or 0 local ownedM=tonumber(offer.owned)or 0 local price=tonumber(offer.price)or math.huge local curOk=(offer.currency==nil)or(type(offer.currency)=="string"and(offer.currency==""or offer.currency=="SpiritStones"or offer.currency=="Stones"))local needQty=math.max(0,cfg.cap-ownedM)if left>0 and needQty>0 and curOk and price<=stones then
+ local qty=math.min(left,needQty,math.floor((stones*0.35)/math.max(price,1)))if qty>0 then
+task.wait(0.6)local bOk,sOk,bMsg
+for _ =1,3 do
+bOk,sOk,bMsg=safeInvoke(R.MerchantRequest,5.5,"BuyToken",offer.id,qty)if bOk and sOk then break end
+if not tostring(bMsg or ""):lower():find("slow")then break end
+task.wait(0.85)end
+if bOk and sOk then
 stones-=price*qty
-state.statusText=string.format("Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))task.wait(0.25)end
+state.statusText=string.format("Merchant Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))task.wait(0.3)end
 end
 end
 end

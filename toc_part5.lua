@@ -677,18 +677,26 @@ end
 end
 if type(acts.manual)=="table"and acts.manual.owned==false then
 safeInvoke(sectR,5.5,"studyManual")task.wait(0.2)end
-if state.autoSectShop and type(acts.shop)=="table"then local merit=tonumber(res.view.merit or res.view.contribution or acts.shop.merit or acts.shop.contribution)or 0 local buyPriority={PillarOfTheSect=100,FortunePill=90,MysticPill=80,RootTokens=70,AptitudeTokens=65,}local pool={}for _,listKey in ipairs({"fixed","items","offers","stock","list"})do
+if state.autoSectShop and type(acts.shop)=="table"then local merit=tonumber(res.view.merit or res.view.contribution or acts.shop.merit or acts.shop.contribution)or 0 local buyPriority={PillarOfTheSect=100,FortunePill=90,MysticPill=80,RootTokens=70,AptitudeTokens=65,}local pool={}local needPillarTitle=false
+for _,listKey in ipairs({"fixed","items","offers","stock","list"})do
 if type(acts.shop[listKey])=="table"then
 for _,it in ipairs(acts.shop[listKey])do
-if type(it)=="table"and it.id and buyPriority[it.id]then
+if type(it)=="table"and it.id then
+if it.id=="PillarOfTheSect"and it.owned~=true and it.soldOut~=true then
+needPillarTitle=true
+end
+if buyPriority[it.id]then
 table.insert(pool,it)end
+end
 end
 end
 end
 table.sort(pool,function(a,b)return(buyPriority[a.id]or 0)>(buyPriority[b.id]or 0)end)for _,it in ipairs(pool)do
  local left=(it.left~=nil)and tonumber(it.left)or((it.stock~=nil)and tonumber(it.stock)or 1)local price=tonumber(it.price)or math.huge local owned=it.owned==true or it.soldOut==true
-if not owned and left>0 and price<=merit then local bOk,bRes=safeInvoke(sectR,5.5,"shopBuy",it.id)if bOk and type(bRes)=="table"and bRes.ok~=false then
-merit=math.max(0,merit-price)state.statusText="Bought Sect Shop: "..tostring(it.name or it.id)task.wait(0.25)end
+if needPillarTitle and it.id~="PillarOfTheSect"and(merit-price)<2000 then
+elseif not owned and left>0 and price<=merit then local bOk,bRes=safeInvoke(sectR,5.5,"shopBuy",it.id)if bOk and type(bRes)=="table"and bRes.ok~=false then
+merit=math.max(0,merit-price)if it.id=="PillarOfTheSect"then needPillarTitle=false end
+state.statusText="Bought Sect Shop: "..tostring(it.name or it.id)task.wait(0.25)end
 end
 end
 end

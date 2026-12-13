@@ -177,10 +177,10 @@ local state = {
     combatWeaponKind = (_prevSt and (_prevSt.combatWeaponKind == "Sword" or _prevSt.combatWeaponKind == "Dagger" or _prevSt.combatWeaponKind == "Spear" or _prevSt.combatWeaponKind == "Greatsword"))
         and _prevSt.combatWeaponKind or "Sword",
     autoBuyMerchantForgeMats = not (_prevSt and _prevSt.autoBuyMerchantForgeMats == false),
-    autoGhostMarket = (_prevSt and _prevSt.autoGhostMarket == true) or false,
+    autoGhostMarket = not (_prevSt and _prevSt.autoGhostMarket == false),
     ghostMarketAllowDemonic = (_prevSt and _prevSt.ghostMarketAllowDemonic == true) or false,
-    autoWinterFortune = (_prevSt and _prevSt.autoWinterFortune == true) or false,
-    autoSectShop = (_prevSt and _prevSt.autoSectShop == true) or false,
+    autoWinterFortune = not (_prevSt and _prevSt.autoWinterFortune == false),
+    autoSectShop = not (_prevSt and _prevSt.autoSectShop == false),
     autoFallenRift = (_prevSt == nil) and true or (_prevSt.autoFallenRift == true),
     autoDiagLog = (_prevSt == nil) and true or (_prevSt.autoDiagLog ~= false),
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
@@ -7221,11 +7221,17 @@ local function autoClaimSectFree()
             AptitudeTokens = 65,
         }
         local pool = {}
+        local needPillarTitle = false
         for _, listKey in ipairs({"fixed", "items", "offers", "stock", "list"}) do
             if type(acts.shop[listKey]) == "table" then
                 for _, it in ipairs(acts.shop[listKey]) do
-                    if type(it) == "table" and it.id and buyPriority[it.id] then
-                        table.insert(pool, it)
+                    if type(it) == "table" and it.id then
+                        if it.id == "PillarOfTheSect" and it.owned ~= true and it.soldOut ~= true then
+                            needPillarTitle = true
+                        end
+                        if buyPriority[it.id] then
+                            table.insert(pool, it)
+                        end
                     end
                 end
             end
@@ -7235,10 +7241,13 @@ local function autoClaimSectFree()
             local left = (it.left ~= nil) and tonumber(it.left) or ((it.stock ~= nil) and tonumber(it.stock) or 1)
             local price = tonumber(it.price) or math.huge
             local owned = it.owned == true or it.soldOut == true
-            if not owned and left > 0 and price <= merit then
+            if needPillarTitle and it.id ~= "PillarOfTheSect" and (merit - price) < 2000 then
+                -- Save merit until permanent Pillar of the Sect title (2000 merit) is bought!
+            elseif not owned and left > 0 and price <= merit then
                 local bOk, bRes = safeInvoke(sectR, 5.5, "shopBuy", it.id)
                 if bOk and type(bRes) == "table" and bRes.ok ~= false then
                     merit = math.max(0, merit - price)
+                    if it.id == "PillarOfTheSect" then needPillarTitle = false end
                     state.statusText = "Bought Sect Shop: " .. tostring(it.name or it.id)
                     task.wait(0.25)
                 end
@@ -7520,7 +7529,16 @@ local function checkMerchantForManuals(forceVisit)
     if not hrp then return end
     local mpPos = (mp and mp.Parent and mp.Parent.Position) or Vector3.new(-1110, 158, 672)
     local near = (hrp.Position - mpPos).Magnitude <= 7.5 and math.abs(hrp.Position.Y - mpPos.Y) <= 5
-    if not near and not forceVisit and not hasAffordableManualUpgrade() then
+    local nowM = os.clock()
+    local wantForgeVisit = (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)
+        and stones >= 50000
+        and nowM >= (state.merchantSuppliesResetAt or 0)
+        and (nowM - (state.lastMerchantSuppliesAt or 0) >= 90)
+    local wantPillVisit = state.autoPills
+        and stones >= 500000
+        and nowM >= (state.lastMerchantPillResetAt or 0)
+        and (nowM - (state.lastMerchantCheck or 0) >= 180)
+    if not near and not forceVisit and not hasAffordableManualUpgrade() and not wantForgeVisit and not wantPillVisit then
         return
     end
     if not near then
@@ -7694,48 +7712,62 @@ local function checkMerchantForManuals(forceVisit)
 
     if type(data.supplies) == "table" then
         state.lastMerchantSuppliesAt = os.clock()
-        local rst = tonumber(data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)
+        local rst = tonumber(data.supplies.endsIn or data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)
         if rst and rst > 10 then
             state.merchantSuppliesResetAt = os.clock() + rst + 3
         end
     end
     if (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and type(data.supplies) == "table" and stones >= 50000 then
         local wantForgeMats = {
-            RefinedTemperingStone = 100,
-            TemperingStone = 95,
-            SpiritSilk = 92,
-            ImmortalMarrow = 90,
-            PrimordialChaosOre = 88,
-            DragonScale = 85,
-            SpiritCoal = 70,
+            SpiritSilk = { prio = 100, cap = 9999 },
+            RefinedTemperingStone = { prio = 98, cap = 9999 },
+            TemperingStone = { prio = 95, cap = 9999 },
+            ImmortalMarrow = { prio = 92, cap = 9999 },
+            PrimordialChaosOre = { prio = 90, cap = 9999 },
+            DragonScale = { prio = 85, cap = 9999 },
+            SpiritWood = { prio = 80, cap = 150 },
+            SpiritCoal = { prio = 75, cap = 300 },
+            BeastHide = { prio = 65, cap = 200 },
         }
+        local function getMatKey(offer)
+            local rawId = tostring(offer.id or "")
+            local stripped = rawId:gsub("^mat:", "")
+            if type(offer.material) == "string" and offer.material ~= "" then return offer.material end
+            return stripped
+        end
         local supOffers = {}
         for _, offer in ipairs(data.supplies.offers or {}) do
             if type(offer) == "table" then
-                local matKey = tostring(offer.material or offer.id or "")
-                if wantForgeMats[matKey] or wantForgeMats[tostring(offer.id or "")] then
-                    table.insert(supOffers, offer)
+                local cfg = wantForgeMats[getMatKey(offer)]
+                if cfg then
+                    table.insert(supOffers, { offer = offer, cfg = cfg })
                 end
             end
         end
-        table.sort(supOffers, function(a, b)
-            local ka = wantForgeMats[tostring(a.material or a.id or "")] or wantForgeMats[tostring(a.id or "")] or 0
-            local kb = wantForgeMats[tostring(b.material or b.id or "")] or wantForgeMats[tostring(b.id or "")] or 0
-            return ka > kb
-        end)
-        for _, offer in ipairs(supOffers) do
+        table.sort(supOffers, function(a, b) return a.cfg.prio > b.cfg.prio end)
+        for _, entry in ipairs(supOffers) do
+            local offer, cfg = entry.offer, entry.cfg
             local left = tonumber(offer.left) or 0
+            local ownedM = tonumber(offer.owned) or 0
             local price = tonumber(offer.price) or math.huge
-            local cur = tostring(offer.currency or "SpiritStones")
-            if left > 0 and (cur == "SpiritStones" or cur == "Stones" or cur == "") and price <= stones then
-                local qty = math.min(left, math.floor((stones * 0.35) / math.max(price, 1)))
+            -- Strict Jade Protection: only buy SpiritStone offers (offer.currency == nil or "SpiritStones"/"Stones", never table/Jade!)
+            local curOk = (offer.currency == nil) or (type(offer.currency) == "string" and (offer.currency == "" or offer.currency == "SpiritStones" or offer.currency == "Stones"))
+            local needQty = math.max(0, cfg.cap - ownedM)
+            if left > 0 and needQty > 0 and curOk and price <= stones then
+                local qty = math.min(left, needQty, math.floor((stones * 0.35) / math.max(price, 1)))
                 if qty > 0 then
-                    task.wait(0.55)
-                    local bOk, sOk = safeInvoke(R.MerchantRequest, 5.5, "BuyToken", offer.id, qty)
+                    task.wait(0.6)
+                    local bOk, sOk, bMsg
+                    for _ = 1, 3 do
+                        bOk, sOk, bMsg = safeInvoke(R.MerchantRequest, 5.5, "BuyToken", offer.id, qty)
+                        if bOk and sOk then break end
+                        if not tostring(bMsg or ""):lower():find("slow") then break end
+                        task.wait(0.85)
+                    end
                     if bOk and sOk then
                         stones -= price * qty
-                        state.statusText = string.format("Bought %dx %s", qty, tostring(offer.displayName or offer.name or offer.id))
-                        task.wait(0.25)
+                        state.statusText = string.format("Merchant Bought %dx %s", qty, tostring(offer.displayName or offer.name or offer.id))
+                        task.wait(0.3)
                     end
                 end
             end
@@ -15799,10 +15831,14 @@ local function runGhostMarketBuyer(allowWhenPaused)
     local data = (type(rData) == "table" and rData) or (type(rMsg) == "table" and rMsg)
     if not (ok and sOk and type(data) == "table") then
         local msgStr = tostring(rMsg or ""):lower()
-        if msgStr:find("closer", 1, true) or msgStr:find("near", 1, true) then
+        if msgStr:find("far", 1, true) or msgStr:find("stall", 1, true) or msgStr:find("closer", 1, true) or msgStr:find("near", 1, true) or msgStr:find("slow", 1, true) then
             local w1 = workspace:FindFirstChild("World1")
             local gmPr = nil
-            if w1 then
+            local gmF = w1 and w1:FindFirstChild("GhostMarket")
+            if gmF then
+                gmPr = gmF:FindFirstChild("GhostMarketPrompt", true) or gmF:FindFirstChildWhichIsA("ProximityPrompt", true)
+            end
+            if not gmPr and w1 then
                 for _, d in ipairs(w1:GetDescendants()) do
                     if d:IsA("ProximityPrompt") and d.Enabled then
                         local fn = d:GetFullName():lower()
@@ -15812,8 +15848,10 @@ local function runGhostMarketBuyer(allowWhenPaused)
             end
             if gmPr and gmPr.Parent then
                 leaveStation()
+                if isInCaveNow() then ensureCaveState(false) end
                 local pos = gmPr.Parent:IsA("BasePart") and gmPr.Parent.Position or gmPr.Parent:GetPivot().Position
                 if travelTo(pos + Vector3.new(0, 1.5, -3)) then
+                    task.wait(0.6)
                     ok, sOk, rMsg, rData = safeInvoke(R.GhostMarketRequest, 5.5, "GetState", nil, nil)
                     data = (type(rData) == "table" and rData) or (type(rMsg) == "table" and rMsg)
                 end
@@ -15946,11 +15984,15 @@ local function runWinterFortuneCycle(allowWhenPaused)
     end
     if not skillsOwned.RedPlumSnow and petals >= 300 then tryBuyWinter("RedPlumSnow", 300) end
     if not skillsOwned.QiankunSack and petals >= 7500 then tryBuyWinter("QiankunSack", 7500) end
-    if (tonumber(bought.RootToken) or 0) < 3 and petals >= 900 then tryBuyWinter("RootToken", 900) end
-    if (tonumber(bought.AptitudeToken) or 0) < 5 and petals >= 600 then tryBuyWinter("AptitudeToken", 600) end
+    if (tonumber(boughtToday.RootToken) or 0) < 1 and petals >= 900 then tryBuyWinter("RootToken", 900) end
+    if (tonumber(boughtToday.AptitudeToken) or 0) < 1 and petals >= 600 then tryBuyWinter("AptitudeToken", 600) end
     if (tonumber(boughtToday.FortunePill) or 0) < 1 and petals >= 250 then tryBuyWinter("FortunePill", 250) end
-    if (tonumber(boughtToday.MysticPill) or 0) < 3 and petals >= 250 then tryBuyWinter("MysticPill", 250) end
-    if (tonumber(boughtToday.LightningPill) or 0) < 3 and petals >= 200 then tryBuyWinter("LightningPill", 200) end
+    for _ = (tonumber(boughtToday.MysticPill) or 0) + 1, 3 do
+        if petals < 250 or not tryBuyWinter("MysticPill", 250) then break end
+    end
+    for _ = (tonumber(boughtToday.LightningPill) or 0) + 1, 3 do
+        if petals < 200 or not tryBuyWinter("LightningPill", 200) then break end
+    end
     return didAny
 end
 

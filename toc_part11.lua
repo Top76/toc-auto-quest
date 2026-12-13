@@ -450,17 +450,19 @@ local GHOST_MARKET_BLOCKED={BloodBurningPill=true,BloodTemperingStone=true,Repli
 local function runGhostMarketBuyer(allowWhenPaused)if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
 if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen")~=true then return false end
 if not allowWhenPaused and os.clock()-(state.lastGhostMarketCheck or 0)<90 then return false end
-state.lastGhostMarketCheck=os.clock()local ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not(ok and sOk and type(data)=="table")then local msgStr=tostring(rMsg or ""):lower()if msgStr:find("closer",1,true)or msgStr:find("near",1,true)then local w1=workspace:FindFirstChild("World1")local gmPr=nil
-if w1 then
+state.lastGhostMarketCheck=os.clock()local ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not(ok and sOk and type(data)=="table")then local msgStr=tostring(rMsg or ""):lower()if msgStr:find("far",1,true)or msgStr:find("stall",1,true)or msgStr:find("closer",1,true)or msgStr:find("near",1,true)or msgStr:find("slow",1,true)then
+ local w1=workspace:FindFirstChild("World1")local gmPr=nil local gmF=w1 and w1:FindFirstChild("GhostMarket")if gmF then
+gmPr=gmF:FindFirstChild("GhostMarketPrompt",true)or gmF:FindFirstChildWhichIsA("ProximityPrompt",true)end
+if not gmPr and w1 then
 for _,d in ipairs(w1:GetDescendants())do
 if d:IsA("ProximityPrompt")and d.Enabled then local fn=d:GetFullName():lower()if fn:find("ghost",1,true)or fn:find("masked",1,true)then gmPr=d;break end
 end
 end
 end
 if gmPr and gmPr.Parent then
-leaveStation()local pos=gmPr.Parent:IsA("BasePart")and gmPr.Parent.Position or gmPr.Parent:GetPivot().Position
+leaveStation()if isInCaveNow()then ensureCaveState(false)end local pos=gmPr.Parent:IsA("BasePart")and gmPr.Parent.Position or gmPr.Parent:GetPivot().Position
 if travelTo(pos+Vector3.new(0,1.5,-3))then
-ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)end
+task.wait(0.6)ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)end
 end
 end
 end
@@ -535,11 +537,15 @@ return didAny
 end
 if not skillsOwned.RedPlumSnow and petals>=300 then tryBuyWinter("RedPlumSnow",300)end
 if not skillsOwned.QiankunSack and petals>=7500 then tryBuyWinter("QiankunSack",7500)end
-if(tonumber(bought.RootToken)or 0)<3 and petals>=900 then tryBuyWinter("RootToken",900)end
-if(tonumber(bought.AptitudeToken)or 0)<5 and petals>=600 then tryBuyWinter("AptitudeToken",600)end
+if(tonumber(boughtToday.RootToken)or 0)<1 and petals>=900 then tryBuyWinter("RootToken",900)end
+if(tonumber(boughtToday.AptitudeToken)or 0)<1 and petals>=600 then tryBuyWinter("AptitudeToken",600)end
 if(tonumber(boughtToday.FortunePill)or 0)<1 and petals>=250 then tryBuyWinter("FortunePill",250)end
-if(tonumber(boughtToday.MysticPill)or 0)<3 and petals>=250 then tryBuyWinter("MysticPill",250)end
-if(tonumber(boughtToday.LightningPill)or 0)<3 and petals>=200 then tryBuyWinter("LightningPill",200)end
+for _ =(tonumber(boughtToday.MysticPill)or 0)+1,3 do
+if petals<250 or not tryBuyWinter("MysticPill",250)then break end
+end
+for _ =(tonumber(boughtToday.LightningPill)or 0)+1,3 do
+if petals<200 or not tryBuyWinter("LightningPill",200)then break end
+end
 return didAny
 end
 local FALLEN_RIFT_CENTER=Vector3.new(18000,1200,-4000)
