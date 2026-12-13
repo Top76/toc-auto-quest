@@ -142,10 +142,10 @@ writefile(pMain,prev..chunk)d.fileBytes=#prev+#chunk
 end
 end)end
 local function diagLog(cat,kind,data)if state.autoDiagLog==false then return end local d=diagEnsureState()
- local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
+ local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="SOUL_STUCK"and 3.0)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
 if minGap>0 and now-(d.dedupAt[dk]or 0)<minGap then return end
 d.dedupAt[dk]=now local _,_,hrp=getChar()local curPos=(type(data)=="table"and typeof(data.pos)=="Vector3")and data.pos or(hrp and hrp.Position or nil)local zone=diagDetectZone(curPos)local blocker=nil
-if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"then
+if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK"then
 blocker=diagFindBlocker(curPos,hrp and hrp.CFrame.LookVector or nil)end local rec={ts=os.date("!%H:%M:%S"),up=math.floor((now-d.startedAt)*10)/10,cat=cat,kind=kind,zone=zone,pos=diagFmtPos(curPos),fly=isFlyingNow(),blk=blocker,}if type(data)=="table"then
 for k,v in pairs(data)do
 if k~="pos"then
@@ -157,11 +157,21 @@ end
 end
 end
 d.counts[kind]=(d.counts[kind]or 0)+1
-d.counts["_cat_"..tostring(cat)]=(d.counts["_cat_"..tostring(cat)]or 0)+1 local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
-if kind~="ACTIVITY_PHASE"and kind~="WARP_OK"then
+d.counts["_cat_"..tostring(cat)]=(d.counts["_cat_"..tostring(cat)]or 0)+1
+if kind=="SOUL_FERRY_END"and type(data)=="table"then local gAmt=tonumber(data.gain)or 0
+if gAmt>0 then
+d.counts.SOUL_FERRY_OK=(d.counts.SOUL_FERRY_OK or 0)+1
+d.counts._soulEssGain=(d.counts._soulEssGain or 0)+gAmt
+else
+d.counts.SOUL_FERRY_FAIL=(d.counts.SOUL_FERRY_FAIL or 0)+1
+end
+elseif kind=="SOUL_RETURN"and type(data)=="table"and data.method=="remote_fallback"then
+d.counts.SOUL_RETURN_REMOTE=(d.counts.SOUL_RETURN_REMOTE or 0)+1
+end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
+if kind~="ACTIVITY_PHASE"and kind~="WARP_OK"and kind~="SOUL_PROJECT"and kind~="SOUL_FERRY_START"then
 table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,48))or(rec.err and(" — "..tostring(rec.err):sub(1,48))or "")))if #d.recent>30 then table.remove(d.recent,1)end
 end
-if curPos and(kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL")then local matched=nil
+if curPos and(kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK")then local matched=nil
 for _,hs in ipairs(d.hotspots)do
 if hs.zone==zone and(hs.v3-curPos).Magnitude<=20 then
 matched=hs
@@ -199,7 +209,8 @@ elseif not d.curPhase then
 d.curPhase=ph
 d.curPhaseAt=now
 end local _,hum,hrp=getChar()if state.autoDiagLog~=false and state.autoQuest and hrp and hum and hum.Health>0
-and not isActivelyTraining()and not isInTrialOrBreakthrough()and lp:GetAttribute("CurrentTrainingStation")==nil then local stL=tostring(state.statusText or ""):lower()local isMovingIntent=(not stL:find("fast travel ready",1,true))and(stL:find("heading")or stL:find("moving")or stL:find("entering")or stL:find("returning")or stL:find("visiting")or stL:find("shrine")or stL:find("crossing"))if isMovingIntent then
+and not isActivelyTraining()and not isInTrialOrBreakthrough()and lp:GetAttribute("CurrentTrainingStation")==nil then local stL=tostring(state.statusText or ""):lower()local isMovingIntent=(not stL:find("fast travel ready",1,true))and(stL:find("heading")or stL:find("moving")or stL:find("entering")or stL:find("returning")or stL:find("visiting")or stL:find("shrine")or stL:find("crossing")
+or stL:find("flying")or stL:find("guiding")or stL:find("banishing")or stL:find("chasing"))if isMovingIntent then
 if not d.wasMovingIntent or not d.lastPos or(hrp.Position-d.lastPos).Magnitude>=2.5 then
 d.lastPos=hrp.Position
 d.stillSince=now
@@ -222,7 +233,8 @@ pcall(function()if isfile(pPrev)then delfile(pPrev)end end)end
 end
 local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local lines={
 string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
-string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
+string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
+c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
 for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
 if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
 totalPh+=dt

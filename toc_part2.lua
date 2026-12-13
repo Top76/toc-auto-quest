@@ -594,8 +594,8 @@ flyCtx.escapeTarget=nil
 flyCtx.escapeUntil=0
 escActive=false
 else
-if escFlat.Magnitude>0.5 then flyDir=escFlat.Unit end
-cruiseY=inCave and math.clamp(flyCtx.escapeTarget.Y,floorHere+3.8,maxSafeY)or flyCtx.escapeTarget.Y
+if escFlat.Magnitude>0.5 then flyDir=escFlat.Unit end local minEscY=floorHere+3.8
+cruiseY=inCave and math.clamp(flyCtx.escapeTarget.Y,minEscY,math.max(minEscY,maxSafeY))or flyCtx.escapeTarget.Y
 flyCtx.prevDir=flyDir
 end
 end

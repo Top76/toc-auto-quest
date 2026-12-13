@@ -1405,8 +1405,8 @@ flyCtx.escapeTarget=nil
 flyCtx.escapeUntil=0
 escActive=false
 else
-if escFlat.Magnitude>0.5 then flyDir=escFlat.Unit end
-cruiseY=inCave and math.clamp(flyCtx.escapeTarget.Y,floorHere+3.8,maxSafeY)or flyCtx.escapeTarget.Y
+if escFlat.Magnitude>0.5 then flyDir=escFlat.Unit end local minEscY=floorHere+3.8
+cruiseY=inCave and math.clamp(flyCtx.escapeTarget.Y,minEscY,math.max(minEscY,maxSafeY))or flyCtx.escapeTarget.Y
 flyCtx.prevDir=flyDir
 end
 end
@@ -1757,10 +1757,10 @@ writefile(pMain,prev..chunk)d.fileBytes=#prev+#chunk
 end
 end)end
 local function diagLog(cat,kind,data)if state.autoDiagLog==false then return end local d=diagEnsureState()
- local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
+ local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="SOUL_STUCK"and 3.0)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
 if minGap>0 and now-(d.dedupAt[dk]or 0)<minGap then return end
 d.dedupAt[dk]=now local _,_,hrp=getChar()local curPos=(type(data)=="table"and typeof(data.pos)=="Vector3")and data.pos or(hrp and hrp.Position or nil)local zone=diagDetectZone(curPos)local blocker=nil
-if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"then
+if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK"then
 blocker=diagFindBlocker(curPos,hrp and hrp.CFrame.LookVector or nil)end local rec={ts=os.date("!%H:%M:%S"),up=math.floor((now-d.startedAt)*10)/10,cat=cat,kind=kind,zone=zone,pos=diagFmtPos(curPos),fly=isFlyingNow(),blk=blocker,}if type(data)=="table"then
 for k,v in pairs(data)do
 if k~="pos"then
@@ -1772,11 +1772,21 @@ end
 end
 end
 d.counts[kind]=(d.counts[kind]or 0)+1
-d.counts["_cat_"..tostring(cat)]=(d.counts["_cat_"..tostring(cat)]or 0)+1 local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
-if kind~="ACTIVITY_PHASE"and kind~="WARP_OK"then
+d.counts["_cat_"..tostring(cat)]=(d.counts["_cat_"..tostring(cat)]or 0)+1
+if kind=="SOUL_FERRY_END"and type(data)=="table"then local gAmt=tonumber(data.gain)or 0
+if gAmt>0 then
+d.counts.SOUL_FERRY_OK=(d.counts.SOUL_FERRY_OK or 0)+1
+d.counts._soulEssGain=(d.counts._soulEssGain or 0)+gAmt
+else
+d.counts.SOUL_FERRY_FAIL=(d.counts.SOUL_FERRY_FAIL or 0)+1
+end
+elseif kind=="SOUL_RETURN"and type(data)=="table"and data.method=="remote_fallback"then
+d.counts.SOUL_RETURN_REMOTE=(d.counts.SOUL_RETURN_REMOTE or 0)+1
+end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
+if kind~="ACTIVITY_PHASE"and kind~="WARP_OK"and kind~="SOUL_PROJECT"and kind~="SOUL_FERRY_START"then
 table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,48))or(rec.err and(" — "..tostring(rec.err):sub(1,48))or "")))if #d.recent>30 then table.remove(d.recent,1)end
 end
-if curPos and(kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL")then local matched=nil
+if curPos and(kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK")then local matched=nil
 for _,hs in ipairs(d.hotspots)do
 if hs.zone==zone and(hs.v3-curPos).Magnitude<=20 then
 matched=hs
@@ -1814,7 +1824,8 @@ elseif not d.curPhase then
 d.curPhase=ph
 d.curPhaseAt=now
 end local _,hum,hrp=getChar()if state.autoDiagLog~=false and state.autoQuest and hrp and hum and hum.Health>0
-and not isActivelyTraining()and not isInTrialOrBreakthrough()and lp:GetAttribute("CurrentTrainingStation")==nil then local stL=tostring(state.statusText or ""):lower()local isMovingIntent=(not stL:find("fast travel ready",1,true))and(stL:find("heading")or stL:find("moving")or stL:find("entering")or stL:find("returning")or stL:find("visiting")or stL:find("shrine")or stL:find("crossing"))if isMovingIntent then
+and not isActivelyTraining()and not isInTrialOrBreakthrough()and lp:GetAttribute("CurrentTrainingStation")==nil then local stL=tostring(state.statusText or ""):lower()local isMovingIntent=(not stL:find("fast travel ready",1,true))and(stL:find("heading")or stL:find("moving")or stL:find("entering")or stL:find("returning")or stL:find("visiting")or stL:find("shrine")or stL:find("crossing")
+or stL:find("flying")or stL:find("guiding")or stL:find("banishing")or stL:find("chasing"))if isMovingIntent then
 if not d.wasMovingIntent or not d.lastPos or(hrp.Position-d.lastPos).Magnitude>=2.5 then
 d.lastPos=hrp.Position
 d.stillSince=now
@@ -1837,7 +1848,8 @@ pcall(function()if isfile(pPrev)then delfile(pPrev)end end)end
 end
 local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local lines={
 string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
-string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
+string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
+c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
 for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
 if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
 totalPh+=dt
@@ -8046,11 +8058,11 @@ end)()
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkAndMendGear,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
-local ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,getUpdate1Snapshot,hasFlightClearance=E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasFlightClearance
-local hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp=E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp
-local pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
-local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local R,SECT_HALL_LAND,SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkAndMendGear,checkMerchantForManuals,ensureCaveState=E.R,E.SECT_HALL_LAND,E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState
+local ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos=E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos
+local getUpdate1Snapshot,hasFlightClearance,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall=E.getUpdate1Snapshot,E.hasFlightClearance,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall
+local isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim
+local sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function ensurePathWeaponReady(pathId)local kindMap={Dagger="Dagger",Spear="Spear",Saber="Greatsword",Sword="Sword"}local kind=kindMap[pathId]if not kind then return true end
 if not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()if not snap then return false end local function isWepDamaged(it)if type(it)~="table"then return true end local ed=type(it.edge)=="table"and it.edge or nil
 return it.broken==true or(ed~=nil and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0))end local function findOwned()
@@ -8515,13 +8527,19 @@ elseif typeof(wr)=="Vector3"then
 wMap[k]=wr
 end
 end
+end local isNewFerry=(not prev)or(prev.id~=payload.id)state._activeFerry={id=payload.id,pos=payload.pos,phase=payload.phase,gate=typeof(payload.gate)=="Vector3"and payload.gate or(prev and prev.id==payload.id and prev.gate or nil),wraiths=wMap,endsAt=tonumber(payload.endsAt)or(workspace:GetServerTimeNow()+120),startedAt=(not isNewFerry and prev.startedAt)or os.clock(),updatedAt=os.clock(),}if isNewFerry then local _,_,sHrp=getChar()
+ local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_FERRY_START",{id=tostring(payload.id),dist=(sHrp and typeof(payload.pos)=="Vector3")and math.floor((payload.pos-sHrp.Position).Magnitude)or-1,target=payload.pos,})end
 end
-state._activeFerry={id=payload.id,pos=payload.pos,phase=payload.phase,gate=typeof(payload.gate)=="Vector3"and payload.gate or(prev and prev.id==payload.id and prev.gate or nil),wraiths=wMap,endsAt=tonumber(payload.endsAt)or(workspace:GetServerTimeNow()+120),updatedAt=os.clock(),}elseif kind=="ferryEnd"and type(payload)=="table"then
-if state._activeFerry and state._activeFerry.id==payload.id then
+elseif kind=="ferryEnd"and type(payload)=="table"then local prevF=state._activeFerry local durSec=(prevF and prevF.id==payload.id and prevF.startedAt)and(math.floor((os.clock()-prevF.startedAt)*10)/10)or-1
+if prevF and prevF.id==payload.id then
 state._activeFerry=nil
-end
-if tonumber(payload.gain)and tonumber(payload.gain)>0 then
-state.statusText=string.format("Soul Ferried (%s): +%d Essence",tostring(payload.outcome or "ok"),tonumber(payload.gain))end
+end local gainNum=tonumber(payload.gain)or 0 local outStr=tostring(payload.outcome or "unknown")local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_FERRY_END",{id=tostring(payload.id or ""),outcome=outStr,gain=gainNum,sec=durSec,status=string.format("%s (+%d in %.1fs)",outStr,gainNum,durSec>=0 and durSec or 0),})end
+if gainNum>0 then
+state.statusText=string.format("Soul Ferried (%s): +%d Essence",outStr,gainNum)end
 elseif kind=="wraith"and type(payload)=="table"and payload.id~=nil then
 if state._activeFerry and type(state._activeFerry.wraiths)=="table"then
 state._activeFerry.wraiths[payload.id]=nil
@@ -8581,13 +8599,18 @@ end
 end
 return nil
 end
-local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulProjected")~=true then return true end local bPos=findMySoulBodyPos()or bodyPos
+local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
+ local bPos=findMySoulBodyPos()or bodyPos
 if bPos then local _,hum,hrp=getChar()if hum and hrp then local gEx=buildNavExcludes()local t0=os.clock()local lastP,stillAt=hrp.Position,t0
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<12 do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
 bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
-stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if d3<=10.5 and not blocked and vGap<=4.5 then
+stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
+end
+if d3<=10.5 and not blocked and vGap<=4.5 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)task.wait(0.1)elseif state.autoFlight and(d3>12 or vGap>4.0 or blocked or stuck or isFlyingNow())then
 if not isFlyingNow()then ensureFlight(true)end
@@ -8601,9 +8624,12 @@ task.wait(0.1)end
 end
 end
 end
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,_,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
 if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
-pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end
+usedRemote=true
+pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,distLeft=remDist,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
 return lp:GetAttribute("SoulProjected")~=true
 end
 isSoulNightWorkReady=function()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
@@ -8636,8 +8662,18 @@ equipBestGearSet("Soul",false)if isInSmithyNow()then
 ensureSmithyState(false)end local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
 ensureYellowSpringsState(false)end
 if isInCaveNow()then
-ensureCaveState(false)end local _,_,openHrp=getChar()if openHrp and not hasFlightClearance(openHrp.Position,buildNavExcludes())then
-travelTo(Vector3.new(-10,160,0),function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)end
+ensureCaveState(false)end local _,_,openHrp=getChar()if openHrp then local navExChk=buildNavExcludes()if isInsideSectHall(openHrp.Position)then
+state.statusText="Soul Cultivation: Leaving Sect Hall for open ground..."travelTo(SECT_HALL_LAND,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)_,_,openHrp=getChar()end
+if openHrp then local nearWestHouses=(openHrp.Position-SMITHY_DOOR_POS).Magnitude<=75 local tightWalls=0
+for _,dir4 in ipairs({Vector3.new(9,0,0),Vector3.new(-9,0,0),Vector3.new(0,0,9),Vector3.new(0,0,-9)})do
+if sphereCollidable(openHrp.Position+Vector3.new(0,2.2,0),dir4,1.1,navExChk)then
+tightWalls+=1
+end
+end
+if nearWestHouses or tightWalls>=2 or not hasFlightClearance(openHrp.Position,navExChk)then
+state.statusText="Soul Cultivation: Moving to open ground..."travelTo(Vector3.new(-10,160,0),function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)end
+end
+end
 if not isActivelyTraining()then local char,hum,hrp=getChar()if char and hum and hrp then
 if isFlyingNow()then ensureFlight(false)end local tool=char:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if tool then
 if tool.Parent~=char then pcall(function()hum:EquipTool(tool)end)end
@@ -8656,7 +8692,10 @@ else
 state._soulNightCooldownUntil=os.clock()+20
 end
 end
-if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()or(select(3,getChar())and select(3,getChar()).Position)local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local ferryEnd=os.clock()+(allowWhenPaused and 90 or 620)local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
+if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()or(select(3,getChar())and select(3,getChar()).Position)do local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_PROJECT",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or ess,body=bodyPos,})end
+end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local ferryEnd=os.clock()+(allowWhenPaused and 90 or 620)local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
 if lp:GetAttribute("SoulProjected")~=true or os.clock()>=ferryEnd then return true end
 if not allowWhenPaused then
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
@@ -8670,10 +8709,13 @@ if dv.Magnitude>tether then
 return bodyPos+dv.Unit*tether
 end
 return pt
-end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local function moveSoulToward(goalPos,allowBoost)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)
+end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local function moveSoulToward(goalPos,allowBoost,phaseTag)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)
  local dv=safeGoal-hrp.Position local dist3D=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-soulLastPos).Magnitude>=2.2 then
 soulLastPos=hrp.Position
-soulStillAt=os.clock()end local stuck=dist3D>6 and(os.clock()-soulStillAt>=0.65)local blocked=dist3D>4.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,36),1.35,soulNavEx)local wantFly=state.autoFlight and(dist3D>12 or vGap>3.5 or blocked or stuck or isFlyingNow())if wantFly then
+soulStillAt=os.clock()end local stuck=dist3D>6 and(os.clock()-soulStillAt>=0.65)local blocked=dist3D>4.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,36),1.35,soulNavEx)if stuck then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor(dist3D),target=safeGoal,blocked=blocked,status=tostring(state.statusText or "Soul stuck"),})end
+end local wantFly=state.autoFlight and(dist3D>12 or vGap>3.5 or blocked or stuck or isFlyingNow())if wantFly then
 if not isFlyingNow()then
 ensureFlight(true)end
 if isFlyingNow()then local steerPt=safeGoal+Vector3.new(0,1.6,0)if blocked or stuck then local climbY=math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 26 or 14)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*14,climbY,hrp.Position.Z+dv.Unit.Z*14)end local toS=steerPt-hrp.Position
@@ -8690,7 +8732,7 @@ if ferry and(tonumber(ferry.endsAt)or 0)>workspace:GetServerTimeNow()and typeof(
 didAny=true
 activeStep=true
 if ferry.phase=="waiting"then
-state.statusText="Soul Ferrying: Flying to Lost Soul..."local distS=moveSoulToward(ferry.pos,true)if distS<=12.5 and os.clock()-lastFerryInvoke>=1.1 then
+state.statusText="Soul Ferrying: Flying to Lost Soul..."local distS=moveSoulToward(ferry.pos,true,"waiting")if distS<=12.5 and os.clock()-lastFerryInvoke>=1.1 then
 lastFerryInvoke=os.clock()local ferryAct=(snap.path=="Demonic")and "devour"or "guide"pcall(safeInvoke,R.SoulCultRequest,4.0,"Ferry",ferry.id,ferryAct)end
 elseif ferry.phase=="guide"and typeof(ferry.gate)=="Vector3"then local nearWraithPos,nearWDist=nil,30
 for _,wr in pairs(ferry.wraiths or{})do local wp=type(wr)=="table"and wr.pos or wr
@@ -8702,12 +8744,12 @@ end
 end
 end
 if nearWraithPos then
-state.statusText="Soul Ferrying: Flying to Banish Wraith..."moveSoulToward(nearWraithPos,true)elseif(hrp.Position-ferry.pos).Magnitude>24 then
-state.statusText="Soul Ferrying: Flying back to Lost Soul..."moveSoulToward(ferry.pos,true)else
+state.statusText="Soul Ferrying: Flying to Banish Wraith..."moveSoulToward(nearWraithPos,true,"wraith")elseif(hrp.Position-ferry.pos).Magnitude>24 then
+state.statusText="Soul Ferrying: Flying back to Lost Soul..."moveSoulToward(ferry.pos,true,"regroup")else
 state.statusText="Soul Ferrying: Guiding Lost Soul to Gate (+120)..."local toGate=ferry.gate-ferry.pos local leadPt=toGate.Magnitude>11 and(ferry.pos+toGate.Unit*13)or ferry.gate
-moveSoulToward(leadPt,false)end
+moveSoulToward(leadPt,false,"guide")end
 elseif ferry.phase=="devour"then
-state.statusText="Soul Ferrying: Chasing Lost Soul..."moveSoulToward(ferry.pos,true)end
+state.statusText="Soul Ferrying: Chasing Lost Soul..."moveSoulToward(ferry.pos,true,"devour")end
 elseif soulStage>=2 and state._soulEchoMap then local bestEc,bestED=nil,tether local nowE=os.clock()for eid,ec in pairs(state._soulEchoMap)do
 if ec.exp and ec.exp<=nowE then
 state._soulEchoMap[eid]=nil
