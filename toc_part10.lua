@@ -401,8 +401,10 @@ end
 getgenv().__LastForgeTrace=trace
 return okH
 end
-local BIS_SET_ORDER={"Combat","Fortune","Soul","Qi","Body"}
+local BIS_SET_ORDER={"Fortune","Combat","Soul","Qi","Body"}
+local BIS_CORE_SETS={Fortune=true,Combat=true,Soul=true}
 local BIS_SLOTS={"Helm","Body","Bracers","Boots","Weapon"}
+local BIS_REFINE_SLOTS_COMBAT={"Weapon","Helm","Body","Boots","Bracers"}
 local QUALITY_RANK={Crude=1,Common=2,Fine=3,Superior=4,Flawless=5}
 local function getQualityRank(q)return tonumber(q)or QUALITY_RANK[tostring(q or "")]or 1
 end
@@ -519,15 +521,40 @@ end
 end
 return salvaged
 end
-local function refineBiSItem(it,hasJadePick,gradeMap,mats)if type(it)~="table"or not it.uid or not R.ForgeRequest then return false end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
- local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3)if curRef>=targetRef then return false end local didRefine=false
+local function isSetAlreadyAtCap(setKey,slotName,bestMap)local tot={}for _,it in pairs(bestMap)do
+if type(it)=="table"and type(it.stats)=="table"then
+for k,v in pairs(it.stats)do tot[k] =(tot[k]or 0)+(tonumber(v)or 0)end
+end
+end
+if setKey=="Fortune"then return(tot.Fortune or 0)>=2.60 end
+if setKey=="Soul"then return(tot.SoulEssence or 0)>=1.00 end
+if setKey=="Qi"then
+if slotName=="Helm"then return(tot.QiGain or 0)>=1.00 and(tot.ManualExp or 0)>=0.50 end
+return(tot.QiGain or 0)>=1.00
+end
+if setKey=="Body"then return(tot.PhysiqueGain or 0)>=1.00 end
+if setKey=="Combat"then
+return(tot.Damage or 0)>=1.20 and(tot.Health or 0)>=1.20 and(tot.Guard or 0)>=0.35
+end
+return false
+end
+local function isItemRelevantForSet(it,setKey)if type(it)~="table"then return false end local setDef=BIS_GEAR_SETS[setKey]
+ local wantR=setDef and setDef[it.slot]if not wantR then return false end
+if setKey=="Combat"then return true end
+if it.rune==wantR then return true end
+if wantR=="SoulEssence"then return false end
+return type(it.stats)=="table"and(tonumber(it.stats[wantR])or 0)>0
+end
+local function refineBiSItem(it,hasJadePick,gradeMap,mats,targetCap,minJadeForBless)if type(it)~="table"or not it.uid or not R.ForgeRequest then return false end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
+ local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=tonumber(targetCap)or(isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3))local jadeFloor=tonumber(minJadeForBless)or 12
+if curRef>=targetRef then return false end local didRefine=false
 for _ =1,10 do
 if not state.running or curRef>=targetRef then break end local jade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local refStones=tonumber(mats.RefinedTemperingStone)or 0 local tempStones=tonumber(mats.TemperingStone)or 0
 if tempStones<=0 then break end local blessOn=false local stoneArg=nil
 if curRef>=3 and curRef<7 and refStones>0 then
 stoneArg="Refined"end
 if curRef>=6 then
-if not isChaosFlawless or not hasJadePick or jade<12 then
+if not isChaosFlawless or not hasJadePick or jade<jadeFloor then
 break
 end
 blessOn=true
@@ -633,25 +660,43 @@ break
 end
 end
 end
-end local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and(#snap.items>=28 or hasObsoleteSalvage)local hasRefineCand=false
-if state.autoBiSForge and(tonumber(mats.TemperingStone)or 0)>0 and type(snap.items)=="table"then local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(mats.TemperingStone)or 0
+end local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and(#snap.items>=28 or hasObsoleteSalvage)local function buildSmartRefinePlan(curSnap,curMats)local plan={}if not state.autoBiSForge or(tonumber(curMats.TemperingStone)or 0)<=0 or type(curSnap and curSnap.items)~="table"then
+return plan
+end local items=curSnap.items local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(curMats.TemperingStone)or 0 local setCfg=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}local bestBySet={}local coreAllAt6,coreAllAt10=true,true
 for _,setKey in ipairs(BIS_SET_ORDER)do
-for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
-for _,it in ipairs(snap.items)do
+if setCfg[setKey]~=false then local bMap={}for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
+for _,it in ipairs(items)do
 if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeIdxById)if sc>bestSc then bestSc=sc;bestIt=it end
 end
 end
-if bestIt then local gN=gradeIdxById[bestIt.grade]or tonumber(bestIt.grade)or 0 local qN=getQualityRank(bestIt.quality)local curRef=tonumber(bestIt.refine)or 0 local isCF=(gN>=6 and qN>=5)local tgtRef=isCF and 10 or(tempSt>=20 and 6 or 3)if curRef<tgtRef then
-if curRef<7 or(isCF and hasJadePick and curJade>=12)then
-hasRefineCand=true
-break
+if bestIt then bMap[slotName]=bestIt end
+end
+bestBySet[setKey]=bMap
+if BIS_CORE_SETS[setKey]then
+for _,slotName in ipairs(BIS_SLOTS)do local bi=bMap[slotName]if bi and isItemRelevantForSet(bi,setKey)and not isSetAlreadyAtCap(setKey,slotName,bMap)then local gN=gradeIdxById[bi.grade]or tonumber(bi.grade)or 0 local qN=getQualityRank(bi.quality)local rN=tonumber(bi.refine)or 0
+if gN>=6 and qN>=5 then
+if rN<6 then coreAllAt6=false end
+if rN<10 then coreAllAt10=false end
 end
 end
 end
 end
-if hasRefineCand then break end
+end
+end local seenUid={}for _,setKey in ipairs(BIS_SET_ORDER)do local bMap=bestBySet[setKey]if bMap then local isCore=BIS_CORE_SETS[setKey]==true
+if isCore or coreAllAt6 then local slotSeq=(setKey=="Combat")and BIS_REFINE_SLOTS_COMBAT or BIS_SLOTS
+for _,slotName in ipairs(slotSeq)do local bestIt=bMap[slotName]if bestIt and bestIt.uid and not seenUid[bestIt.uid]and isItemRelevantForSet(bestIt,setKey)and not isSetAlreadyAtCap(setKey,slotName,bMap)then local gN=gradeIdxById[bestIt.grade]or tonumber(bestIt.grade)or 0 local qN=getQualityRank(bestIt.quality)local curRef=tonumber(bestIt.refine)or 0 local isCF=(gN>=6 and qN>=5)if(qR<11)or isCF then
+ local maxTarget=isCF and(isCore and 10 or(coreAllAt10 and 10 or 6))or(tempSt>=20 and 6 or 3)local minJade=isCore and 12 or 120
+if curRef<maxTarget and(curRef<6 or(isCF and hasJadePick and curJade>=minJade))then
+seenUid[bestIt.uid]=true
+table.insert(plan,{item=bestIt,setKey=setKey,targetCap=maxTarget,minJade=minJade})end
 end
 end
+end
+end
+end
+end
+return plan
+end local hasRefineCand=#buildSmartRefinePlan(snap,mats)>0
 if not canSmelt and #wantedCrafts==0 and not needsSalvage and not hasRefineCand then
 if didEquipAny then getUpdate1Snapshot(true)end
 if allowWhenPaused then state._manualU1Task=nil end
@@ -710,20 +755,12 @@ snap=refreshForgeSnap()or state._forgeSnap
 mats=(snap and snap.materials)or mats
 end
 end
-if snap and type(snap.items)=="table"and(tonumber(mats.TemperingStone)or 0)>0 then local refinedSet={}for _,setKey in ipairs(BIS_SET_ORDER)do
-for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
-for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeIdxById)if sc>bestSc then bestSc=sc;bestIt=it end
-end
-end
-if bestIt and bestIt.uid and not refinedSet[bestIt.uid]then
-refinedSet[bestIt.uid]=true
-if refineBiSItem(bestIt,hasJadePick,gradeIdxById,mats)then
+if snap and type(snap.items)=="table"and(tonumber(mats.TemperingStone)or 0)>0 then local refPlan=buildSmartRefinePlan(snap,mats)for _,rp in ipairs(refPlan)do
+if not state.running or(tonumber(mats.TemperingStone)or 0)<=0 then break end
+if refineBiSItem(rp.item,hasJadePick,gradeIdxById,mats,rp.targetCap,rp.minJade)then
 didAny=true
 snap=refreshForgeSnap()or snap
 mats=(snap and snap.materials)or mats
-end
-end
 end
 end
 end
