@@ -179,7 +179,7 @@ local state = {
         and _prevSt.combatWeaponKind or "Sword",
     autoBuyMerchantForgeMats = not (_prevSt and _prevSt.autoBuyMerchantForgeMats == false),
     autoGhostMarket = not (_prevSt and _prevSt.autoGhostMarket == false),
-    ghostMarketAllowDemonic = (_prevSt and _prevSt.ghostMarketAllowDemonic == true) or false,
+    ghostMarketAllowDemonic = not (_prevSt and _prevSt.ghostMarketAllowDemonic == false),
     autoWinterFortune = not (_prevSt and _prevSt.autoWinterFortune == false),
     autoSectShop = not (_prevSt and _prevSt.autoSectShop == false),
     autoFallenRift = (_prevSt == nil) and true or (_prevSt.autoFallenRift == true),
@@ -16584,21 +16584,23 @@ do
 end
 
 -- ===== Phase 1B: Ghost Market & Winter Fortune 2026 Smart Buyers =====
-local GHOST_MARKET_SAFE_BUYS = {
-    SummoningTalisman = 100,
-    SecretFragment = 95,
-    SealedMap = 90,
-}
-local GHOST_MARKET_DEMONIC_BUYS = {
-    BloodSeaScripture = 110,
-    BloodMoonIncense = 105,
-    GraveRobbersCoin = 98,
-    KarmicDebtTalisman = 92,
-    HeavenSeveringIncense = 85,
+local GHOST_MARKET_PRIO = {
+    BloodSeaScripture = 115,
+    BloodMoonIncense = 110,
+    SummoningTalisman = 105,
+    SecretFragment = 100,
+    KarmicDebtTalisman = 96,
+    SealedMap = 92,
+    GraveRobbersCoin = 88,
+    HeavenSeveringIncense = 84,
     FateStealingDice = 80,
+    StolenRootEssence = 75,
+    HeavenDefyingPill = 70,
+    HeavenDeceivingCharm = 68,
+    BloodBurningPill = 64,
+    SoulDevouringPill = 60,
 }
-local GHOST_MARKET_BLOCKED = {
-    BloodBurningPill = true,
+local GHOST_MARKET_JADE_BLOCKED = {
     BloodTemperingStone = true,
     ReplicaOfTheNight = true,
     InkReplicaOfTheNight = true,
@@ -16606,70 +16608,118 @@ local GHOST_MARKET_BLOCKED = {
     PorcelainGhostMask = true,
     BloodyLedger = true,
     WashYourName = true,
-    HeavenDefyingPill = true,
-    HeavenDeceivingCharm = true,
 }
 
 local function runGhostMarketBuyer(allowWhenPaused)
     if (not allowWhenPaused and not state.autoGhostMarket) or not R.GhostMarketRequest or isInTrialOrBreakthrough() then return false end
+    if lp:GetAttribute("SoulProjected") == true or lp:GetAttribute("InFallenRift") == true then return false end
     if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen") ~= true then return false end
     if not allowWhenPaused and os.clock() - (state.lastGhostMarketCheck or 0) < 90 then return false end
     state.lastGhostMarketCheck = os.clock()
+
+    local function travelToGhostStall()
+        local w1 = workspace:FindFirstChild("World1")
+        local gmPr = nil
+        local gmF = w1 and w1:FindFirstChild("GhostMarket")
+        if gmF then
+            gmPr = gmF:FindFirstChild("GhostMarketPrompt", true) or gmF:FindFirstChildWhichIsA("ProximityPrompt", true)
+        end
+        if not gmPr and w1 then
+            for _, d in ipairs(w1:GetDescendants()) do
+                if d:IsA("ProximityPrompt") and d.Enabled then
+                    local fn = d:GetFullName():lower()
+                    if fn:find("ghost", 1, true) or fn:find("masked", 1, true) then gmPr = d; break end
+                end
+            end
+        end
+        if gmPr and gmPr.Parent then
+            leaveStation()
+            if isInCaveNow() then ensureCaveState(false) end
+            local pos = gmPr.Parent:IsA("BasePart") and gmPr.Parent.Position or gmPr.Parent:GetPivot().Position
+            if travelTo(pos + Vector3.new(0, 1.5, -3)) then
+                task.wait(0.45)
+                return true
+            end
+        end
+        return false
+    end
+
     local ok, sOk, rMsg, rData = safeInvoke(R.GhostMarketRequest, 5.5, "GetState", nil, nil)
     local data = (type(rData) == "table" and rData) or (type(rMsg) == "table" and rMsg)
     if not (ok and sOk and type(data) == "table") then
         local msgStr = tostring(rMsg or ""):lower()
         if msgStr:find("far", 1, true) or msgStr:find("stall", 1, true) or msgStr:find("closer", 1, true) or msgStr:find("near", 1, true) or msgStr:find("slow", 1, true) then
-            local w1 = workspace:FindFirstChild("World1")
-            local gmPr = nil
-            local gmF = w1 and w1:FindFirstChild("GhostMarket")
-            if gmF then
-                gmPr = gmF:FindFirstChild("GhostMarketPrompt", true) or gmF:FindFirstChildWhichIsA("ProximityPrompt", true)
-            end
-            if not gmPr and w1 then
-                for _, d in ipairs(w1:GetDescendants()) do
-                    if d:IsA("ProximityPrompt") and d.Enabled then
-                        local fn = d:GetFullName():lower()
-                        if fn:find("ghost", 1, true) or fn:find("masked", 1, true) then gmPr = d; break end
-                    end
-                end
-            end
-            if gmPr and gmPr.Parent then
-                leaveStation()
-                if isInCaveNow() then ensureCaveState(false) end
-                local pos = gmPr.Parent:IsA("BasePart") and gmPr.Parent.Position or gmPr.Parent:GetPivot().Position
-                if travelTo(pos + Vector3.new(0, 1.5, -3)) then
-                    task.wait(0.6)
-                    ok, sOk, rMsg, rData = safeInvoke(R.GhostMarketRequest, 5.5, "GetState", nil, nil)
-                    data = (type(rData) == "table" and rData) or (type(rMsg) == "table" and rMsg)
-                end
+            if travelToGhostStall() then
+                ok, sOk, rMsg, rData = safeInvoke(R.GhostMarketRequest, 5.5, "GetState", nil, nil)
+                data = (type(rData) == "table" and rData) or (type(rMsg) == "table" and rMsg)
             end
         end
     end
     if not (ok and sOk and type(data) == "table") then return false end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and tonumber(lp.Stats.SpiritStones.Value) or 0
+    local allowAllSS = (state.ghostMarketAllowDemonic ~= false)
     local boughtAny = false
+    local walkedToStall = false
     local offers = {}
-    for _, o in ipairs(data.offers or {}) do
-        if type(o) == "table" and o.id and not GHOST_MARKET_BLOCKED[o.id] then
-            local prio = GHOST_MARKET_SAFE_BUYS[o.id] or (state.ghostMarketAllowDemonic and GHOST_MARKET_DEMONIC_BUYS[o.id]) or nil
-            if prio then table.insert(offers, { o = o, prio = prio }) end
+    local offerBuckets = {
+        type(data.forbidden) == "table" and data.forbidden.offers or nil,
+        type(data.curios) == "table" and data.curios.offers or nil,
+        data.offers,
+    }
+    for _, bucket in ipairs(offerBuckets) do
+        if type(bucket) == "table" then
+            for _, o in ipairs(bucket) do
+                if type(o) == "table" and o.id and o.sell ~= true and tostring(o.action or "Buy") == "Buy" and not GHOST_MARKET_JADE_BLOCKED[o.id] then
+                    local cur = tostring(o.currency or "")
+                    local curLo = cur:lower()
+                    local isSpiritStones = (cur == "SpiritStones" or cur == "Stones" or curLo:find("stone", 1, true) ~= nil)
+                        and (curLo:find("jade", 1, true) == nil)
+                    local repDelta = tonumber(o.rep) or tonumber(o.reputation) or 0
+                    if isSpiritStones and (allowAllSS or repDelta >= 0) then
+                        table.insert(offers, { o = o, prio = GHOST_MARKET_PRIO[o.id] or 50 })
+                    end
+                end
+            end
         end
     end
     table.sort(offers, function(a, b) return a.prio > b.prio end)
     for _, entry in ipairs(offers) do
         local o = entry.o
-        local cur = tostring(o.currency or "SpiritStones")
         local left = tonumber(o.left) or 0
         local price = tonumber(o.price) or math.huge
-        if left > 0 and not o.blocked and (cur == "SpiritStones" or cur == "Stones") and price <= stones then
-            local actName = o.action or "Buy"
-            local bOk, bSrv = safeInvoke(R.GhostMarketRequest, 5.5, actName, o.id, left)
-            if bOk and bSrv then
-                stones -= price * left
-                boughtAny = true
-                state.statusText = "Ghost Market: Bought " .. tostring(o.name or o.id)
-                task.wait(0.35)
+        if left > 0 and not o.blocked and price > 0 and price <= stones then
+            local buyQty = math.min(left, math.floor(stones / price))
+            if buyQty > 0 then
+                local actName = o.action or "Buy"
+                local bOk, bSrv, bMsg = safeInvoke(R.GhostMarketRequest, 5.5, actName, o.id, buyQty)
+                if not (bOk and bSrv) and not walkedToStall then
+                    local bm = tostring(bMsg or ""):lower()
+                    if bm:find("far", 1, true) or bm:find("stall", 1, true) or bm:find("closer", 1, true) or bm:find("near", 1, true) then
+                        walkedToStall = travelToGhostStall()
+                        if walkedToStall then
+                            bOk, bSrv, bMsg = safeInvoke(R.GhostMarketRequest, 5.5, actName, o.id, buyQty)
+                        end
+                    end
+                end
+                if bOk and bSrv then
+                    stones -= price * buyQty
+                    boughtAny = true
+                    state.statusText = string.format("Ghost Market: Bought %dx %s", buyQty, tostring(o.displayName or o.name or o.id))
+                    task.wait(0.35)
+                elseif buyQty > 1 then
+                    for _ = 1, buyQty do
+                        if stones < price then break end
+                        local b1Ok, b1Srv = safeInvoke(R.GhostMarketRequest, 5.5, actName, o.id, 1)
+                        if b1Ok and b1Srv then
+                            stones -= price
+                            boughtAny = true
+                            state.statusText = "Ghost Market: Bought " .. tostring(o.displayName or o.name or o.id)
+                            task.wait(0.3)
+                        else
+                            break
+                        end
+                    end
+                end
             end
         end
     end
@@ -18853,13 +18903,14 @@ local function createGui()
 
         mkLbl(pg, nxt(), "Smart Shops & Endgame Events:", 20, nil, Color3.fromRGB(228, 200, 255), true)
         addU1Toggle("Merchant Forge Mats (Refined/Silk)", "autoBuyMerchantForgeMats", function() state.lastMerchantCheck = 0 end)
-        addU1Toggle("Auto Ghost Market (No Traps)", "autoGhostMarket", function() state.lastGhostMarketCheck = 0 end)
+        addU1Toggle("Auto Ghost Market (All SpiritStones)", "autoGhostMarket", function() state.lastGhostMarketCheck = 0 end)
         do
-            local demOn = state.ghostMarketAllowDemonic == true
-            local bGm = mkBtn(pg, nxt(), demOn and "Ghost Market Mode: Demonic + Safe" or "Ghost Market Mode: Safe Only (Righteous)", 22,
-                demOn and Color3.fromRGB(132, 52, 68) or Color3.fromRGB(54, 96, 126), nil, 10)
+            local demOn = state.ghostMarketAllowDemonic ~= false
+            local bGm = mkBtn(pg, nxt(), demOn and "Ghost Market Mode: Buy ALL SpiritStones (No Jade)" or "Ghost Market Mode: Safe Only (Rep 0)", 22,
+                demOn and Color3.fromRGB(52, 132, 86) or Color3.fromRGB(54, 96, 126), nil, 10)
             bGm.Activated:Connect(function()
-                state.ghostMarketAllowDemonic = not (state.ghostMarketAllowDemonic == true)
+                state.ghostMarketAllowDemonic = not demOn
+                state.lastGhostMarketCheck = 0
                 saveUserSettings(); buildUpdate1Tab(false)
             end)
         end

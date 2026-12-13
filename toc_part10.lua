@@ -1,103 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_EXIT_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,ensureCaveState,fightMobs=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_EXIT_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.ensureCaveState,E.fightMobs
-local getChar,getMobPos,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,safeInvoke=E.getChar,E.getMobPos,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.safeInvoke
-local safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt=E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
-local function isInSmithyNow()local _,_,hrp=getChar()return hrp~=nil and hrp.Position.Z<-3000 and hrp.Position.X>-5000
-end
-local function findSmithyPrompt(kind)local buildings=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Buildings")if kind=="Enter"then
-if buildings then
-for _,d in ipairs(buildings:GetDescendants())do
-if d.Name=="SmithyDoorPrompt"and d:IsA("ProximityPrompt")then
-return d
-end
-end
-end
-return nil
-end local sm=workspace:FindFirstChild("StudioOnly_Smithy")if not sm then return nil end
-if kind=="Leave"then
-for _,d in ipairs(sm:GetDescendants())do
-if d.Name=="SmithyDoorPrompt"and d:IsA("ProximityPrompt")then return d end
-end
-elseif kind=="Pick"then
-for _,d in ipairs(sm:GetDescendants())do
-if d:IsA("ProximityPrompt")and d.Name=="BuyPick"then return d end
-end
-elseif kind=="Furnace"then local h=sm:FindFirstChild("Hearth")return h and h:FindFirstChild("ForgePrompt",true)elseif kind=="Anvil"then
- local st=sm:FindFirstChild("Station")return st and st:FindFirstChild("ForgePrompt",true)end
-return nil
-end
-local function ensureSmithyState(wantInside)local _,_,hrp=getChar()if not hrp then return false end local currentlyInside=isInSmithyNow()if currentlyInside==wantInside then return true end
-leaveStation()if wantInside then
-if isInCaveNow()then
-if not ensureCaveState(false)then return false end
-end
-state.statusText="Heading to Blacksmith Gan's Smithy..."if not travelTo(SMITHY_DOOR_POS+Vector3.new(0,1.5,4))then return false end local pr=findSmithyPrompt("Enter")if pr then
-triggerPrompt(pr)end local wt=os.clock()while os.clock()-wt<5 and state.running and not isInSmithyNow()do
-task.wait(0.1)end
-return isInSmithyNow()else
-state.statusText="Leaving Blacksmith Gan's Smithy..."travelTo(SMITHY_EXIT_POS+Vector3.new(0,1.5,0))local pr=findSmithyPrompt("Leave")if pr then
-triggerPrompt(pr)end local wt=os.clock()while os.clock()-wt<5 and state.running and isInSmithyNow()do
-task.wait(0.1)end
-return not isInSmithyNow()end
-end
-local function unpackRemoteOk(invokeOk,...)if not invokeOk then return false,nil,nil,nil end local argc=select("#",...)
- local r1=select(1,...)local tbl1,tbl2,msg=nil,nil,nil
-for i =1,argc do local v=select(i,...)if type(v)=="table"then
-if tbl1==nil then tbl1=v elseif tbl2==nil then tbl2=v end
-elseif type(v)=="string"and #v>0 and msg==nil then
-msg=v
-end
-end local success=(r1==true)or(type(r1)=="table")return success,tbl1,msg,tbl2
-end
-local function isFullForgeSnap(t)return type(t)=="table"and(type(t.materials)=="table"or type(t.items)=="table"or type(t.masteries)=="table")end
-local function pickForgeSnap(t1,t2)if isFullForgeSnap(t2)then return t2 end
-if isFullForgeSnap(t1)then return t1 end
-return nil
-end
-local function getUpdate1Snapshot(forceFetch)local now=os.clock()if not forceFetch and state._u1Snap and(now-state._u1Snap.at<8)then
-return state._u1Snap
-end
-if(forceFetch or not isFullForgeSnap(state._forgeSnap))and R.ForgeRequest then local okF,t1,_,t2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"GetState"))local fullF=pickForgeSnap(t1,t2)if okF and fullF then state._forgeSnap=fullF end
-end
-if(forceFetch or not state._pathSnap)and R.PathRequest then local okA,artsT=unpackRemoteOk(safeInvoke(R.PathRequest,4.5,"GetArts"))local okE,evoT=unpackRemoteOk(safeInvoke(R.PathRequest,4.5,"GetEvolution"))state._pathSnap=state._pathSnap or{at=now}if okA and type(artsT)=="table"then state._pathSnap.arts=artsT end
-if okE and type(evoT)=="table"then state._pathSnap.evo=evoT end
-end local snap={at=now,fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0,lawThunderLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0,lawThunderComp=tonumber(lp:GetAttribute("LawComp_Thunder"))or 0,miningLv=1,forgingLv=1,relicsOwned=0,awakenDone=0,evoDone=0,soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1,winterPetals=tonumber(lp:GetAttribute("WinterPetals"))or 0,
-jade=(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or tonumber(lp:GetAttribute("Jade"))or 0,gates=state._pathSnap and state._pathSnap.depth and state._pathSnap.depth.gates or nil,arts=state._pathSnap and state._pathSnap.arts or nil,evo=state._pathSnap and state._pathSnap.evo or nil,forge=state._forgeSnap,mining=state._miningSnap,}local relAttr=lp:GetAttribute("RelicsOwned")
-if type(relAttr)=="string"and #relAttr>0 then local rCnt=0
-for id in string.gmatch(relAttr,"[^,%s]+")do
-if #id>0 then rCnt+=1 end
-end
-snap.relicsOwned=rCnt
-else local rcMod=ReplicatedStorage:FindFirstChild("Modules")and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")if rcMod then local okR,rc=pcall(require,rcMod)if okR and type(rc)=="table"and type(rc.ownedIds)=="function"then local okO,ids=pcall(rc.ownedIds,lp)if okO and type(ids)=="table"then snap.relicsOwned=#ids end
-end
-end
-end
-if type(snap.arts)=="table"then
-for _,v in pairs(snap.arts)do
-if type(v)=="table"and v.awakened then snap.awakenDone+=1 end
-end
-end
-if type(snap.evo)=="table"and type(snap.evo.lines)=="table"then
-for _,v in pairs(snap.evo.lines)do
-if type(v)=="table"and v.evolved then snap.evoDone+=1 end
-end
-end
-if type(snap.forge)=="table"and type(snap.forge.masteries)=="table"then
-for _,m in ipairs(snap.forge.masteries)do
-if m.id=="Forging"then snap.forgingLv=tonumber(m.level)or 1
-elseif m.id=="Mining"then snap.miningLv=tonumber(m.level)or 1 end
-end
-end
-state._u1Snap=snap
-return snap
-end
-local function isGateCleared(gatesTbl,gateKey)if type(gatesTbl)~="table"or type(gatesTbl[gateKey])~="table"then return false end
-for _,req in ipairs(gatesTbl[gateKey])do
-if req.ok~=true then return false end
-end
-return true
-end
+local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,ensureCaveState,ensureSmithyState,fightMobs,findSmithyPrompt=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.ensureCaveState,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt
+local getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isGateCleared,isInCaveNow,isInTrialOrBreakthrough,lp=E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isGateCleared,E.isInCaveNow,E.isInTrialOrBreakthrough,E.lp
+local pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function autoUpgradePathsAndLaws(force)if not state.autoPathLaw or isInTrialOrBreakthrough()then return false end local now=os.clock()if not force and now-(state.lastPathCheck or 0)<12 then return false end
 state.lastPathCheck=now
 if not R.PathRequest then return false end local okD,depthTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetDepth"))
@@ -890,6 +795,67 @@ afgSetPad(pad,false)end
 return
 end
 afgSetPad(pad,false)end))end
-E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getUpdate1Snapshot=autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getUpdate1Snapshot
-E.grindPathAndLaw,E.isInSmithyNow,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.tryUseBossSummonTickets=grindPathAndLaw,isInSmithyNow,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,tryUseBossSummonTickets
-E.unpackRemoteOk=unpackRemoteOk
+local function ensurePathWeaponReady(pathId)local kindMap={Dagger="Dagger",Spear="Spear",Saber="Greatsword",Sword="Sword"}local kind=kindMap[pathId]if not kind then return true end
+if not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()if not snap then return false end local function isWepDamaged(it)if type(it)~="table"then return true end local ed=type(it.edge)=="table"and it.edge or nil
+return it.broken==true or(ed~=nil and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0))end local function findOwned()
+ local bestIt=nil
+for _,it in ipairs((snap and snap.items)or{})do
+if type(it)=="table"and it.kind==kind then
+if not bestIt or(not isWepDamaged(it)and isWepDamaged(bestIt))or((tonumber(it.grade)or 1)>(tonumber(bestIt.grade)or 1))then
+bestIt=it
+end
+end
+end
+return bestIt
+end local owned=findOwned()if owned then
+if isWepDamaged(owned)then
+state._wearUrgent="Shattered"checkAndMendGear()snap=refreshForgeSnap()or snap
+owned=findOwned()end
+if owned and not isWepDamaged(owned)then
+if not owned.equipped or lp:GetAttribute("WeaponKind")~=kind then
+unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",owned.uid))task.wait(0.2)if lp:GetAttribute("WeaponKind")~=kind then
+pcall(function()R.ForgeRequest:InvokeServer("ResyncWeapon")end)task.wait(0.2)end
+end
+return lp:GetAttribute("WeaponKind")==kind
+end
+end local fcMod=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")local okFC,FC=pcall(function()return fcMod and require(fcMod)end)
+ local kDef=okFC and type(FC)=="table"and FC.KindById and FC.KindById[kind]if not kDef then return false end local needIngot,needWood,needHide=4,2,1
+for _,req in ipairs(kDef.recipe or{})do
+if req[1]=="ingot"then needIngot=tonumber(req[2])or needIngot
+elseif req[1]=="SpiritWood"then needWood=tonumber(req[2])or needWood
+elseif req[1]=="BeastHide"then needHide=tonumber(req[2])or needHide end
+end local mats=snap.materials or{}if(tonumber(mats.BeastHide)or 0)<needHide then return false end local curIngot=tonumber(mats.BlackIronIngot)or 0
+ local curOre=tonumber(mats.BlackIronOre)or 0 local curCoal=tonumber(mats.SpiritCoal)or 0 local needSmelt=math.max(0,needIngot-curIngot)if curOre<needSmelt*3 or curCoal<needSmelt then
+state.statusText=string.format("Mining Black Iron for %s...",kind)runAutoMining(3,1,false,1)snap=refreshForgeSnap()or snap
+mats=snap.materials or{}curIngot=tonumber(mats.BlackIronIngot)or 0
+curOre=tonumber(mats.BlackIronOre)or 0
+curCoal=tonumber(mats.SpiritCoal)or 0
+needSmelt=math.max(0,needIngot-curIngot)if curOre<needSmelt*3 or curCoal<needSmelt then return false end
+end
+if(tonumber(mats.SpiritWood)or 0)<needWood then
+if not gatherSpiritWood(needWood)then return false end
+snap=refreshForgeSnap()or snap
+mats=snap.materials or{}end
+if not ensureSmithyState(true)then return false end
+if needSmelt>0 then
+travelTo(SMITHY_FURNACE_POS+Vector3.new(0,1.5,2.5))local fChk=refreshForgeSnap()if not(fChk and fChk.atFurnace==true)then local fp=findSmithyPrompt("Furnace")if fp then triggerPrompt(fp);task.wait(0.2)end
+end
+state.statusText=string.format("Smelting %dx BlackIronIngot for %s...",needSmelt,kind)local rOk,sT1,_,sT2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Smelt",1,needSmelt))if rOk then local fullSm=pickForgeSnap(sT1,sT2)if fullSm then state._forgeSnap=fullSm;snap=fullSm else snap=refreshForgeSnap()or snap end
+end
+end
+travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))for _anv =1,2 do local aChk=refreshForgeSnap()if aChk and aChk.atAnvil==true then break end local ap=findSmithyPrompt("Anvil")if ap then triggerPrompt(ap);task.wait(0.35)end
+end local runeId="Damage"if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,kind)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,runeId)then
+runeId=allowed[1]end
+end
+state.statusText=string.format("Forging Mortal %s for Meridian Points...",kind)local bOk,workRes,_,bSnap=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Begin",kind,1,runeId))if bOk then
+if type(workRes)=="table"and workRes.mode=="Work"then
+playForgeWorkSession(workRes)else local bFull=pickForgeSnap(workRes,bSnap)if bFull then state._forgeSnap=bFull end
+end
+snap=refreshForgeSnap()or state._forgeSnap
+owned=findOwned()if owned then
+unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",owned.uid))task.wait(0.2)pcall(function()R.ForgeRequest:InvokeServer("ResyncWeapon")end)end
+end
+ensureSmithyState(false)getUpdate1Snapshot(true)return owned~=nil and lp:GetAttribute("WeaponKind")==kind
+end
+E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.gatherSpiritWood,E.getBiSProgressSummary,E.grindPathAndLaw,E.refreshForgeSnap=autoUpgradePathsAndLaws,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,gatherSpiritWood,getBiSProgressSummary,grindPathAndLaw,refreshForgeSnap
+E.runAutoMining,E.runForgeUpgradeCycle,E.tryUseBossSummonTickets=runAutoMining,runForgeUpgradeCycle,tryUseBossSummonTickets

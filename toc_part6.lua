@@ -1,173 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local MANUAL_BUY_PRIORITY,R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,ensureFlight,equipBestManual,firePillPause=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.firePillPause
-local getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation
-local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills
-local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
-local function checkMerchantForManuals(forceVisit)if(not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats)or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
-if stones<20000 then return end local function getMp()
- local sh=workspace.World1:FindFirstChild("Shops")local pv=sh and sh:FindFirstChild("PillPavilion")return pv and pv.Counter:FindFirstChild("MerchantPrompt")end local mp=getMp()
- local _,_,hrp=getChar()if not hrp then return end local mpPos=(mp and mp.Parent and mp.Parent.Position)or Vector3.new(-1110,158,672)
- local near=(hrp.Position-mpPos).Magnitude<=7.5 and math.abs(hrp.Position.Y-mpPos.Y)<=5 local nowM=os.clock()local wantForgeVisit=(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=50000
-and nowM>=(state.merchantSuppliesResetAt or 0)and(nowM-(state.lastMerchantSuppliesAt or 0)>=90)local wantPillVisit=state.autoPills
-and stones>=500000
-and nowM>=(state.lastMerchantPillResetAt or 0)and(nowM-(state.lastMerchantCheck or 0)>=180)if not near and not forceVisit and not hasAffordableManualUpgrade()and not wantForgeVisit and not wantPillVisit then
-return
-end
-if not near then local prevMerchantStatus=state.statusText
-state.statusText="Visiting Merchant for OP Manuals/Pills..."local wallEx,groundEx=buildNavExcludes()local function computeStandPos()local prefDir=(mp and mp.Parent and mp.Parent:IsA("BasePart"))and mp.Parent.CFrame.LookVector or Vector3.new(0,0,-1)return pickClearApproachPos(mpPos,4.5,wallEx,groundEx,prefDir)end local standPos=computeStandPos()if not travelTo(standPos)then
-state.statusText=prevMerchantStatus
-return
-end
-mp=getMp()if mp and mp.Parent then
-mpPos=mp.Parent.Position
-standPos=computeStandPos()end local _,hmM,hrpM=getChar()if isFlightBusyOrResidual(hmM,hrpM)then
-ensureFlight(false)_,hmM,hrpM=getChar()end
-if hrpM and((hrpM.Position-mpPos).Magnitude>8 or math.abs(hrpM.Position.Y-standPos.Y)>5)then
-if(hrpM.Position-standPos).Magnitude>14 then
-travelTo(standPos)_,hmM,hrpM=getChar()elseif hmM then local stW=os.clock()while state.running and hrpM and hrpM.Parent and hmM and hmM.Parent
-and(hrpM.Position-mpPos).Magnitude>7.5 and os.clock()-stW<1.8 do
-hmM:MoveTo(standPos)task.wait(0.05)end
-if hrpM and hrpM.Parent and hmM and hmM.Parent then hmM:MoveTo(hrpM.Position)end
-end
-end
-end
-if not mp or not mp.Parent then return end
-state.lastMerchantCheck=os.clock()state.lastMerchantStonesSnap=stones local ok,okSrv,rMsg,rData=safeInvoke(R.MerchantRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not ok or not okSrv or type(data)~="table"then
-state.lastMerchantCheck=os.clock()-165
-return
-end local minMissing=math.huge local boughtAny=false local bestMissingOffer=nil
-state.lastBuyManualDebug=nil local okMS,msSnap=safeInvoke(R.GetManualState,5.5)local validMs=okMS and type(msSnap)=="table"and type(msSnap.ownedManuals)=="table"if type(data.manuals)=="table"then local byId={}local prioritySet={}for _,mid in ipairs(MANUAL_BUY_PRIORITY)do prioritySet[mid] =true end
-for _,offer in ipairs(data.manuals.offers or{})do
-byId[offer.id]=offer local wantThis=(validMs and needsManualUpgrade(offer.id,msSnap))or(not validMs and not offer.owned and(prioritySet[offer.id]or(tonumber(offer.physiqueMultiplier)or 1)>=1.8 or(tonumber(offer.qiMultiplier)or 1)>=1.8))if wantThis then local p=tonumber(offer.price)or math.huge
-if p<minMissing and p>stones then
-minMissing=p
-bestMissingOffer={id=offer.id,name=tostring(offer.displayName or offer.id),price=p}end
-end
-end
-for _,mid in ipairs(MANUAL_BUY_PRIORITY)do local offer=byId[mid]local wantBuy=offer and not offer.owned and(not validMs or needsManualUpgrade(mid,msSnap))if wantBuy then local price=tonumber(offer.price)or math.huge
-if price<=stones then
-task.wait(0.7)local bOk,sOk,bMsg
-for tryBuy =1,3 do
-bOk,sOk,bMsg=safeInvoke(R.MerchantRequest,5.5,"BuyManual",offer.id,1)if bOk and sOk then break end
-if not tostring(bMsg):lower():find("slow")then break end
-task.wait(0.9)end
-if bOk and sOk then
-stones-=price
-boughtAny=true
-offer.owned=true
-if validMs then msSnap.ownedManuals[mid]=true end
-state.statusText="Bought OP Manual: "..tostring(offer.displayName or offer.id)task.wait(0.7)else
-state.lastBuyManualDebug={id=offer.id,ok=bOk,srv=sOk,msg=tostring(bMsg)}end
-elseif price<minMissing then
-minMissing=price
-bestMissingOffer={id=offer.id,name=tostring(offer.displayName or offer.id),price=price}end
-end
-end
-end local manualEndsIn=(type(data.manuals)=="table"and tonumber(data.manuals.endsIn))or 900
-state.lastMerchantManualResetAt=os.clock()+math.max(15,manualEndsIn)+3
-state.lastMerchantMinMissingCost=minMissing
-state.merchantTargetOffer=bestMissingOffer
-state.lastMerchantSnapshot=data.manuals and data.manuals.offers local pillOffersRaw=type(data.pills)=="table"and data.pills.offers or{}local pillEndsIn=(type(data.pills)=="table"and tonumber(data.pills.endsIn))or 300
-state.lastMerchantPillResetAt=os.clock()+math.max(30,pillEndsIn)+3 local sawTopPill=false
-for _,offer in ipairs(pillOffersRaw)do local oid=tostring(offer.id or "")if(oid=="FortunePill"or oid=="MysticPill")and(tonumber(offer.left)or 0)>0 then
-sawTopPill=true
-break
-end
-end
-state.lastMerchantSawTopPill=sawTopPill
-if state.autoPills and type(data.pills)=="table"and stones>40000 then local pillOffers={}for _,offer in ipairs(pillOffersRaw)do
-table.insert(pillOffers,offer)end
-table.sort(pillOffers,function(a,b)return(tonumber(a.multiplier)or 1)>(tonumber(b.multiplier)or 1)end)
- local missingTargetManual=false
-if validMs then
-for _,mid in ipairs(MANUAL_BUY_PRIORITY)do
-if mid~="ironBody"and needsManualUpgrade(mid,msSnap)then
-missingTargetManual=true
-break
-end
-end
-end local saveGoal=(minMissing<math.huge)and minMissing or 0 local savingForManual=(minMissing<1e9)or(missingTargetManual and stones<50000000)for _,offer in ipairs(pillOffers)do local mult=tonumber(offer.multiplier)or 1 local owned=tonumber(offer.owned)or 0 local left=tonumber(offer.left)or 0 local price=tonumber(offer.price)or math.huge local isWeakPill=mult<=1.5 local maxWant=(stones>=5000000 and mult>=2.0)and 8 or(savingForManual and 2 or 4)
-if owned<maxWant and left>0 and not(isWeakPill and(price>20000 or savingForManual or stones>=300000))then local allowBuy=false
-if not savingForManual then
-allowBuy=(price*2<=stones)elseif stones>=saveGoal+price then
-allowBuy=true
-elseif mult>=2.0 and owned<2 and price<=stones*0.08 and stones>=150000 then
-allowBuy=true
-end
-if allowBuy then local qty=math.min(maxWant-owned,left,math.floor(stones/math.max(price,1)))if qty>0 and not(savingForManual and saveGoal>0 and(stones-price*qty)<saveGoal and price*qty>stones*0.12)then
-task.wait(0.75)safeInvoke(R.MerchantRequest,5.5,"BuyPill",offer.id,qty)stones-=price*qty
-task.wait(0.3)end
-end
-end
-end
-end
-if type(data.supplies)=="table"then
-state.lastMerchantSuppliesAt=os.clock()local rst=tonumber(data.supplies.endsIn or data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)if rst and rst>10 then
-state.merchantSuppliesResetAt=os.clock()+rst+3
-end
-end
-if(state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and type(data.supplies)=="table"and stones>=50000 then local wantForgeMats={SpiritSilk={prio=100,cap=9999},RefinedTemperingStone={prio=98,cap=9999},TemperingStone={prio=95,cap=9999},ImmortalMarrow={prio=92,cap=9999},PrimordialChaosOre={prio=90,cap=9999},DragonScale={prio=85,cap=9999},SpiritWood={prio=80,cap=150},SpiritCoal={prio=75,cap=300},BeastHide={prio=65,cap=200},}
- local function getMatKey(offer)local rawId=tostring(offer.id or "")local stripped=rawId:gsub("^mat:","")if type(offer.material)=="string"and offer.material~=""then return offer.material end
-return stripped
-end local supOffers={}for _,offer in ipairs(data.supplies.offers or{})do
-if type(offer)=="table"then local cfg=wantForgeMats[getMatKey(offer)]if cfg then
-table.insert(supOffers,{offer=offer,cfg=cfg})end
-end
-end
-table.sort(supOffers,function(a,b)return a.cfg.prio>b.cfg.prio end)for _,entry in ipairs(supOffers)do
- local offer,cfg=entry.offer,entry.cfg local left=tonumber(offer.left)or 0 local ownedM=tonumber(offer.owned)or 0 local price=tonumber(offer.price)or math.huge local curOk=(offer.currency==nil)or(type(offer.currency)=="string"and(offer.currency==""or offer.currency=="SpiritStones"or offer.currency=="Stones"))local needQty=math.max(0,cfg.cap-ownedM)if left>0 and needQty>0 and curOk and price<=stones then
- local qty=math.min(left,needQty,math.floor((stones*0.35)/math.max(price,1)))if qty>0 then
-task.wait(0.6)local bOk,sOk,bMsg
-for _ =1,3 do
-bOk,sOk,bMsg=safeInvoke(R.MerchantRequest,5.5,"BuyToken",offer.id,qty)if bOk and sOk then break end
-if not tostring(bMsg or ""):lower():find("slow")then break end
-task.wait(0.85)end
-if bOk and sOk then
-stones-=price*qty
-state.statusText=string.format("Merchant Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))task.wait(0.3)end
-end
-end
-end
-end
-if boughtAny then
-state._manualNeedTopAt=0
-equipBestManual((state.endgameStatMode=="Physique")and "Physique"or "Qi",true)else
-state.statusText="Merchant checked"end
-end
-local TrialRunService=game:GetService("RunService")table.insert(state.conns,R.BreakthroughTrial.OnClientEvent:Connect(function(kind,data)if kind=="Result"or kind=="End"or kind=="Cancel"then
-state.circuitTrialActive=false
-state.circuitToken=nil
-pcall(function()VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)return
-end
-if not state.running or not state.autoBreakthrough then return end
-if kind~="Start"or type(data)~="table"or type(data.schedule)~="table"then return end
-state.statusText="Solving Breakthrough Trial!"local tok={}state.circuitToken=tok
-state.circuitTrialActive=true local sched=data.schedule local lead=tonumber(data.lead)or 2.6 local startAt=os.clock()+lead+0.015
-task.spawn(function()local holding=false
-for _,p in ipairs(sched.prompts or{})do
-touchLoopBeat()if not state.running or not state.autoBreakthrough or state.circuitToken~=tok then break end
-if p.kind=="tap"or p.kind=="hold"then local hitAt=startAt+p.t
-while os.clock()<hitAt-0.05 and state.running and state.circuitToken==tok do
-task.wait(0.02)end
-while os.clock()<hitAt and state.running and state.circuitToken==tok do
-TrialRunService.Heartbeat:Wait()end
-if not state.running or state.circuitToken~=tok then break end
-holding=true
-VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)local relAfter=p.kind=="hold"and(tonumber(p.len)or 1.4)or 0.045 local relAt=os.clock()+relAfter
-while os.clock()<relAt-0.04 and state.running and state.circuitToken==tok do
-task.wait(0.02)end
-while os.clock()<relAt and state.running and state.circuitToken==tok do
-TrialRunService.Heartbeat:Wait()end
-VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)holding=false
-end
-end
-if holding then
-VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end
-if state.circuitToken==tok then
-state.circuitTrialActive=false
-end
-end)end))
+local R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,firePillPause,getBreakthroughInfoCached,getChar,getDangerMobs=E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
+local getSelectedPill,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat,rayCollidable=E.getSelectedPill,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat,E.rayCollidable
+local rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function setTrialBlock(trial,wantBlock)if not trial then return end
 if wantBlock and not trial.blocking then
 trial.blocking=true
@@ -1010,5 +845,59 @@ and(not targetName or not activeName or activeName==targetName)then
 return true
 end
 return isPointInsideZone(pos,zoneInfo,4)end
-E.buildZoneRayExcludes,E.checkMerchantForManuals,E.ensurePillBuff,E.findQiAreaPart,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.isPointInsideZone=buildZoneRayExcludes,checkMerchantForManuals,ensurePillBuff,findQiAreaPart,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,isPointInsideZone
-E.isReqUnlocked,E.rayZoneSurface,E.tryBreakthrough=isReqUnlocked,rayZoneSurface,tryBreakthrough
+local function resolveZoneStandPos(zoneInfo,refPos,avoidPosList)if not zoneInfo then return refPos end local function notAvoided(p)if not avoidPosList or #avoidPosList==0 then return true end
+for _,ap in ipairs(avoidPosList)do
+if Vector2.new(p.X-ap.X,p.Z-ap.Z).Magnitude<26 then
+return false
+end
+end
+return true
+end
+if zoneInfo.isRing and zoneInfo.ringCenter then local rc=zoneInfo.ringCenter local rIn=tonumber(zoneInfo.ringInner)or 6000 local rOut=math.min(tonumber(zoneInfo.ringOuter)or 7000,6940)local flat=refPos and Vector3.new(refPos.X-rc.X,0,refPos.Z-rc.Z)or Vector3.new(1,0,0)local d=flat.Magnitude local dir=d>1 and flat.Unit or Vector3.new(1,0,0)if refPos and d>=rIn+40 and d<=rOut-40 and isOpenSkyStandable(refPos)and notAvoided(refPos)then
+return Vector3.new(refPos.X,SEA_Y+2,refPos.Z)end local rTarget
+if d<rIn+40 then
+rTarget=math.min(rOut-120,rIn+220)else
+rTarget=math.max(rIn+120,rOut-220)end
+if avoidPosList and #avoidPosList>0 then local aAng=(#avoidPosList*0.55)local cs,sn=math.cos(aAng),math.sin(aAng)dir=Vector3.new(dir.X*cs-dir.Z*sn,0,dir.X*sn+dir.Z*cs).Unit
+end
+return Vector3.new(rc.X,SEA_Y+2,rc.Z)+dir*rTarget
+end
+if refPos and isPointInsideZone(refPos,zoneInfo,6)and isOpenSkyStandable(refPos)and notAvoided(refPos)then
+return refPos
+end local part=findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)if part then local h=part.Size*0.5 local groundEx=buildZoneRayExcludes()local dangers=getDangerMobs(nil)local inCavePart=isCavePos(part.Position)local ceilLim=inCavePart and 6.5 or 240 local margin=math.min(10,h.X*0.22,h.Z*0.22)local spanX,spanZ=math.max(4,h.X-margin),math.max(4,h.Z-margin)local stepX,stepZ=math.max(10,spanX/4),math.max(10,spanZ/4)
+ local topY=inCavePart and(part.Position.Y+math.min(h.Y,22))or math.max(part.Position.Y+h.Y+140,520)local botY=part.Position.Y-h.Y-25 local bestPos,bestScore=nil,-math.huge local bestLoosePos,bestLooseScore=nil,-math.huge local skyOffsets={Vector3.zero,Vector3.new(7,0,0),Vector3.new(-7,0,0),Vector3.new(0,0,7),Vector3.new(0,0,-7),}local function evalLocal(lx,lz)local wp=part.CFrame:PointToWorldSpace(Vector3.new(lx,0,lz))
+ local hit,hitEx=rayZoneSurface(wp.X,topY,botY,wp.Z,groundEx)if not hit or hit.Normal.Y<0.72 then return end
+if inCavePart and hit.Position.Y<475 then return end local sp=hit.Position+Vector3.new(0,3.2,0)if not isPointInsideZone(sp,zoneInfo,6)or not notAvoided(sp)then return end
+for _,dg in ipairs(dangers)do
+if dg.rank=="SuperBoss"and(dg.pos-sp).Magnitude<=245 then return end
+end local isSolid=(hit.Material~=Enum.Material.Water)local distRef=refPos and Vector2.new(sp.X-refPos.X,sp.Z-refPos.Z).Magnitude or 0 local score=(isSolid and 160 or 0)+hit.Normal.Y*60+(hit.Normal.Y>=0.92 and 25 or 0)
+-(sp.Y-(part.Position.Y-h.Y))*0.40-distRef*0.25
+if rayCollidable(sp+Vector3.new(0,2.2,0),Vector3.new(0,ceilLim,0),hitEx)~=nil then return end
+if score>bestLooseScore then
+bestLooseScore=score
+bestLoosePos=sp
+end
+if hit.Normal.Y<0.84 then return end
+for i =2,#skyOffsets do
+if rayCollidable(sp+skyOffsets[i]+Vector3.new(0,2.4,0),Vector3.new(0,ceilLim,0),hitEx)~=nil then
+return
+end
+end
+if score>bestScore then
+bestScore=score
+bestPos=sp
+end
+end
+evalLocal(0,0)for lx =-spanX,spanX,stepX do
+for lz =-spanZ,spanZ,stepZ do
+evalLocal(lx,lz)end
+end
+if bestPos or bestLoosePos then return bestPos or bestLoosePos end
+end local cPos=zoneInfo.centerPos or zoneInfo.pos local sz=zoneInfo.zoneSize
+if cPos and sz then local halfMin=math.min(sz.X,sz.Z)*0.5
+if halfMin>=50 and refPos then local flat=Vector3.new(refPos.X-cPos.X,0,refPos.Z-cPos.Z)if flat.Magnitude>5 then local approach=cPos+flat.Unit*math.clamp(halfMin*0.45,25,130)return Vector3.new(approach.X,math.max(SEA_Y+6,cPos.Y),approach.Z)end
+end
+end
+return cPos
+end
+E.ensurePillBuff,E.findQiAreaPart,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.isReqUnlocked,E.resolveZoneStandPos,E.tryBreakthrough=ensurePillBuff,findQiAreaPart,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,isReqUnlocked,resolveZoneStandPos,tryBreakthrough

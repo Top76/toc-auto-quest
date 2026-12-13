@@ -1,72 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,SECT_HALL_LAND,SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkAndMendGear,checkMerchantForManuals,ensureCaveState=E.R,E.SECT_HALL_LAND,E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState
-local ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos=E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos
-local getUpdate1Snapshot,hasFlightClearance,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall=E.getUpdate1Snapshot,E.hasFlightClearance,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall
-local isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim
-local sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function ensurePathWeaponReady(pathId)local kindMap={Dagger="Dagger",Spear="Spear",Saber="Greatsword",Sword="Sword"}local kind=kindMap[pathId]if not kind then return true end
-if not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()if not snap then return false end local function isWepDamaged(it)if type(it)~="table"then return true end local ed=type(it.edge)=="table"and it.edge or nil
-return it.broken==true or(ed~=nil and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0))end local function findOwned()
- local bestIt=nil
-for _,it in ipairs((snap and snap.items)or{})do
-if type(it)=="table"and it.kind==kind then
-if not bestIt or(not isWepDamaged(it)and isWepDamaged(bestIt))or((tonumber(it.grade)or 1)>(tonumber(bestIt.grade)or 1))then
-bestIt=it
-end
-end
-end
-return bestIt
-end local owned=findOwned()if owned then
-if isWepDamaged(owned)then
-state._wearUrgent="Shattered"checkAndMendGear()snap=refreshForgeSnap()or snap
-owned=findOwned()end
-if owned and not isWepDamaged(owned)then
-if not owned.equipped or lp:GetAttribute("WeaponKind")~=kind then
-unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",owned.uid))task.wait(0.2)if lp:GetAttribute("WeaponKind")~=kind then
-pcall(function()R.ForgeRequest:InvokeServer("ResyncWeapon")end)task.wait(0.2)end
-end
-return lp:GetAttribute("WeaponKind")==kind
-end
-end local fcMod=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")local okFC,FC=pcall(function()return fcMod and require(fcMod)end)
- local kDef=okFC and type(FC)=="table"and FC.KindById and FC.KindById[kind]if not kDef then return false end local needIngot,needWood,needHide=4,2,1
-for _,req in ipairs(kDef.recipe or{})do
-if req[1]=="ingot"then needIngot=tonumber(req[2])or needIngot
-elseif req[1]=="SpiritWood"then needWood=tonumber(req[2])or needWood
-elseif req[1]=="BeastHide"then needHide=tonumber(req[2])or needHide end
-end local mats=snap.materials or{}if(tonumber(mats.BeastHide)or 0)<needHide then return false end local curIngot=tonumber(mats.BlackIronIngot)or 0
- local curOre=tonumber(mats.BlackIronOre)or 0 local curCoal=tonumber(mats.SpiritCoal)or 0 local needSmelt=math.max(0,needIngot-curIngot)if curOre<needSmelt*3 or curCoal<needSmelt then
-state.statusText=string.format("Mining Black Iron for %s...",kind)runAutoMining(3,1,false,1)snap=refreshForgeSnap()or snap
-mats=snap.materials or{}curIngot=tonumber(mats.BlackIronIngot)or 0
-curOre=tonumber(mats.BlackIronOre)or 0
-curCoal=tonumber(mats.SpiritCoal)or 0
-needSmelt=math.max(0,needIngot-curIngot)if curOre<needSmelt*3 or curCoal<needSmelt then return false end
-end
-if(tonumber(mats.SpiritWood)or 0)<needWood then
-if not gatherSpiritWood(needWood)then return false end
-snap=refreshForgeSnap()or snap
-mats=snap.materials or{}end
-if not ensureSmithyState(true)then return false end
-if needSmelt>0 then
-travelTo(SMITHY_FURNACE_POS+Vector3.new(0,1.5,2.5))local fChk=refreshForgeSnap()if not(fChk and fChk.atFurnace==true)then local fp=findSmithyPrompt("Furnace")if fp then triggerPrompt(fp);task.wait(0.2)end
-end
-state.statusText=string.format("Smelting %dx BlackIronIngot for %s...",needSmelt,kind)local rOk,sT1,_,sT2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Smelt",1,needSmelt))if rOk then local fullSm=pickForgeSnap(sT1,sT2)if fullSm then state._forgeSnap=fullSm;snap=fullSm else snap=refreshForgeSnap()or snap end
-end
-end
-travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))for _anv =1,2 do local aChk=refreshForgeSnap()if aChk and aChk.atAnvil==true then break end local ap=findSmithyPrompt("Anvil")if ap then triggerPrompt(ap);task.wait(0.35)end
-end local runeId="Damage"if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,kind)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,runeId)then
-runeId=allowed[1]end
-end
-state.statusText=string.format("Forging Mortal %s for Meridian Points...",kind)local bOk,workRes,_,bSnap=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Begin",kind,1,runeId))if bOk then
-if type(workRes)=="table"and workRes.mode=="Work"then
-playForgeWorkSession(workRes)else local bFull=pickForgeSnap(workRes,bSnap)if bFull then state._forgeSnap=bFull end
-end
-snap=refreshForgeSnap()or state._forgeSnap
-owned=findOwned()if owned then
-unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",owned.uid))task.wait(0.2)pcall(function()R.ForgeRequest:InvokeServer("ResyncWeapon")end)end
-end
-ensureSmithyState(false)getUpdate1Snapshot(true)return owned~=nil and lp:GetAttribute("WeaponKind")==kind
-end
+local R,SECT_HALL_LAND,SMITHY_DOOR_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight,ensurePathWeaponReady=E.R,E.SECT_HALL_LAND,E.SMITHY_DOOR_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensurePathWeaponReady
+local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,hasFlightClearance=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.hasFlightClearance
+local hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isYellowSpringsPos,leaveStation=E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isYellowSpringsPos,E.leaveStation
+local lp,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer,touchLoopBeat=E.lp,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat
+local travelTo,triggerPrompt,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function stepSoulProjection()if not state.autoSoulProj or not R.SoulRequest or lp:GetAttribute("SoulProjectionUnlocked")~=true then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("IsFloatingMeditation")==true then return false end local training=isActivelyTraining()if not training then return false end local now=os.clock()if now-(state.lastSoulProjCheck or 0)<15 then return false end
 state.lastSoulProjCheck=now local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
@@ -247,14 +185,13 @@ gEnv.getForgeMatDeficits=getForgeMatDeficits
 gEnv.runForgeMatGatherCycle=runForgeMatGatherCycle
 end
 end
-local GHOST_MARKET_SAFE_BUYS={SummoningTalisman=100,SecretFragment=95,SealedMap=90,}
-local GHOST_MARKET_DEMONIC_BUYS={BloodSeaScripture=110,BloodMoonIncense=105,GraveRobbersCoin=98,KarmicDebtTalisman=92,HeavenSeveringIncense=85,FateStealingDice=80,}
-local GHOST_MARKET_BLOCKED={BloodBurningPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,}
+local GHOST_MARKET_PRIO={BloodSeaScripture=115,BloodMoonIncense=110,SummoningTalisman=105,SecretFragment=100,KarmicDebtTalisman=96,SealedMap=92,GraveRobbersCoin=88,HeavenSeveringIncense=84,FateStealingDice=80,StolenRootEssence=75,HeavenDefyingPill=70,HeavenDeceivingCharm=68,BloodBurningPill=64,SoulDevouringPill=60,}
+local GHOST_MARKET_JADE_BLOCKED={BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runGhostMarketBuyer(allowWhenPaused)if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
+if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("InFallenRift")==true then return false end
 if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen")~=true then return false end
 if not allowWhenPaused and os.clock()-(state.lastGhostMarketCheck or 0)<90 then return false end
-state.lastGhostMarketCheck=os.clock()local ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not(ok and sOk and type(data)=="table")then local msgStr=tostring(rMsg or ""):lower()if msgStr:find("far",1,true)or msgStr:find("stall",1,true)or msgStr:find("closer",1,true)or msgStr:find("near",1,true)or msgStr:find("slow",1,true)then
- local w1=workspace:FindFirstChild("World1")local gmPr=nil local gmF=w1 and w1:FindFirstChild("GhostMarket")if gmF then
+state.lastGhostMarketCheck=os.clock()local function travelToGhostStall()local w1=workspace:FindFirstChild("World1")local gmPr=nil local gmF=w1 and w1:FindFirstChild("GhostMarket")if gmF then
 gmPr=gmF:FindFirstChild("GhostMarketPrompt",true)or gmF:FindFirstChildWhichIsA("ProximityPrompt",true)end
 if not gmPr and w1 then
 for _,d in ipairs(w1:GetDescendants())do
@@ -265,22 +202,47 @@ end
 if gmPr and gmPr.Parent then
 leaveStation()if isInCaveNow()then ensureCaveState(false)end local pos=gmPr.Parent:IsA("BasePart")and gmPr.Parent.Position or gmPr.Parent:GetPivot().Position
 if travelTo(pos+Vector3.new(0,1.5,-3))then
-task.wait(0.6)ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)end
+task.wait(0.45)return true
 end
+end
+return false
+end local ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not(ok and sOk and type(data)=="table")then local msgStr=tostring(rMsg or ""):lower()if msgStr:find("far",1,true)or msgStr:find("stall",1,true)or msgStr:find("closer",1,true)or msgStr:find("near",1,true)or msgStr:find("slow",1,true)then
+if travelToGhostStall()then
+ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)end
 end
 end
 if not(ok and sOk and type(data)=="table")then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0
- local boughtAny=false local offers={}for _,o in ipairs(data.offers or{})do
-if type(o)=="table"and o.id and not GHOST_MARKET_BLOCKED[o.id]then local prio=GHOST_MARKET_SAFE_BUYS[o.id]or(state.ghostMarketAllowDemonic and GHOST_MARKET_DEMONIC_BUYS[o.id])or nil
-if prio then table.insert(offers,{o=o,prio=prio})end
+ local allowAllSS=(state.ghostMarketAllowDemonic~=false)local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
+if type(bucket)=="table"then
+for _,o in ipairs(bucket)do
+if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_JADE_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local repDelta=tonumber(o.rep)or tonumber(o.reputation)or 0
+if isSpiritStones and(allowAllSS or repDelta>=0)then
+table.insert(offers,{o=o,prio=GHOST_MARKET_PRIO[o.id]or 50})end
+end
+end
 end
 end
 table.sort(offers,function(a,b)return a.prio>b.prio end)for _,entry in ipairs(offers)do
- local o=entry.o local cur=tostring(o.currency or "SpiritStones")local left=tonumber(o.left)or 0 local price=tonumber(o.price)or math.huge
-if left>0 and not o.blocked and(cur=="SpiritStones"or cur=="Stones")and price<=stones then local actName=o.action or "Buy"local bOk,bSrv=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,left)if bOk and bSrv then
-stones-=price*left
+ local o=entry.o local left=tonumber(o.left)or 0 local price=tonumber(o.price)or math.huge
+if left>0 and not o.blocked and price>0 and price<=stones then local buyQty=math.min(left,math.floor(stones/price))if buyQty>0 then local actName=o.action or "Buy"local bOk,bSrv,bMsg=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,buyQty)if not(bOk and bSrv)and not walkedToStall then local bm=tostring(bMsg or ""):lower()if bm:find("far",1,true)or bm:find("stall",1,true)or bm:find("closer",1,true)or bm:find("near",1,true)then
+walkedToStall=travelToGhostStall()if walkedToStall then
+bOk,bSrv,bMsg=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,buyQty)end
+end
+end
+if bOk and bSrv then
+stones-=price*buyQty
 boughtAny=true
-state.statusText="Ghost Market: Bought "..tostring(o.name or o.id)task.wait(0.35)end
+state.statusText=string.format("Ghost Market: Bought %dx %s",buyQty,tostring(o.displayName or o.name or o.id))task.wait(0.35)elseif buyQty>1 then
+for _ =1,buyQty do
+if stones<price then break end local b1Ok,b1Srv=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,1)if b1Ok and b1Srv then
+stones-=price
+boughtAny=true
+state.statusText="Ghost Market: Bought "..tostring(o.displayName or o.name or o.id)task.wait(0.3)else
+break
+end
+end
+end
+end
 end
 end
 return boughtAny
@@ -886,5 +848,5 @@ return true
 end
 return false
 end
-E.ensurePathWeaponReady,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isBossReplayReady,E.isFallenRiftOpenNow,E.isSoulNightNow=ensurePathWeaponReady,getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isBossReplayReady,isFallenRiftOpenNow,isSoulNightNow
-E.isSoulNightWorkReady,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer,E.runSingleBossReplay,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.stepSoulProjection=isSoulNightWorkReady,runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer,runSingleBossReplay,runSoulCultivationCycle,runWinterFortuneCycle,stepSoulProjection
+E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isBossReplayReady,E.isFallenRiftOpenNow,E.isSoulNightNow,E.isSoulNightWorkReady=getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isBossReplayReady,isFallenRiftOpenNow,isSoulNightNow,isSoulNightWorkReady
+E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer,E.runSingleBossReplay,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.stepSoulProjection=runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer,runSingleBossReplay,runSoulCultivationCycle,runWinterFortuneCycle,stepSoulProjection
