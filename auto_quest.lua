@@ -15488,14 +15488,15 @@ local function runFallenRiftCycle(allowWhenPaused)
                     targetPosition = FALLEN_RIFT_CENTER,
                     gearSet = "Combat",
                     text = "Fallen Rift: Hunting Fallen Immortals",
-                    scoreFn = function(m)
+                    scoreFn = function(m, d)
                         local mid = tostring(m:GetAttribute("MobId") or m.Name)
-                        if mid == "AscendantBoundHeart" then return 2000 end
-                        if mid == "FallenImmortalAscendant" then return 1000 end
-                        if mid == "FallenImmortalGeneral" then return 800 end
-                        if mid == "FallenImmortalCommander" then return 500 end
-                        if mid == "FallenImmortalWarden" then return 300 end
-                        return 100
+                        local dist = tonumber(d) or 0
+                        if mid == "AscendantBoundHeart" then return dist - 20000 end
+                        if mid == "FallenImmortalAscendant" then return dist - 10000 end
+                        if mid == "FallenImmortalGeneral" then return dist - 8000 end
+                        if mid == "FallenImmortalCommander" then return dist - 5000 end
+                        if mid == "FallenImmortalWarden" then return dist - 3000 end
+                        return dist - 1000
                     end,
                 }, function()
                     return not state.running or (not allowWhenPaused and not state.autoQuest)
