@@ -8514,8 +8514,9 @@ gEnv.getForgeMatDeficits=getForgeMatDeficits
 gEnv.runForgeMatGatherCycle=runForgeMatGatherCycle
 end
 end
-local GHOST_MARKET_PRIO={BloodSeaScripture=115,BloodMoonIncense=110,SummoningTalisman=105,SecretFragment=100,KarmicDebtTalisman=96,SealedMap=92,GraveRobbersCoin=88,HeavenSeveringIncense=84,FateStealingDice=80,StolenRootEssence=75,HeavenDefyingPill=70,HeavenDeceivingCharm=68,BloodBurningPill=64,SoulDevouringPill=60,}
-local GHOST_MARKET_JADE_BLOCKED={BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
+local GHOST_MARKET_SAFE_ESSENTIALS={SummoningTalisman=105,SecretFragment=100,SealedMap=92,}
+local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,FateStealingDice=82,StolenRootEssence=78,}
+local GHOST_MARKET_BLOCKED={BloodBurningPill=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runGhostMarketBuyer(allowWhenPaused)if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("InFallenRift")==true then return false end
 if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen")~=true then return false end
@@ -8541,12 +8542,12 @@ ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(t
 end
 end
 if not(ok and sOk and type(data)=="table")then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0
- local allowAllSS=(state.ghostMarketAllowDemonic~=false)local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
+ local allowDemonic=(state.ghostMarketAllowDemonic==true)local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
 if type(bucket)=="table"then
 for _,o in ipairs(bucket)do
-if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_JADE_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local repDelta=tonumber(o.rep)or tonumber(o.reputation)or 0
-if isSpiritStones and(allowAllSS or repDelta>=0)then
-table.insert(offers,{o=o,prio=GHOST_MARKET_PRIO[o.id]or 50})end
+if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or(allowDemonic and GHOST_MARKET_DEMONIC_ESSENTIALS[o.id])or nil
+if isSpiritStones and prio then
+table.insert(offers,{o=o,prio=prio})end
 end
 end
 end
@@ -9501,8 +9502,8 @@ addU1Toggle("Auto Gather Forge Mats (Heavy Stockpile)","autoGatherForgeMats",fun
  local wb=mkBtn(rWep,idxW,(sel and "▶ "or "")..wKind,22,sel and Color3.fromRGB(168,112,48)or Color3.fromRGB(52,52,64),nil,9)wb.Size=UDim2.new(0.25,-3,1,0)wb.Activated:Connect(function()state.combatWeaponKind=wKind
 saveUserSettings();buildUpdate1Tab(false)end)end local rSwap=mkRow(pg,nxt(),22)for idxS,sName in ipairs({"Fortune","Combat","Soul","Qi","Body"})do local sel=state._activeGearSet==sName local sb=mkBtn(rSwap,idxS,sName,22,sel and Color3.fromRGB(52,138,120)or Color3.fromRGB(48,52,66),nil,9)sb.Size=UDim2.new(0.2,-3,1,0)sb.Activated:Connect(function()task.spawn(function()if equipBestGearSet then equipBestGearSet(sName,true)end
 buildUpdate1Tab(true)end)end)end
-mkLbl(pg,nxt(),"Smart Shops & Endgame Events:",20,nil,Color3.fromRGB(228,200,255),true)addU1Toggle("Merchant Forge Mats (Refined/Silk)","autoBuyMerchantForgeMats",function()state.lastMerchantCheck=0 end)addU1Toggle("Auto Ghost Market (All SpiritStones)","autoGhostMarket",function()state.lastGhostMarketCheck=0 end)do local demOn=state.ghostMarketAllowDemonic~=false
- local bGm=mkBtn(pg,nxt(),demOn and "Ghost Market Mode: Buy ALL SpiritStones (No Jade)"or "Ghost Market Mode: Safe Only (Rep 0)",22,demOn and Color3.fromRGB(52,132,86)or Color3.fromRGB(54,96,126),nil,10)bGm.Activated:Connect(function()state.ghostMarketAllowDemonic=not demOn
+mkLbl(pg,nxt(),"Smart Shops & Endgame Events:",20,nil,Color3.fromRGB(228,200,255),true)addU1Toggle("Merchant Forge Mats (Refined/Silk)","autoBuyMerchantForgeMats",function()state.lastMerchantCheck=0 end)addU1Toggle("Auto Ghost Market (All SpiritStones)","autoGhostMarket",function()state.lastGhostMarketCheck=0 end)do local demOn=state.ghostMarketAllowDemonic==true
+ local bGm=mkBtn(pg,nxt(),demOn and "Ghost Market: Essentials + Demonic (No Traps/Jade)"or "Ghost Market: Safe Essentials Only (Rep 0)",22,demOn and Color3.fromRGB(142,74,52)or Color3.fromRGB(54,96,126),nil,10)bGm.Activated:Connect(function()state.ghostMarketAllowDemonic=not demOn
 state.lastGhostMarketCheck=0
 saveUserSettings();buildUpdate1Tab(false)end)end
 addU1Toggle("Auto Winter Fortune 2026","autoWinterFortune",function()state.lastWinterCheck=0 end)addU1Toggle("Auto Sect Shop (Pillars/Pills)","autoSectShop",function()state.lastSectShopCheck=0 end)addU1Toggle("Auto Fallen Rift (Tier 6 Ore + Boss)","autoFallenRift",function()state.lastFallenRiftCheck=0 end)addU1Toggle("Auto Soul Cultivation (Stage 1->6)","autoSoulCultivation",function()state.lastSoulCultCheck=0 end)

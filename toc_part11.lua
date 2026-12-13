@@ -185,8 +185,9 @@ gEnv.getForgeMatDeficits=getForgeMatDeficits
 gEnv.runForgeMatGatherCycle=runForgeMatGatherCycle
 end
 end
-local GHOST_MARKET_PRIO={BloodSeaScripture=115,BloodMoonIncense=110,SummoningTalisman=105,SecretFragment=100,KarmicDebtTalisman=96,SealedMap=92,GraveRobbersCoin=88,HeavenSeveringIncense=84,FateStealingDice=80,StolenRootEssence=75,HeavenDefyingPill=70,HeavenDeceivingCharm=68,BloodBurningPill=64,SoulDevouringPill=60,}
-local GHOST_MARKET_JADE_BLOCKED={BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
+local GHOST_MARKET_SAFE_ESSENTIALS={SummoningTalisman=105,SecretFragment=100,SealedMap=92,}
+local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,FateStealingDice=82,StolenRootEssence=78,}
+local GHOST_MARKET_BLOCKED={BloodBurningPill=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runGhostMarketBuyer(allowWhenPaused)if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("InFallenRift")==true then return false end
 if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen")~=true then return false end
@@ -212,12 +213,12 @@ ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(t
 end
 end
 if not(ok and sOk and type(data)=="table")then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0
- local allowAllSS=(state.ghostMarketAllowDemonic~=false)local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
+ local allowDemonic=(state.ghostMarketAllowDemonic==true)local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
 if type(bucket)=="table"then
 for _,o in ipairs(bucket)do
-if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_JADE_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local repDelta=tonumber(o.rep)or tonumber(o.reputation)or 0
-if isSpiritStones and(allowAllSS or repDelta>=0)then
-table.insert(offers,{o=o,prio=GHOST_MARKET_PRIO[o.id]or 50})end
+if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or(allowDemonic and GHOST_MARKET_DEMONIC_ESSENTIALS[o.id])or nil
+if isSpiritStones and prio then
+table.insert(offers,{o=o,prio=prio})end
 end
 end
 end

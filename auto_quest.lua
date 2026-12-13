@@ -16645,23 +16645,27 @@ do
 end
 
 -- ===== Phase 1B: Ghost Market & Winter Fortune 2026 Smart Buyers =====
-local GHOST_MARKET_PRIO = {
-    BloodSeaScripture = 115,
-    BloodMoonIncense = 110,
-    SummoningTalisman = 105,
-    SecretFragment = 100,
-    KarmicDebtTalisman = 96,
-    SealedMap = 92,
-    GraveRobbersCoin = 88,
-    HeavenSeveringIncense = 84,
-    FateStealingDice = 80,
-    StolenRootEssence = 75,
-    HeavenDefyingPill = 70,
-    HeavenDeceivingCharm = 68,
-    BloodBurningPill = 64,
-    SoulDevouringPill = 60,
+local GHOST_MARKET_SAFE_ESSENTIALS = {
+    SummoningTalisman = 105,  -- Boss Ticket (Relics / Drops, Rep 0)
+    SecretFragment = 100,     -- Secret Manual Fragment (Rep 0)
+    SealedMap = 92,           -- Inheritance Map (Jade / Chests, Rep 0)
 }
-local GHOST_MARKET_JADE_BLOCKED = {
+local GHOST_MARKET_DEMONIC_ESSENTIALS = {
+    BloodMoonIncense = 115,      -- 2x Boss Spawn + 2x Drop 15m (S-Tier)
+    GraveRobbersCoin = 110,      -- 1.5x Drop Luck 20m (S-Tier)
+    KarmicDebtTalisman = 102,    -- +100 Secret Pity (S-Tier)
+    BloodSeaScripture = 98,      -- +500% Qi/Body, +90% DMG (Demonic Rep<0)
+    HeavenSeveringIncense = 88,  -- Reset Heaven's Blessing (A-Tier)
+    FateStealingDice = 82,       -- Fate reroll utility
+    StolenRootEssence = 78,      -- Root Essence
+}
+local GHOST_MARKET_BLOCKED = {
+    -- Traps & useless endgame SpiritStones items
+    BloodBurningPill = true,      -- TRAP: -20% Qi Deviation debuff for 30m
+    HeavenDefyingPill = true,     -- Useless at Realm 11 max (-15 Rep)
+    HeavenDeceivingCharm = true,  -- Useless at Realm 11 max (-15 Rep)
+    SoulDevouringPill = true,     -- Low value negative-Rep pill
+    -- Jade traps / cosmetics
     BloodTemperingStone = true,
     ReplicaOfTheNight = true,
     InkReplicaOfTheNight = true,
@@ -16718,7 +16722,7 @@ local function runGhostMarketBuyer(allowWhenPaused)
     end
     if not (ok and sOk and type(data) == "table") then return false end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and tonumber(lp.Stats.SpiritStones.Value) or 0
-    local allowAllSS = (state.ghostMarketAllowDemonic ~= false)
+    local allowDemonic = (state.ghostMarketAllowDemonic == true)
     local boughtAny = false
     local walkedToStall = false
     local offers = {}
@@ -16730,14 +16734,14 @@ local function runGhostMarketBuyer(allowWhenPaused)
     for _, bucket in ipairs(offerBuckets) do
         if type(bucket) == "table" then
             for _, o in ipairs(bucket) do
-                if type(o) == "table" and o.id and o.sell ~= true and tostring(o.action or "Buy") == "Buy" and not GHOST_MARKET_JADE_BLOCKED[o.id] then
+                if type(o) == "table" and o.id and o.sell ~= true and tostring(o.action or "Buy") == "Buy" and not GHOST_MARKET_BLOCKED[o.id] then
                     local cur = tostring(o.currency or "")
                     local curLo = cur:lower()
                     local isSpiritStones = (cur == "SpiritStones" or cur == "Stones" or curLo:find("stone", 1, true) ~= nil)
                         and (curLo:find("jade", 1, true) == nil)
-                    local repDelta = tonumber(o.rep) or tonumber(o.reputation) or 0
-                    if isSpiritStones and (allowAllSS or repDelta >= 0) then
-                        table.insert(offers, { o = o, prio = GHOST_MARKET_PRIO[o.id] or 50 })
+                    local prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or (allowDemonic and GHOST_MARKET_DEMONIC_ESSENTIALS[o.id]) or nil
+                    if isSpiritStones and prio then
+                        table.insert(offers, { o = o, prio = prio })
                     end
                 end
             end
@@ -19030,9 +19034,9 @@ local function createGui()
         addU1Toggle("Merchant Forge Mats (Refined/Silk)", "autoBuyMerchantForgeMats", function() state.lastMerchantCheck = 0 end)
         addU1Toggle("Auto Ghost Market (All SpiritStones)", "autoGhostMarket", function() state.lastGhostMarketCheck = 0 end)
         do
-            local demOn = state.ghostMarketAllowDemonic ~= false
-            local bGm = mkBtn(pg, nxt(), demOn and "Ghost Market Mode: Buy ALL SpiritStones (No Jade)" or "Ghost Market Mode: Safe Only (Rep 0)", 22,
-                demOn and Color3.fromRGB(52, 132, 86) or Color3.fromRGB(54, 96, 126), nil, 10)
+            local demOn = state.ghostMarketAllowDemonic == true
+            local bGm = mkBtn(pg, nxt(), demOn and "Ghost Market: Essentials + Demonic (No Traps/Jade)" or "Ghost Market: Safe Essentials Only (Rep 0)", 22,
+                demOn and Color3.fromRGB(142, 74, 52) or Color3.fromRGB(54, 96, 126), nil, 10)
             bGm.Activated:Connect(function()
                 state.ghostMarketAllowDemonic = not demOn
                 state.lastGhostMarketCheck = 0
