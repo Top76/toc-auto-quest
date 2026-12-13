@@ -3,6 +3,17 @@ local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:Get
 local CAVE_NOQ_CELL,R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getDangerMobs=E.CAVE_NOQ_CELL,E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getDangerMobs
 local getFlightSkillId,isCavePos,isCrawlZonePos,isFlyingNow,isGroundInstance,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling=E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isGroundInstance,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling
 local rayCollidable,rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local function baseCombatHealth(hum)local multiplier=math.max(1,tonumber(lp:GetAttribute("ActiveSkillHealthMultiplier"))or 1)return hum.MaxHealth/multiplier,multiplier
+end
+local function combatResourcesReady(minFrac)local frac=minFrac or 0.25 local stats=lp:FindFirstChild("Stats")for _,pair in ipairs({{"CurrentStamina","MaxStamina"},{"CurrentQiEnergy","MaxQiEnergy"}})do local cur=stats and stats:FindFirstChild(pair[1])local max=stats and stats:FindFirstChild(pair[2])if cur and max and max.Value>0 and cur.Value<max.Value*frac then return false end
+end
+return true
+end
+local function getCombatGroundExclude(char,mob)local ex={char,mob}local mapTerrain=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Terrain")if mapTerrain and mapTerrain:FindFirstChild("Trees")then
+table.insert(ex,mapTerrain.Trees)end local caveFolder=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("Cave")if caveFolder and caveFolder:FindFirstChild("Foliage")then
+table.insert(ex,caveFolder.Foliage)end
+return ex
+end
 local function safeCombatGroundPos(fromPos,wantedXZ,groundEx,wallEx)local floor=rayFloor(wantedXZ+Vector3.new(0,14,0),-42,groundEx)if not floor then return nil end
 if isInCaveNow()and floor.Position.Y<480 then return nil end local dest=Vector3.new(wantedXZ.X,floor.Position.Y+3,wantedXZ.Z)
  local origin=Vector3.new(fromPos.X,math.max(fromPos.Y,dest.Y)+1.5,fromPos.Z)local delta=Vector3.new(dest.X-origin.X,0,dest.Z-origin.Z)if delta.Magnitude>1 and rayCollidable(origin,delta,wallEx)then
@@ -795,6 +806,6 @@ return spawnId,item.arrivalPos or item.pos
 end
 end
 return spawnId,SHRINE_FALLBACK_POS[spawnId]end
-E.GROTTO_NODES,E.SHRINE_FALLBACK_POS,E.classifyTitleTarget,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.getShrineCatalog,E.getSpawnShrineInfo=GROTTO_NODES,SHRINE_FALLBACK_POS,classifyTitleTarget,closeShrinePanel,computeCaveWaypoints,computeGridPath,getShrineCatalog,getSpawnShrineInfo
-E.isFlightSegmentClear,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword,E.recordStuckPocket,E.safeCombatGroundPos=isFlightSegmentClear,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,maybeAutoCaveFlightFloatingSword,recordStuckPocket,safeCombatGroundPos
-E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=scanBestDirection,setCombatAirAim,stepFlightControl
+E.GROTTO_NODES,E.SHRINE_FALLBACK_POS,E.baseCombatHealth,E.classifyTitleTarget,E.closeShrinePanel,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath=GROTTO_NODES,SHRINE_FALLBACK_POS,baseCombatHealth,classifyTitleTarget,closeShrinePanel,combatResourcesReady,computeCaveWaypoints,computeGridPath
+E.getCombatGroundExclude,E.getShrineCatalog,E.getSpawnShrineInfo,E.isFlightSegmentClear,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry=getCombatGroundExclude,getShrineCatalog,getSpawnShrineInfo,isFlightSegmentClear,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry
+E.maybeAutoCaveFlightFloatingSword,E.recordStuckPocket,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=maybeAutoCaveFlightFloatingSword,recordStuckPocket,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl

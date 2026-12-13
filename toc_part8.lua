@@ -510,7 +510,9 @@ task.delay(dur,function()fireSkillRemote(skillId,"Stop")end)else
 task.wait(dur)fireSkillRemote(skillId,"Stop")end
 else
 fireSkillRemote(skillId,"Cast",payload)end
-state.lastSkillUse[skillId]=os.clock()return true
+state.lastSkillUse[skillId]=os.clock()local gDC=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillCast
+if gDC then pcall(gDC,skillId,state.activeFightMob,state._manaGuardActive==true)end
+return true
 end
 local function castSkillFast(skillId,aimPos,targetInst)return castSkillImpl(skillId,aimPos,true,targetInst)end
 local function castSkill(skillId,aimPos,targetInst)return castSkillImpl(skillId,aimPos,false,targetInst)end
@@ -592,8 +594,23 @@ return
 end
 state.lastCombatBuffCheck=os.clock()local meta=refreshSkillMeta(false)local owned=meta and meta.owned
 if not owned then return end local qiEnObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("CurrentQiEnergy")
- local maxQiEnObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local hasQiEn=not qiEnObj or not maxQiEnObj or maxQiEnObj.Value<=0 or qiEnObj.Value>=maxQiEnObj.Value*0.15
-if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
+ local maxQiEnObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local qiFracNow=(qiEnObj and maxQiEnObj and maxQiEnObj.Value>0)and(qiEnObj.Value/maxQiEnObj.Value)or 1.0
+if not state._manaGuardActive and qiFracNow<0.20 then
+state._manaGuardActive=true
+state._manaGuardAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"SKILL","MANA_GUARD",{on=true,qiPct=math.floor(qiFracNow*100),status="Mana Guard ON (<20%)"})end
+elseif state._manaGuardActive and qiFracNow>=0.45 then local durM=math.floor((os.clock()-(state._manaGuardAt or os.clock()))*10)/10
+state._manaGuardActive=false local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"SKILL","MANA_GUARD",{on=false,qiPct=math.floor(qiFracNow*100),sec=durM,status="Mana Guard OFF (>=45%)"})end
+end
+if state._manaGuardActive then
+if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
+fireSkillRemote("QiStrengthening","ToggleForm")end
+if lp:GetAttribute("Skill_SoulflameDomain_Active")==true then
+state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
+if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true then
+state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
+end local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
 if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)if lp:GetAttribute("Skill_FloatingSword_Active")~=true and lp:GetAttribute("SwordManifest")~=true
 and os.clock()-(state.lastSkillUse["FloatingSword"]or 0)>1.5 then
@@ -603,7 +620,7 @@ if not groundedOk then return end
 if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active")~=true
 and not isSkillBusyAttr()and os.clock()-(state.lastSkillUse["DharmaAvatar"]or 0)>31 then
 state.lastSkillUse["DharmaAvatar"]=os.clock()task.spawn(function()fireSkillRemote("DharmaAvatar","Start")task.wait(0.55)fireSkillRemote("DharmaAvatar","Stop")end)end local spBusy=lp:GetAttribute("Skill_SpiritualPressure_Active")==true
-or(os.clock()-(state.lastSkillUse["SpiritualPressure"]or 0)<9.5)local allowDomain=inCombat and not nearSuper and not spBusy and isCharSkillReady(hm,hrp)and(not targetHum or targetRatio>=0.35)if allowDomain and owned.SoulflameDomain and lp:GetAttribute("Skill_SoulflameDomain_Active")~=true then
+or(os.clock()-(state.lastSkillUse["SpiritualPressure"]or 0)<9.5)local allowDomain=inCombat and not nearSuper and not spBusy and not state._manaGuardActive and isCharSkillReady(hm,hrp)and(not targetHum or targetRatio>=0.35)if allowDomain and owned.SoulflameDomain and lp:GetAttribute("Skill_SoulflameDomain_Active")~=true then
 state.lastDomainToggleAt=os.clock()fireSkillRemote("SoulflameDomain","Toggle")end
 if allowDomain and owned.AbsoluteZeroDomain and lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")~=true then
 state.lastDomainToggleAt=os.clock()fireSkillRemote("AbsoluteZeroDomain","Toggle")end
@@ -715,9 +732,9 @@ basePwr=2.0
 effBurst=true
 effFiller=false
 end
-end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight local skipQiBladeReserve=hasQiBlades and effFiller and qiEnFrac<0.15
-if not skipSoulReap
+end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight local skipQiBladeReserve=hasQiBlades and effFiller and qiEnFrac<0.15 local skipManaGuard=(state._manaGuardActive==true)and not(sp.heal and hpFrac<0.65)and not(bossStaggered and(sk.id=="RiftSlash"or sk.id=="HeavenlyThunder"))if not skipSoulReap
 and not skipQiBladeReserve
+and not skipManaGuard
 and not(sp.groundOnly and flying)and dist3D<=maxR
 and(not bossBlocking or not sp.proj)and now-(state.lastSkillUse[sk.id]or 0)>cd then local statMult=(sp.dType=="Qi"and qiBias)or(sp.dType=="Physique"and phyBias)or(sp.dType=="Hybrid"and math.max(qiBias,phyBias))or 1.0 local sc=basePwr*statMult*100
 if effAoe>=8 and nearCnt>=2 then

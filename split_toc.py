@@ -6,7 +6,7 @@ MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
 
 markers = [
-    "\nlocal function safeCombatGroundPos(",
+    "\nlocal function baseCombatHealth(",
     "\nlocal function trySmartRespawnReturn(",
     "\nlocal function travelTo(",
     "\nlocal function finishDialogue(",
@@ -37,6 +37,7 @@ DYNAMIC_EXPORTS = {
     "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "runSoulCultivationCycle",
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
+    "diagRecordSkillCast", "diagRecordSkillReject", "diagRecordRouteLeg",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
