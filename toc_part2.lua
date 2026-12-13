@@ -1,8 +1,32 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local Players,ReplicatedStorage=game:GetService("Players"),game:GetService("ReplicatedStorage")
+local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local CAVE_NOQ_CELL,R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getDangerMobs=E.CAVE_NOQ_CELL,E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getDangerMobs
 local getFlightSkillId,isCavePos,isCrawlZonePos,isFlyingNow,isGroundInstance,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling=E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isGroundInstance,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling
-local rayCollidable,rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state,syncAutoPausePills,touchLoopBeat=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state,E.syncAutoPausePills,E.touchLoopBeat
+local rayCollidable,rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local function safeCombatGroundPos(fromPos,wantedXZ,groundEx,wallEx)local floor=rayFloor(wantedXZ+Vector3.new(0,14,0),-42,groundEx)if not floor then return nil end
+if isInCaveNow()and floor.Position.Y<480 then return nil end local dest=Vector3.new(wantedXZ.X,floor.Position.Y+3,wantedXZ.Z)
+ local origin=Vector3.new(fromPos.X,math.max(fromPos.Y,dest.Y)+1.5,fromPos.Z)local delta=Vector3.new(dest.X-origin.X,0,dest.Z-origin.Z)if delta.Magnitude>1 and rayCollidable(origin,delta,wallEx)then
+return nil
+end
+return dest
+end
+local function classifyTitleTarget(mob,isBoss)local id=tostring(mob:GetAttribute("MobId")or mob.Name)local style=tostring(mob:GetAttribute("MobCombatStyle")or "")local full=mob:GetFullName()local isSS=full:find("SwordSect",1,true)~=nil
+or id=="SwordMasterBao"or id=="GiftedSwordDisciple"or id=="SwordPatriarch"or id:find("SwordDisciple",1,true)~=nil local isBD=id:find("Bandit",1,true)~=nil local isBS=(style=="Beast")return{isBoss=isBoss==true,SwordSect=isSS,Bandit=isBD,Beast=isBS,key=(isBoss and "B:"or "M:")..(isSS and "SS"or isBD and "BD"or isBS and "BS"or "G"),}end
+local _combatAirAim=nil
+local _combatAirSteerBound=false
+local function setCombatAirAim(aimUnit)_combatAirAim=aimUnit
+if aimUnit and not _combatAirSteerBound then
+_combatAirSteerBound=true
+pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)RunService:BindToRenderStep("TocCombatFlightSteer",Enum.RenderPriority.Camera.Value+8,function()if _combatAirAim and state.running and state.autoQuest and isFlyingNow()then local cam=workspace.CurrentCamera
+if cam then local flatAim=Vector3.new(_combatAirAim.X,0,_combatAirAim.Z)local clampedAim=_combatAirAim
+if flatAim.Magnitude>0.05 then
+clampedAim=Vector3.new(_combatAirAim.X,math.clamp(_combatAirAim.Y,-0.80,0.80),_combatAirAim.Z).Unit
+end local cp=cam.CFrame.Position local look=cam.CFrame.LookVector:Lerp(clampedAim,0.65)cam.CFrame=CFrame.lookAt(cp,cp+(look.Magnitude>0.01 and look.Unit or clampedAim))end
+end
+end)elseif not aimUnit and _combatAirSteerBound then
+_combatAirSteerBound=false
+pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)pcall(function()setFlightWKey(false)end)end
+end
 local function isNearStuckPocket(pos)if not pos or not state.stuckPockets then return false end local now=os.clock()for i =#state.stuckPockets,1,-1 do
  local pk=state.stuckPockets[i]if now>=pk.untilAt then
 table.remove(state.stuckPockets,i)elseif(pos-pk.pos).Magnitude<=14 then
@@ -716,7 +740,7 @@ if not aimPos then return end
 state.lastSkillUse["FloatingSword"]=os.clock()local dir=aimPos-curPos
 dir=dir.Magnitude>0.1 and dir.Unit or hrp.CFrame.LookVector
 pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=curPos,aimDirection=dir,targetPosition=aimPos,targetInstance=nil,})end)end
-local SHRINE_FALLBACK_POS={MortalOrigin=Vector3.new(-162,115,131),SpiritRoot=Vector3.new(-1135,152,632),SectIsle=Vector3.new(1269,78,-12),}
+local SHRINE_FALLBACK_POS={MortalOrigin=Vector3.new(-162,115,131),SpiritRoot=Vector3.new(-1135,152,632),SectIsle=Vector3.new(1269,78,-12),YellowSprings=Vector3.new(-25480,527,436),}
 local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
 pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
 if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
@@ -769,85 +793,6 @@ return spawnId,item.arrivalPos or item.pos
 end
 end
 return spawnId,SHRINE_FALLBACK_POS[spawnId]end
-local function trySmartRespawnReturn(dest,stopCond)if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end
-if isInCaveNow()or isCavePos(dest)then return false end
-if not Players.CharacterAutoLoads then return false end
-if os.clock()-(state.lastSmartRespawnAt or 0)<12 then return false end
-if lp:GetAttribute("IsBreakingThrough")==true
-or lp:GetAttribute("IsAwakeningRoot")==true
-or lp:GetAttribute("IsRollingAptitude")==true
-or lp:GetAttribute("TrainingType")=="RootAwakening"then
-return false
-end
-if lp:GetAttribute("InCombat")==true
-or lp:GetAttribute("DangerKind")~=nil
-or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
-return false
-end local char,hum,hrp=getChar()if not char or not hum or not hrp or hum.Health<=0 or(hrp.Anchored and not isFlyingNow())then
-return false
-end
-if hum:GetStateEnabled(Enum.HumanoidStateType.Dead)==false then return false end
-if isInsideSectHall(hrp.Position)then return false end
-for _,dg in ipairs(getDangerMobs(nil))do
-if(dg.pos-hrp.Position).Magnitude<=140 then
-return false
-end
-end local spawnId,spawnPos=getSpawnShrineInfo()if not spawnPos then return false end local curDist=(hrp.Position-dest).Magnitude
- local spawnDist=(spawnPos-dest).Magnitude local directOk=curDist>=3500 and spawnDist<=1500 and(curDist-spawnDist)>=2500 local comboTargetId=nil
-if not directOk and state.autoFastTravel and curDist>=4800
-and lp:GetAttribute("ShrinesTaught")==true
-and(R.ShrineAction or(ReplicatedStorage:FindFirstChild("Remotes")and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction")))and(os.clock()-(state.lastHurtAt or 0)>=4.0)then local spawnSafe=true
-for _,dg in ipairs(getDangerMobs(nil))do
-if(dg.pos-spawnPos).Magnitude<=140 then
-spawnSafe=false
-break
-end
-end
-if spawnSafe then local bestDestDist=math.huge
-for _,item in ipairs(getShrineCatalog())do
-if item.unlocked and item.id~=spawnId and item.arrivalPos then local d=(item.arrivalPos-dest).Magnitude
-if d<bestDestDist then
-bestDestDist=d
-comboTargetId=item.id
-end
-end
-end
-if not comboTargetId or bestDestDist>1200 or(curDist-bestDestDist)<3800 then
-comboTargetId=nil
-end
-end
-end
-if not directOk and not comboTargetId then
-return false
-end
-if stopCond and stopCond()then return false end
-clearFlightAttrs()if isFlyingNow()then
-ensureFlight(false)char,hum,hrp=getChar()if not char or not hum or not hrp or hum.Health<=0 then return false end
-end
-pcall(function()hum:UnequipTools()end)state.isToolTraining=false
-state.toolTrainingStat=nil
-if state.autoPausePills then
-pcall(syncAutoPausePills,true)end
-if stopCond and stopCond()then return false end local prevStatus=state.statusText
-state.respawnTeleporting=true
-state.lastSmartRespawnAt=os.clock()state.statusText=comboTargetId
-and string.format("Smart Respawn -> %s -> %s",tostring(spawnId),tostring(comboTargetId))or string.format("Smart Respawn -> %s (-%.0f studs)",tostring(spawnId),curDist-spawnDist)local newChar,newHrp,newHum=nil,nil,nil local conn=lp.CharacterAdded:Connect(function(c)newChar=c
-end)pcall(function()hum.Health=0 end)local t0=os.clock()while state.running and os.clock()-t0<12 do
-touchLoopBeat()if newChar and newChar.Parent then
-newHrp=newChar:FindFirstChild("HumanoidRootPart")newHum=newChar:FindFirstChildOfClass("Humanoid")if newHrp and newHum and newHum.Health>0 then
-break
-end
-end
-task.wait(0.05)end
-if conn then conn:Disconnect()end
-if newChar and newHrp and newHum then local tCov=os.clock()while state.running and lp:GetAttribute("RespawnCovered")==true and os.clock()-tCov<6 do
-touchLoopBeat()task.wait(0.05)end
-end
-task.wait(0.15)state.lastSmartRespawnAt=os.clock()state.respawnTeleporting=false
-state.statusText=prevStatus local okRespawn=newChar~=nil and newHrp~=nil and newHum~=nil and newHum.Health>0
-state.comboShrineTargetId=okRespawn and comboTargetId or nil
-return okRespawn
-end
-E.GROTTO_NODES,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.getShrineCatalog,E.isFlightSegmentClear,E.isNearStuckPocket,E.isRouteSegmentClear=GROTTO_NODES,closeShrinePanel,computeCaveWaypoints,computeGridPath,getShrineCatalog,isFlightSegmentClear,isNearStuckPocket,isRouteSegmentClear
-E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword,E.recordStuckPocket,E.scanBestDirection,E.stepFlightControl,E.trySmartRespawnReturn=isSafeToRestoreCollision,isTrappedInGeometry,maybeAutoCaveFlightFloatingSword,recordStuckPocket,scanBestDirection,stepFlightControl,trySmartRespawnReturn
+E.GROTTO_NODES,E.SHRINE_FALLBACK_POS,E.classifyTitleTarget,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.getShrineCatalog,E.getSpawnShrineInfo=GROTTO_NODES,SHRINE_FALLBACK_POS,classifyTitleTarget,closeShrinePanel,computeCaveWaypoints,computeGridPath,getShrineCatalog,getSpawnShrineInfo
+E.isFlightSegmentClear,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword,E.recordStuckPocket,E.safeCombatGroundPos=isFlightSegmentClear,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,maybeAutoCaveFlightFloatingSword,recordStuckPocket,safeCombatGroundPos
+E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=scanBestDirection,setCombatAirAim,stepFlightControl

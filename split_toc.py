@@ -6,15 +6,17 @@ MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
 
 markers = [
-    "\nlocal function isNearStuckPocket(",
-    "\nlocal function getPromptPos(",
+    "\nlocal function safeCombatGroundPos(",
+    "\nlocal function trySmartRespawnReturn(",
+    "\nlocal function travelTo(",
     "\nlocal function finishDialogue(",
     "\nlocal function checkMerchantForManuals(",
-    "\nlocal function getUnlockedStations(",
-    "\nlocal BOSS_DROP_DEFS = {",
-    "\nlocal function ensureCombatBuffs(",
+    "\nlocal function resolveZoneStandPos(",
+    "\nlocal function talkToNpc(",
+    "\nlocal function gatherHerbs(",
     "\nlocal function isObjComplete(",
-    "\nlocal function hasUrgentUpdate1Work(",
+    "\nlocal BIS_SET_ORDER = {",
+    "\nlocal function createGui(",
 ]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"
@@ -30,6 +32,8 @@ DYNAMIC_EXPORTS = {
     "hasUrgentUpdate1Work", "autoUpgradePathsAndLaws", "grindPathAndLaw",
     "runAutoMining", "runForgeUpgradeCycle", "checkAndMendGear",
     "stepSoulProjection", "getUpdate1Snapshot", "gatherSpiritWood", "ensurePathWeaponReady",
+    "equipBestGearSet", "getBiSProgressSummary", "isFallenRiftOpenNow",
+    "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "runSoulCultivationCycle",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",

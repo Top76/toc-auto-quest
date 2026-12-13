@@ -12,7 +12,10 @@ for m in re.finditer(r"\blocal\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)", src_cl
         all_locals.add(nm.strip())
 
 # Collect what E exports in each file
-PART_FILES = [f"toc_part{i}.lua" for i in range(2, 11)]
+PART_FILES = sorted(
+    [p.name for p in d.glob("toc_part*.lua")],
+    key=lambda nm: int(re.search(r"toc_part(\d+)\.lua", nm).group(1)),
+)
 ALL_CHUNKS = ["toc_auto_quest.lua"] + PART_FILES
 
 exported = set()

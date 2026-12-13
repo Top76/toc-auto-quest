@@ -1,576 +1,562 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local CoreGui,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots
-local autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests=E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests
-local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePathWeaponReady,ensurePillBuff,farmStonesForManual,fightMobs,gatherSpiritWood,getBreakthroughInfoCached,getChar=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePathWeaponReady,E.ensurePillBuff,E.farmStonesForManual,E.fightMobs,E.gatherSpiritWood,E.getBreakthroughInfoCached,E.getChar
-local getMobPos,getQuestById,getQuestStateCached,getUnlockedStations,getUpdate1Snapshot,grindPathAndLaw,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining=E.getMobPos,E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining
-local isBossSelected,isInCaveNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,processQuest=E.isBossSelected,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.processQuest
-local recoverForBoss,rescueIfUnderground,runAutoMining,runForgeUpgradeCycle,safeInvoke,saveUserSettings,scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state=E.recoverForBoss,E.rescueIfUnderground,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state
-local stepSoulProjection,syncAutoPausePills,toVec3,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.stepSoulProjection,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
-local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
-if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
-return false
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local R,autoUpgradeMeridians,canEntryBreakthrough,castSkill,ensureCaveState,ensureFlight,fightMobs,gatherHerbs,getBreakthroughInfoCached,getChar=E.R,E.autoUpgradeMeridians,E.canEntryBreakthrough,E.castSkill,E.ensureCaveState,E.ensureFlight,E.fightMobs,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar
+local getMobPos,getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation=E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation
+local lp,resolvePath,safeInvoke,safeRequestStreamAround,setCombatBlock,state,talkToNpc,toVec3,touchLoopBeat,trainAtStation=E.lp,E.resolvePath,E.safeInvoke,E.safeRequestStreamAround,E.setCombatBlock,E.state,E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation
+local trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
+local function isObjComplete(obj)if obj.complete==true then return true end local target=tonumber(obj.target)or 1
+ local cur=tonumber(obj.current)or 0
+return cur>=target
 end
-do local gEnv=getgenv and getgenv().__TocEnv
-if gEnv then
-gEnv.hasUrgentUpdate1Work=hasUrgentUpdate1Work
-gEnv.gatherSpiritWood=gatherSpiritWood
-gEnv.ensurePathWeaponReady=ensurePathWeaponReady
+local function getQuestById(qs,qid)for _,q in ipairs(qs.quests or{})do
+if q.id==qid then return q end
+end
+return nil
+end
+local function processQuest(quest)local qid=quest.id
+state.questText=tostring(quest.displayName or qid)if quest.status=="Available"then
+if quest.npcName then
+talkToNpc(quest.npcName)task.wait(0.3)local okQ,qsNow=getQuestStateCached(true)if okQ and qsNow then local qNow=getQuestById(qsNow,qid)if qNow and qNow.status=="Available"then
+state.skippedQuests[qid]=os.clock()+300
 end
 end
-local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
-state.replayDate=today
-state.replayCounts={}state.replayCooldowns={}end
-state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
-local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
 end
-local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if state.bossRecovery or isInTrialOrBreakthrough()then return false end
-syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
-return false
+return
 end
-if(state.replayCooldowns[bossKey]or 0)>os.clock()then
-return false
-end
-if bossKey=="Yanluo"then
-if state.replayYanluo==false then return false end
-return lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("InYanluoArena")==nil
-elseif bossKey=="HeartDemon"then
-if state.replayHeartDemon==false then return false end
-if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=workspace:FindFirstChild("World1")
- local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and lp.Stats.QiRealm.Value or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and lp.Stats.PhysiqueRealm.Value or 0
-return tNpcs~=nil and math.max(qR,pR)>=10
-end
-return false
-end
-local function runSingleBossReplay(bossKey,ignoreMaster)if not isBossReplayReady(bossKey,ignoreMaster)then return false end local gEnv=getgenv and getgenv().__TocEnv
- local fightFn=gEnv and gEnv.fightMobs
-if not fightFn then return false end
-syncReplayDay()if bossKey=="Yanluo"then
-leaveStation()state.statusText=string.format("Boss Replay: Yanluo (%d/3)",getReplayCount("Yanluo")+1)if not ensureCaveState(true)then
-state.replayCooldowns.Yanluo=os.clock()+30
-return false
-end
-if not travelTo(Vector3.new(-24465,517,56))then
-state.replayCooldowns.Yanluo=os.clock()+30
-return false
-end local w1=workspace:FindFirstChild("World1")local yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")local yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if not yPrompt or not yPrompt.Enabled then
-state.replayCooldowns.Yanluo=os.clock()+45
-return false
-end
-triggerPrompt(yPrompt)local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
-touchLoopBeat()if lp:GetAttribute("InYanluoArena")~=nil then break end
-task.wait(0.2)end
-if lp:GetAttribute("InYanluoArena")==nil then
-state.replayCooldowns.Yanluo=os.clock()+45
-return false
-end local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local wtMob=os.clock()local bossMob=nil
-while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtMob<20 do
-touchLoopBeat()if am then
-for _,m in ipairs(am:GetChildren())do
-if m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)then local mh=m:FindFirstChildOfClass("Humanoid")if mh and mh.Health>0 then
-bossMob=m
+if quest.status=="Ready"then
+state.objText="Return to "..tostring(quest.npcName or "NPC")if quest.npcName then
+talkToNpc(quest.npcName)else
+R.QuestRewardsClaim:FireServer(qid)end
+return
+end local targetObj,targetIdx=nil,nil
+for idx,obj in ipairs(quest.objectiveStates or{})do
+if not isObjComplete(obj)then
+targetObj=obj
+targetIdx=idx
 break
 end
 end
+if not targetObj then
+if quest.npcName then talkToNpc(quest.npcName)end
+return
 end
+state.objText=targetObj.target~=nil
+and string.format("%s (%s/%s)",tostring(targetObj.text or targetObj.objectiveType),tostring(math.floor(targetObj.current or 0)),tostring(targetObj.target))or tostring(targetObj.text or targetObj.objectiveType)local oType=targetObj.objectiveType or targetObj.type local function objDone()if not state.running or not state.autoQuest then return true end
+if oType=="StatAtLeast"then local sName=targetObj.stat=="qi"and "Qi"or "Physique"local val=lp.Stats and lp.Stats:FindFirstChild(sName)and lp.Stats[sName].Value or 0
+if val>=(tonumber(targetObj.target)or 0)then return true end
+elseif oType=="RealmAtLeast"then local rName=(targetObj.realmType or "Physique").."Realm"local val=lp.Stats and lp.Stats:FindFirstChild(rName)and lp.Stats[rName].Value or 0
+if val>=(tonumber(targetObj.target)or 0)then return true end
 end
-if bossMob then break end
-task.wait(0.25)end local killed=false local fightEnd=os.clock()+140
-if bossMob then
-fightFn({mob="YanluoJudgment",inCave=true,ignoreGuardDanger=true,matchFn=function(m)return m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)end,text="Boss Replay: Yanluo Judgment",},function()if not state.running or lp:GetAttribute("InYanluoArena")==nil or os.clock()>=fightEnd then
+return false
+end local lastPoll=0 local cachedDone=false local function pollObjDone()if objDone()then return true end
+if os.clock()-lastPoll<0.45 then return cachedDone end
+lastPoll=os.clock()local ok,qs=getQuestStateCached(false)if ok and qs then local q=getQuestById(qs,qid)if not q or q.status=="Completed"or q.status=="Ready"then
+cachedDone=true
+return true
+end local o=q.objectiveStates and q.objectiveStates[targetIdx]if not o or isObjComplete(o)then
+cachedDone=true
 return true
 end
-if not bossMob.Parent then
-killed=true
+state.objText=string.format("%s (%s/%s)",tostring(o.text),tostring(math.floor(o.current or 0)),tostring(o.target))end
+return false
+end
+if oType=="SkillUsed"then
+leaveStation()if isFlyingNow()then ensureFlight(false)end
+setCombatBlock(false)state.statusText="Casting "..tostring(targetObj.skill)if not castSkill(targetObj.skill)then
+task.wait(0.6)end
+task.wait(0.8)elseif oType=="MeridianCleansed"then
+autoUpgradeMeridians()local ok,ms=safeInvoke(R.GetMeridianState,5.5)if ok and type(ms)=="table"and(ms.meridianPoints or 0)>0 then
+for mId,_ in pairs(ms.meridians or{})do
+if not(ms.cleansedMeridians and ms.cleansedMeridians[mId])then
+R.RequestCleanseMeridian:FireServer(mId)task.wait(0.4)break
+end
+end
+else local altar=resolvePath(targetObj.markerTargetPath)local pr=altar and altar:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then triggerPrompt(pr)end
+task.wait(1)end
+elseif oType=="StatAtLeast"then
+trainAtStation(targetObj.stat,nil,targetObj.markerTargetPath,pollObjDone,toVec3(targetObj.targetPosition),true)elseif oType=="Trained"then
+if targetObj.tool then local mi=targetObj.markerTargetPath and resolvePath(targetObj.markerTargetPath)or nil local tPos=toVec3(targetObj.targetPosition)or(mi and(mi:IsA("BasePart")and mi.Position or mi:GetPivot().Position))or nil local toolStat=(targetObj.tool=="Qi Gathering")and "Qi"or "Physique"if not targetObj.trainArea and getUnlockedStations then local bestZ=nil
+for _,item in ipairs(getUnlockedStations(toolStat,nil,true))do
+if item.isZone and not item.skipped then
+bestZ=item
+break
+end
+end
+if bestZ and bestZ.pos then
+trainWithTool(targetObj.tool,bestZ.pos,pollObjDone,bestZ,nil,true)else
+trainWithTool(targetObj.tool,tPos,pollObjDone,{areaName=mi and mi.Name,mult=1},nil,true)end
+else
+trainWithTool(targetObj.tool,tPos,pollObjDone,(targetObj.trainArea or(mi and mi.Name))and{areaName=targetObj.trainArea or mi.Name}or nil)end
+else local filter={}if targetObj.stations then
+for _,s in ipairs(targetObj.stations)do filter[s] =true end
+elseif targetObj.station then
+filter[targetObj.station]=true
+end local multi=type(targetObj.stations)=="table"and #targetObj.stations>1 local filterOrNil=next(filter)and filter or nil
+trainAtStation(targetObj.stat,filterOrNil,targetObj.markerTargetPath,pollObjDone,toVec3(targetObj.targetPosition),(not filterOrNil)or multi)end
+elseif oType=="MobDefeated"then
+fightMobs(targetObj,pollObjDone,qid)elseif oType=="RealmAtLeast"then local rType=targetObj.realmType or "Physique"if not tryBreakthrough(rType)and not isInTrialOrBreakthrough()then local okPre,bPre=getBreakthroughInfoCached(2.0)local preEntry=okPre and bPre and bPre[rType]if preEntry and canEntryBreakthrough(preEntry)then
+tryBreakthrough(rType)return
+end local gEnv=getgenv and getgenv().__TocEnv
+if gEnv and gEnv.autoUpgradePathsAndLaws then
+pcall(gEnv.autoUpgradePathsAndLaws,false)end local statFull=preEntry and(tonumber(preEntry.percent)or 0)>=1 local gateBlocked=(rType=="Qi"and state._needLooseGate)or(rType=="Physique"and state._needUndyingGate)if statFull and gateBlocked then
+pcall(autoUpgradeMeridians)local didGate=false
+if gEnv and gEnv.grindPathAndLaw then local okG,resG=pcall(gEnv.grindPathAndLaw)didGate=okG and resG==true
+end
+if not didGate then
+if state.autoMining and gEnv and gEnv.runAutoMining and os.clock()-(state.lastMiningCheck or 0)>=300 then
+state.lastMiningCheck=os.clock()pcall(gEnv.runAutoMining,3,1)elseif state.autoForge and gEnv and gEnv.runForgeUpgradeCycle and(state._wearUrgent~=nil or os.clock()-(state.lastForgeCheck or 0)>=300)then
+state.lastForgeCheck=os.clock()pcall(gEnv.runForgeUpgradeCycle)else
+task.wait(0.8)end
+end
+return
+end local lastBtCheck=0 local hintPos=toVec3(targetObj.trainAtPosition or((targetObj.trainAt or targetObj.trainArea)and targetObj.targetPosition))trainAtStation(string.lower(rType),nil,nil,function()if isInTrialOrBreakthrough()or pollObjDone()then return true end
+if os.clock()-lastBtCheck<1.5 then return false end
+lastBtCheck=os.clock()local ok,bInfo=getBreakthroughInfoCached(3.0)local entry=ok and bInfo and bInfo[rType]return canEntryBreakthrough(entry)end,hintPos,true)tryBreakthrough(rType)end
+elseif oType=="NpcSpoken"then
+talkToNpc(targetObj.npcName)elseif oType=="Deed"then
+if targetObj.id=="GatherHerb"then
+gatherHerbs(pollObjDone)else local inst=resolvePath(targetObj.markerTargetPath)local pos=toVec3(targetObj.targetPosition)if not pos and inst then
+pos=inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position
+end
+if pos then
+state.statusText="Visiting "..tostring(targetObj.text)travelTo(pos+Vector3.new(0,2,0),pollObjDone)local pr=inst and inst:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then triggerPrompt(pr)end
+task.wait(1.2)else
+state.statusText="Missing Deed target: "..tostring(targetObj.id)task.wait(1.2)end
+end
+elseif oType=="ConstellationChosen"then local ok,ss=safeInvoke(R.SevenStarsAltar,5.5,"state")local sData=ok and type(ss)=="table"and(ss.state or ss)if not(sData and(sData.canChoose or sData.chosen~=nil))then local lastCheck=0
+trainAtStation("qi",nil,nil,function()if pollObjDone()then return true end
+if os.clock()-lastCheck<2.5 then return false end
+lastCheck=os.clock()local o2,s2=safeInvoke(R.SevenStarsAltar,5.5,"state")local d2=o2 and type(s2)=="table"and(s2.state or s2)return d2 and(d2.canChoose or d2.chosen~=nil)end)ok,ss=safeInvoke(R.SevenStarsAltar,5.5,"state")sData=ok and type(ss)=="table"and(ss.state or ss)end
+if sData and sData.canChoose and sData.chosen==nil then local altar=resolvePath(targetObj.markerTargetPath)local pr=altar and altar:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then triggerPrompt(pr)end local okCfg,sc=pcall(function()return require(ReplicatedStorage.Modules.StarConfig)end)
+ local c1=okCfg and sc and sc.Constellations and sc.Constellations[1]local cid=(type(c1)=="table"and c1.id)or c1 or "AzureDragon"safeInvoke(R.SevenStarsAltar,5.5,"choose",cid)end
+task.wait(1)elseif oType=="HeartDemonDefeated"then
+if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then local okB,bInfo=getBreakthroughInfoCached(2.0)local qiEntry=okB and type(bInfo)=="table"and bInfo.Qi or nil local qiTarget=qiEntry and tonumber(qiEntry.cost)local qiCur=(qiEntry and tonumber(qiEntry.currentAmount))or(lp.Stats and lp.Stats:FindFirstChild("Qi")and tonumber(lp.Stats.Qi.Value)or 0)
+ local isQiPlace=type(targetObj.markerTargetPath)=="string"and targetObj.markerTargetPath:find("QiAreas",1,true)~=nil local needQi=(qiTarget~=nil and qiCur<qiTarget)or(qiTarget==nil and(isQiPlace or tostring(targetObj.text or ""):lower():find("hold",1,true)~=nil))if needQi then local lastQiCheck,qiDone=os.clock(),false
+trainAtStation("qi",nil,nil,function()if pollObjDone()or lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then
 return true
-end local mh=bossMob:FindFirstChildOfClass("Humanoid")if mh and mh.Health<=0 then
-killed=true
+end
+if os.clock()-lastQiCheck<1.5 then return qiDone end
+lastQiCheck=os.clock()if qiTarget then local qNow=lp.Stats and lp.Stats:FindFirstChild("Qi")and tonumber(lp.Stats.Qi.Value)or 0
+if qNow>=qiTarget then qiDone=true;return true end
+end local ok2,bi2=getBreakthroughInfoCached(3.0)local qe2=ok2 and type(bi2)=="table"and bi2.Qi or nil
+if qe2 and((qe2.cost and(qe2.currentAmount or 0)>=qe2.cost)or qe2.canAttemptTribulation==true)then
+qiDone=true
 return true
 end
 return false
-end,nil)end local wtExit=os.clock()while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtExit<14 do
-touchLoopBeat()task.wait(0.25)end
-if killed or lp:GetAttribute("InYanluoArena")==nil then
-state.replayCounts.Yanluo=getReplayCount("Yanluo")+1
-state.replayCooldowns.Yanluo=os.clock()+6
-return true
+end,toVec3(targetObj.targetPosition),true)if pollObjDone()or lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then return end local okPost,bPost=getBreakthroughInfoCached(0)
+ local qPost=okPost and type(bPost)=="table"and bPost.Qi or nil local curAfter=(qPost and tonumber(qPost.currentAmount))or(lp.Stats and lp.Stats:FindFirstChild("Qi")and tonumber(lp.Stats.Qi.Value)or 0)local costAfter=(qPost and tonumber(qPost.cost))or qiTarget
+if not costAfter or curAfter<costAfter then
+return
+end local okQs,qsFresh=getQuestStateCached(true)local qFresh=okQs and qsFresh and getQuestById(qsFresh,qid)local oFresh=qFresh and qFresh.objectiveStates and qFresh.objectiveStates[targetIdx]if oFresh then targetObj=oFresh end
 end
-state.replayCooldowns.Yanluo=os.clock()+30
-return false
-elseif bossKey=="HeartDemon"then
-leaveStation()state.statusText=string.format("Boss Replay: Tribulation Demon (%d/3)",getReplayCount("HeartDemon")+1)if isInCaveNow()and not ensureCaveState(false)then
-state.replayCooldowns.HeartDemon=os.clock()+30
-return false
-end local w1=workspace:FindFirstChild("World1")local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local npc=tNpcs and(tNpcs:FindFirstChild("MahayanaElder")or tNpcs:GetChildren()[1])local nPos=npc and(npc:IsA("Model")and npc:GetPivot().Position or(npc:IsA("BasePart")and npc.Position))if not npc or not nPos then
-state.replayCooldowns.HeartDemon=os.clock()+60
-return false
 end
-if not travelTo(nPos+Vector3.new(0,2,0))then
-state.replayCooldowns.HeartDemon=os.clock()+30
-return false
-end local tribId=npc:GetAttribute("TribulationId")or "Mahayana"local gotDlg,canDemon=false,true local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"then
-gotDlg=true
-if type(payload.tribulationId)=="string"then tribId=payload.tribulationId end
-if payload.canFaceDemon~=nil then canDemon=(payload.canFaceDemon==true)end
+state.statusText="Facing Heart Demon..."local markerPath=(type(targetObj.markerTargetPath)=="string"and not targetObj.markerTargetPath:find("QiAreas",1,true))and targetObj.markerTargetPath or "World1.TribulationNPCs.MahayanaElder.Interaction"local inst=resolvePath(markerPath)or resolvePath("World1.TribulationNPCs.MahayanaElder.Interaction")local pos=(markerPath==targetObj.markerTargetPath and toVec3(targetObj.targetPosition))
+or(inst and(inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position))local tribId=(inst and inst:GetAttribute("TribulationId"))or "Mahayana"local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"and type(payload.tribulationId)=="string"then
+tribId=payload.tribulationId
 end
-end)local pr=npc:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then
-triggerPrompt(pr)local wtD=os.clock()while not gotDlg and os.clock()-wtD<1.5 do task.wait(0.05)end
-end
-if dlgConn then dlgConn:Disconnect()end
-if gotDlg and not canDemon then
-state.replayCooldowns.HeartDemon=os.clock()+90
-return false
-end local fhd=R.FaceHeartDemon
+end)if pos then
+travelTo(pos+Vector3.new(0,2,0),pollObjDone)end local pr=inst and inst:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then
+triggerPrompt(pr)task.wait(0.35)end
+if dlgConn then dlgConn:Disconnect()end local fhd=R.FaceHeartDemon
 if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
-pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
-touchLoopBeat()if lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then break end
-task.wait(0.2)end
-if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then
-state.replayCooldowns.HeartDemon=os.clock()+45
-return false
-end local wtDone=os.clock()while state.running and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough())and os.clock()-wtDone<150 do
-touchLoopBeat()task.wait(0.3)end
-state.replayCounts.HeartDemon=getReplayCount("HeartDemon")+1
-state.replayCooldowns.HeartDemon=os.clock()+6
+pcall(function()fhd:FireServer(tribId)end)end local wt=os.clock()while state.running and state.autoQuest and not pollObjDone()and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()or os.clock()-wt<6)do
+touchLoopBeat()task.wait(0.35)end
+else
+state.statusText="Unhandled objective: "..tostring(oType)task.wait(1.5)end
+end
+local SMITHY_DOOR_POS=Vector3.new(-1724.1,92.0,-577.2)
+local SMITHY_EXIT_POS=Vector3.new(-1726.0,-158.0,-3987.6)
+local SMITHY_PICK_POS=Vector3.new(-1740.6,-155.6,-4028.6)
+local SMITHY_FURNACE_POS=Vector3.new(-1760.2,-159.9,-4013.4)
+local SMITHY_ANVIL_POS=Vector3.new(-1753.4,-159.3,-4007.7)
+local VEIN_ZONE_ANCHORS={Vector3.new(-24471,512,82),Vector3.new(-24541,518,971),Vector3.new(-24733,512,1114),Vector3.new(-23342,551,345),Vector3.new(-23841,600,3),Vector3.new(-25380,524,703),}
+local function isInSmithyNow()local _,_,hrp=getChar()return hrp~=nil and hrp.Position.Z<-3000 and hrp.Position.X>-5000
+end
+local function findSmithyPrompt(kind)local buildings=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Buildings")if kind=="Enter"then
+if buildings then
+for _,d in ipairs(buildings:GetDescendants())do
+if d.Name=="SmithyDoorPrompt"and d:IsA("ProximityPrompt")then
+return d
+end
+end
+end
+return nil
+end local sm=workspace:FindFirstChild("StudioOnly_Smithy")if not sm then return nil end
+if kind=="Leave"then
+for _,d in ipairs(sm:GetDescendants())do
+if d.Name=="SmithyDoorPrompt"and d:IsA("ProximityPrompt")then return d end
+end
+elseif kind=="Pick"then
+for _,d in ipairs(sm:GetDescendants())do
+if d:IsA("ProximityPrompt")and d.Name=="BuyPick"then return d end
+end
+elseif kind=="Furnace"then local h=sm:FindFirstChild("Hearth")return h and h:FindFirstChild("ForgePrompt",true)elseif kind=="Anvil"then
+ local st=sm:FindFirstChild("Station")return st and st:FindFirstChild("ForgePrompt",true)end
+return nil
+end
+local function ensureSmithyState(wantInside)local _,_,hrp=getChar()if not hrp then return false end local currentlyInside=isInSmithyNow()if currentlyInside==wantInside then return true end
+leaveStation()if wantInside then
+if isInCaveNow()then
+if not ensureCaveState(false)then return false end
+end
+state.statusText="Heading to Blacksmith Gan's Smithy..."if not travelTo(SMITHY_DOOR_POS+Vector3.new(0,1.5,4))then return false end local pr=findSmithyPrompt("Enter")if pr then
+triggerPrompt(pr)end local wt=os.clock()while os.clock()-wt<5 and state.running and not isInSmithyNow()do
+task.wait(0.1)end
+return isInSmithyNow()else
+state.statusText="Leaving Blacksmith Gan's Smithy..."travelTo(SMITHY_EXIT_POS+Vector3.new(0,1.5,0))local pr=findSmithyPrompt("Leave")if pr then
+triggerPrompt(pr)end local wt=os.clock()while os.clock()-wt<5 and state.running and isInSmithyNow()do
+task.wait(0.1)end
+return not isInSmithyNow()end
+end
+local function unpackRemoteOk(invokeOk,...)if not invokeOk then return false,nil,nil,nil end local argc=select("#",...)
+ local r1=select(1,...)local tbl1,tbl2,msg=nil,nil,nil
+for i =1,argc do local v=select(i,...)if type(v)=="table"then
+if tbl1==nil then tbl1=v elseif tbl2==nil then tbl2=v end
+elseif type(v)=="string"and #v>0 and msg==nil then
+msg=v
+end
+end local success=(r1==true)or(type(r1)=="table")return success,tbl1,msg,tbl2
+end
+local function isFullForgeSnap(t)return type(t)=="table"and(type(t.materials)=="table"or type(t.items)=="table"or type(t.masteries)=="table")end
+local function pickForgeSnap(t1,t2)if isFullForgeSnap(t2)then return t2 end
+if isFullForgeSnap(t1)then return t1 end
+return nil
+end
+local function getUpdate1Snapshot(forceFetch)local now=os.clock()if not forceFetch and state._u1Snap and(now-state._u1Snap.at<8)then
+return state._u1Snap
+end
+if(forceFetch or not isFullForgeSnap(state._forgeSnap))and R.ForgeRequest then local okF,t1,_,t2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"GetState"))local fullF=pickForgeSnap(t1,t2)if okF and fullF then state._forgeSnap=fullF end
+end local snap={at=now,fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0,lawThunderLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0,lawThunderComp=tonumber(lp:GetAttribute("LawComp_Thunder"))or 0,miningLv=1,forgingLv=1,relicsOwned=0,awakenDone=0,evoDone=0,soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1,winterPetals=tonumber(lp:GetAttribute("WinterPetals"))or 0,
+jade=(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or tonumber(lp:GetAttribute("Jade"))or 0,gates=state._pathSnap and state._pathSnap.depth and state._pathSnap.depth.gates or nil,arts=state._pathSnap and state._pathSnap.arts or nil,evo=state._pathSnap and state._pathSnap.evo or nil,forge=state._forgeSnap,mining=state._miningSnap,}local relAttr=lp:GetAttribute("RelicsOwned")
+if type(relAttr)=="string"and #relAttr>0 then local rCnt=0
+for id in string.gmatch(relAttr,"[^,%s]+")do
+if #id>0 then rCnt+=1 end
+end
+snap.relicsOwned=rCnt
+else local rcMod=ReplicatedStorage:FindFirstChild("Modules")and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")if rcMod then local okR,rc=pcall(require,rcMod)if okR and type(rc)=="table"and type(rc.ownedIds)=="function"then local okO,ids=pcall(rc.ownedIds,lp)if okO and type(ids)=="table"then snap.relicsOwned=#ids end
+end
+end
+end
+if type(snap.arts)=="table"then
+for _,v in pairs(snap.arts)do
+if type(v)=="table"and v.awakened then snap.awakenDone+=1 end
+end
+end
+if type(snap.evo)=="table"and type(snap.evo.lines)=="table"then
+for _,v in pairs(snap.evo.lines)do
+if type(v)=="table"and v.evolved then snap.evoDone+=1 end
+end
+end
+if type(snap.forge)=="table"and type(snap.forge.masteries)=="table"then
+for _,m in ipairs(snap.forge.masteries)do
+if m.id=="Forging"then snap.forgingLv=tonumber(m.level)or 1
+elseif m.id=="Mining"then snap.miningLv=tonumber(m.level)or 1 end
+end
+end
+state._u1Snap=snap
+return snap
+end
+local function isGateCleared(gatesTbl,gateKey)if type(gatesTbl)~="table"or type(gatesTbl[gateKey])~="table"then return false end
+for _,req in ipairs(gatesTbl[gateKey])do
+if req.ok~=true then return false end
+end
 return true
 end
-return false
+local function autoUpgradePathsAndLaws(force)if not state.autoPathLaw or isInTrialOrBreakthrough()then return false end local now=os.clock()if not force and now-(state.lastPathCheck or 0)<12 then return false end
+state.lastPathCheck=now
+if not R.PathRequest then return false end local okD,depthTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetDepth"))
+ local okA,artsTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetArts"))local okE,evoTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetEvolution"))state._pathSnap={at=now,depth=(okD and type(depthTbl)=="table")and depthTbl or(state._pathSnap and state._pathSnap.depth),arts=(okA and type(artsTbl)=="table")and artsTbl or(state._pathSnap and state._pathSnap.arts),
+evo=(okE and type(evoTbl)=="table")and evoTbl or(state._pathSnap and state._pathSnap.evo),}local dTbl=state._pathSnap.depth local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local gates=dTbl and dTbl.gates
+state._needLooseGate=(qR==10)and not isGateCleared(gates,"LooseImmortal")state._needUndyingGate=(pR==10)and not isGateCleared(gates,"UndyingBody")state._needLawThunder=(tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<3 and(qR>=10 or state.autoPathTurbo)local didAct=false local pMod=ReplicatedStorage:FindFirstChild("Paths")local pcReq=pMod and pMod:FindFirstChild("PathConfig")local okPC,PC=pcall(function()return pcReq and require(pcReq)end)
+if okPC and type(PC)=="table"then
+for _,pDef in ipairs(PC.Paths or{})do local pid=pDef.id local curStage=tonumber(lp:GetAttribute("PathStage_"..pid))or 0 local maxStage=tonumber(PC.MaxStage)or(PC.Stages and #PC.Stages)or 6 local insight=tonumber(lp:GetAttribute("PathInsight_"..pid))or 0 local wins=tonumber(lp:GetAttribute("PathWins_"..pid))or 0 local duels=tonumber(lp:GetAttribute("PathDuels_"..pid))or 0 local realm=tonumber(lp:GetAttribute("PathRealm"))or qR
+ local nxtStg=(curStage<maxStage and PC.Stages)and PC.Stages[curStage+1]or nil
+if type(nxtStg)=="table"then local needIns=(PC.stageInsight and tonumber(PC.stageInsight(curStage+1)))or tonumber(nxtStg.insight)or 99999999 local needWins=tonumber(nxtStg.victories)or 0 local needDuels=tonumber(nxtStg.duels)or 0 local needRealm=tonumber(nxtStg.realm)or 0 local needBodyR=tonumber(nxtStg.bodyRealm)or 0
+if insight>=needIns and wins>=needWins and duels>=needDuels and realm>=needRealm and pR>=needBodyR then local okB=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Breakthrough",pid))if okB then
+didAct=true
+state.statusText=string.format("Path Stage %d: %s",curStage+1,tostring(pDef.name or pid))task.wait(0.25)end
 end
-local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if isBossReplayReady("Yanluo",ignoreMaster)then
-return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
-return runSingleBossReplay("HeartDemon",ignoreMaster)end
-return false
 end
-local function fmtMult(m)m=tonumber(m)or 1
-if m>=1000000 then
-return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
-return(string.format("%.1fK",m/1000):gsub("%.0K$","K"))end
-return tostring(m)end
-local function createGui()local parentGui=(gethui and gethui())or CoreGui local existing=parentGui:FindFirstChild("TocAutoQuestGui")if existing then existing:Destroy()end local sg=Instance.new("ScreenGui")sg.Name="TocAutoQuestGui"sg.ResetOnSpawn=false
-sg.ZIndexBehavior=Enum.ZIndexBehavior.Sibling local okP=pcall(function()sg.Parent=parentGui end)if not okP or not sg.Parent then
-parentGui=lp:WaitForChild("PlayerGui")local ex2=parentGui:FindFirstChild("TocAutoQuestGui")if ex2 then ex2:Destroy()end
-sg.Parent=parentGui
-end local fullW,fullH,miniH=320,520,34 local frame=Instance.new("Frame")frame.Size=UDim2.fromOffset(fullW,fullH)frame.Position=UDim2.new(0,16,0.5,-260)frame.BackgroundColor3=Color3.fromRGB(22,20,26)frame.BorderSizePixel=0
-frame.Active=true
-frame.Draggable=true
-frame.Parent=sg
-Instance.new("UICorner",frame).CornerRadius=UDim.new(0,10)local stroke=Instance.new("UIStroke",frame)stroke.Color=Color3.fromRGB(212,168,86)stroke.Thickness=1.5 local title=Instance.new("TextLabel")title.Size=UDim2.new(1,-68,0,28)title.Position=UDim2.fromOffset(10,3)title.BackgroundTransparency=1
-title.Font=Enum.Font.GothamBold
-title.TextSize=13
-title.TextColor3=Color3.fromRGB(245,214,145)title.TextXAlignment=Enum.TextXAlignment.Left
-title.Text="TOC FULL AUTO"title.Parent=frame local minBtn=Instance.new("TextButton")minBtn.Size=UDim2.fromOffset(24,24)minBtn.Position=UDim2.new(1,-56,0,5)minBtn.BackgroundColor3=Color3.fromRGB(62,60,74)minBtn.Text="-"minBtn.Font=Enum.Font.GothamBold
-minBtn.TextSize=14
-minBtn.TextColor3=Color3.new(1,1,1)minBtn.Parent=frame
-Instance.new("UICorner",minBtn).CornerRadius=UDim.new(0,6)local closeBtn=Instance.new("TextButton")closeBtn.Size=UDim2.fromOffset(24,24)closeBtn.Position=UDim2.new(1,-28,0,5)closeBtn.BackgroundColor3=Color3.fromRGB(160,50,50)closeBtn.Text="X"closeBtn.Font=Enum.Font.GothamBold
-closeBtn.TextSize=12
-closeBtn.TextColor3=Color3.new(1,1,1)closeBtn.Parent=frame
-Instance.new("UICorner",closeBtn).CornerRadius=UDim.new(0,6)local infoLbl=Instance.new("TextLabel")infoLbl.Size=UDim2.new(1,-16,0,62)infoLbl.Position=UDim2.fromOffset(8,34)infoLbl.BackgroundColor3=Color3.fromRGB(32,30,38)infoLbl.Font=Enum.Font.Gotham
-infoLbl.TextSize=11
-infoLbl.TextColor3=Color3.fromRGB(230,230,235)infoLbl.TextXAlignment=Enum.TextXAlignment.Left
-infoLbl.TextYAlignment=Enum.TextYAlignment.Top
-infoLbl.TextWrapped=true
-infoLbl.Text="Loading..."infoLbl.Parent=frame
-Instance.new("UICorner",infoLbl).CornerRadius=UDim.new(0,6)local pad=Instance.new("UIPadding",infoLbl)pad.PaddingLeft=UDim.new(0,7)pad.PaddingTop=UDim.new(0,5)pad.PaddingRight=UDim.new(0,7)local tabBar=Instance.new("Frame")tabBar.Size=UDim2.new(1,-16,0,26)tabBar.Position=UDim2.fromOffset(8,100)tabBar.BackgroundTransparency=1
-tabBar.Parent=frame local tabLay=Instance.new("UIListLayout",tabBar)tabLay.FillDirection=Enum.FillDirection.Horizontal
-tabLay.Padding=UDim.new(0,4)local bodyWrap=Instance.new("Frame")bodyWrap.Size=UDim2.new(1,-16,1,-138)bodyWrap.Position=UDim2.fromOffset(8,130)bodyWrap.BackgroundTransparency=1
-bodyWrap.Parent=frame local tabNames={"Main","Pills","Train","Bosses","Chests","Update1"}local tabButtons,tabPages={},{}local activeTab="Main"for _,tName in ipairs(tabNames)do local tb=Instance.new("TextButton")tb.Size=UDim2.new(1/#tabNames,-3,1,0)tb.Font=Enum.Font.GothamBold
-tb.TextSize=10
-tb.Text=tName
-tb.Parent=tabBar
-Instance.new("UICorner",tb).CornerRadius=UDim.new(0,6)tabButtons[tName]=tb local sf=Instance.new("ScrollingFrame")sf.Size=UDim2.fromScale(1,1)sf.BackgroundTransparency=1
-sf.BorderSizePixel=0
-sf.ScrollBarThickness=4
-sf.ScrollBarImageColor3=Color3.fromRGB(212,168,86)sf.CanvasSize=UDim2.new(0,0,0,0)sf.AutomaticCanvasSize=Enum.AutomaticSize.Y
-sf.Visible=(tName=="Main")sf.Parent=bodyWrap local lay=Instance.new("UIListLayout",sf)lay.Padding=UDim.new(0,4)lay.SortOrder=Enum.SortOrder.LayoutOrder local sp=Instance.new("UIPadding",sf)sp.PaddingRight=UDim.new(0,6)tabPages[tName]=sf
-end local function clearPage(sf)for _,ch in ipairs(sf:GetChildren())do
-if ch:IsA("GuiObject")then ch:Destroy()end
 end
-end local function mkBtn(parent,order,text,h,bg,fg,sz)local b=Instance.new("TextButton")b.LayoutOrder=order
-b.Size=UDim2.new(1,0,0,h or 24)b.BackgroundColor3=bg or Color3.fromRGB(52,52,64)b.TextColor3=fg or Color3.new(1,1,1)b.Font=Enum.Font.GothamSemibold
-b.TextSize=sz or 11
-b.Text=text
-b.Parent=parent
-Instance.new("UICorner",b).CornerRadius=UDim.new(0,6)return b
-end local function mkLbl(parent,order,text,h,bg,fg,alignLeft)local l=Instance.new("TextLabel")l.LayoutOrder=order
-l.Size=UDim2.new(1,0,0,h or 20)l.BackgroundColor3=bg or Color3.fromRGB(32,30,38)l.BackgroundTransparency=bg and 0 or 1
-l.TextColor3=fg or Color3.fromRGB(245,214,145)l.Font=Enum.Font.GothamBold
-l.TextSize=11
-l.TextWrapped=true
-l.TextXAlignment=alignLeft and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
-l.Text=text
-l.Parent=parent
-if bg then Instance.new("UICorner",l).CornerRadius=UDim.new(0,6)end
-return l
-end local function mkRow(parent,order,h)local r=Instance.new("Frame")r.LayoutOrder=order
-r.Size=UDim2.new(1,0,0,h or 24)r.BackgroundTransparency=1
-r.Parent=parent local rl=Instance.new("UIListLayout",r)rl.FillDirection=Enum.FillDirection.Horizontal
-rl.Padding=UDim.new(0,4)return r
-end local mainRefreshers={}local function refreshMainToggles()for _,fn in ipairs(mainRefreshers)do fn()end
-end local mainPage=tabPages.Main local mainOrd=0 local NOCLIP_MODES={"Smart","Always","Off"}local NOCLIP_STYLE={Smart={text="Noclip: SMART",bg=Color3.fromRGB(42,132,148)},Always={text="Noclip: ALWAYS",bg=Color3.fromRGB(184,118,38)},Off={text="Noclip: OFF",bg=Color3.fromRGB(70,70,82)},}for _,t in ipairs({{"Auto Quest","autoQuest"},{"Auto Pills","autoPills"},{"Auto Pause Pills","autoPausePills"},
-{"Auto Breakthrough","autoBreakthrough"},{"Auto Buy Manuals/Pills","autoManuals"},{"Auto Apt/Roots/Gear","autoUpgrade"},{"Auto Save Spawn","autoSaveShrine"},{"Smart Respawn Return","autoRespawnReturn"},{"Fast Travel Shrines","autoFastTravel"},{"Auto Flight (High)","autoFlight"},{"Scan & Avoid","autoScanAvoid"},{"Jump & Dash Boost","autoJumpTravel"},{"Noclip Mode","noclipMode"},
-{"Hunt OP Boss Drops","autoBossHunt"},{"Boss Fight Replays","autoBossReplays"},{"Auto Collect Chests","autoChests"},{"Auto Block & Parry","autoBlockParry"},{"Cave Flight","autoCaveFlight"},{"Auto Heaven's Blessing","autoBlessing"},{"Auto Sect Daily (Free)","autoSectFree"},{"Auto Combine Maps","autoCombineMaps"},{"Auto Refine Manuals","autoRefineManuals"},})do
-mainOrd+=1 local label,key=t[1],t[2]local btn=mkBtn(mainPage,mainOrd,"",24)local function ref()if key=="noclipMode"then local stDef=NOCLIP_STYLE[state.noclipMode]or NOCLIP_STYLE.Smart
-btn.BackgroundColor3=stDef.bg
-btn.Text=stDef.text
+end
+if type(state._pathSnap.arts)=="table"then
+for sid,info in pairs(state._pathSnap.arts)do
+if type(info)=="table"and info.owned then
+if not info.awakened and(tonumber(info.level)or 0)>=50 and(tonumber(info.wins)or 0)>=100 then local okAw=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Awaken",sid))if okAw then
+didAct=true
+state.statusText="Awakened Skill: "..tostring(sid)task.wait(0.25)end
+elseif info.awakened and info.formOff==true then
+safeInvoke(R.PathRequest,5.5,"SetForm",{skill=sid,on=true})end
+end
+end
+end local eTbl=state._pathSnap.evo
+if type(eTbl)=="table"and eTbl.active and type(eTbl.lines)=="table"then local ln=eTbl.lines[eTbl.active]if type(ln)=="table"and ln.owned and not ln.evolved
+and(tonumber(ln.purity)or 0)>=60 and(tonumber(ln.hunts)or 0)>=150
+and(tonumber(ln.essence)or 0)>=(tonumber(ln.cost)or 9999)then local okEv=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Evolve",nil))if okEv then
+didAct=true
+state.statusText="Evolved Bloodline: "..tostring(eTbl.active)task.wait(0.25)end
+end
+end
+if didAct then
+task.spawn(autoUpgradeMeridians)getUpdate1Snapshot(true)end
+return didAct
+end
+local function findFastPathMobCluster()local _,myHum,myHrp=getChar()if not myHum or myHum.Health<=0 then return nil end local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return nil end local statsF=lp:FindFirstChild("Stats")
+ local qR=statsF and statsF:FindFirstChild("QiRealm")and tonumber(statsF.QiRealm.Value)or 0 local pR=statsF and statsF:FindFirstChild("PhysiqueRealm")and tonumber(statsF.PhysiqueRealm.Value)or 0 local myMaxR=math.max(qR,pR)if myMaxR>=10 then local ysPrio={WhiteImpermanence=-650,BlackImpermanence=-650,HorseFaceGaoler=-320,DrownedShade=-200,OxHeadGaoler=0,}return{
+mobs={"WhiteImpermanence","BlackImpermanence","HorseFaceGaoler","DrownedShade","OxHeadGaoler"},inCave=true,pos=Vector3.new(-25480,526,680),name="Yellow Springs Realm-10 Pack",scoreFn=function(m,d,_ratio,_rank,dangerPenalty)local id=tostring(m:GetAttribute("MobId")or "")return d+dangerPenalty+(ysPrio[id]or 200)end,}end local myHp=myHum.MaxHealth
+ local inCave=isInCaveNow()local bestScore,bestMob=-math.huge,nil
+for _,m in ipairs(am:GetChildren())do
+if m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true and m:GetAttribute("IsTrainingDummy")~=true then local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)local rk=tostring(m:GetAttribute("MobRank")or "Mob")local mobR=tonumber(m:GetAttribute("MobRealm")or m:GetAttribute("MobQiRealm")or m:GetAttribute("QiRealm")or m:GetAttribute("Realm"))or 0
+if mh and mh.Health>0 and mp and rk~="SuperBoss"and mh.MaxHealth<=myHp*0.35 then local mc=isCavePos(mp)local d=myHrp and(mp-myHrp.Position).Magnitude or 9999 local gap=myMaxR-mobR local realmSc=(gap<=0 and 3000)or(gap==1 and 2200)or(gap==2 and 1200)or-3000 local rankSc=(rk=="Boss"and 180)or(rk=="MiniBoss"and 120)or(rk=="Elite"and 60)or 20 local sc=realmSc+rankSc+(mc==inCave and 200 or 0)-math.min(250,d*0.01)if sc>bestScore then
+bestScore=sc
+bestMob={mob=m:GetAttribute("MobId"),inCave=mc,pos=mp,name=m:GetAttribute("MobDisplayName")or m.Name}end
+end
+end
+end
+if bestMob then return bestMob end
+return{mob=myMaxR>=9 and "DrownedShade"or "CorpsePuppet",inCave=true,pos=myMaxR>=9 and Vector3.new(-25380,524,703)or Vector3.new(-24560,520,915),name=myMaxR>=9 and "Drowned Shade"or "Corpse Puppet"}end
+local function grindPathAndLaw()if isInTrialOrBreakthrough()then return false end
+autoUpgradePathsAndLaws(state._needUndyingGate==nil)pcall(autoUpgradeMeridians)local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0 local swordLv=tonumber(lp:GetAttribute("PathLevel_Sword"))or 0
+ local daggerLv=tonumber(lp:GetAttribute("PathLevel_Dagger"))or 0 local spearLv=tonumber(lp:GetAttribute("PathLevel_Spear"))or 0 local saberLv=tonumber(lp:GetAttribute("PathLevel_Saber"))or 0 local lawLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local wantGate=(state.autoPathLaw and((qR==10 and(lawLv<3 or fistLv<16 or state._needLooseGate))or(pR==10 and(fistLv<13 or state._needUndyingGate))))
+ local wantTurbo=state.autoPathTurbo==true and(fistLv<20 or lawLv<9)if not(wantGate or wantTurbo)then return false end local needFistFirst=(qR==10 and(fistLv<16 or state._needLooseGate))or fistLv<13
+ local targetPath,targetCap="Fist",16
+if not needFistFirst and state._needUndyingGate then
+state._wepCraftCd=state._wepCraftCd or{}local nowC=os.clock()local cands={}if swordLv<9 and lp:GetAttribute("WeaponKind")=="Sword"then cands[#cands+1]={p="Sword",cap=9}end
+if daggerLv<8 then cands[#cands+1]={p="Dagger",cap=8}end
+if spearLv<8 then cands[#cands+1]={p="Spear",cap=8}end
+if saberLv<8 then cands[#cands+1]={p="Saber",cap=8}end
+if swordLv<12 then cands[#cands+1]={p="Sword",cap=12}end
+if swordLv<16 then cands[#cands+1]={p="Sword",cap=16}end
+cands[#cands+1]={p="Fist",cap=20}local gEnv=getgenv and getgenv().__TocEnv local prepWep=gEnv and gEnv.ensurePathWeaponReady
+for _,c in ipairs(cands)do
+if c.p=="Fist"then
+targetPath,targetCap=c.p,c.cap
+break
+elseif(state._wepCraftCd[c.p]or 0)<=nowC then local okW,resW=pcall(function()return prepWep and prepWep(c.p)end)if okW and resW==true then
+targetPath,targetCap=c.p,c.cap
+break
 else
-btn.BackgroundColor3=state[key]and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82)btn.Text=label..": "..(state[key]and "ON"or "OFF")end
+state._wepCraftCd[c.p]=os.clock()+75
+if c.p=="Sword"then
+targetPath,targetCap="Sword",c.cap
+break
 end
-btn.Activated:Connect(function()if key=="noclipMode"then local idx=table.find(NOCLIP_MODES,state.noclipMode)or 1
-state.noclipMode=NOCLIP_MODES[(idx%#NOCLIP_MODES)+1]state.autoNoclip=(state.noclipMode=="Always")else
-state[key]=not state[key]if key=="autoQuest"and not state[key]then
-leaveStation()elseif key=="autoPausePills"and state[key]then
-pcall(syncAutoPausePills)elseif key=="autoChests"and state[key]then
-state.lastChestCheck=0
-state._chestSpawnDirty=true
-elseif key=="autoBossHunt"and state[key]then
+end
+elseif c.p=="Sword"then
+targetPath,targetCap="Sword",c.cap
+break
+end
+end
+end local cluster=findFastPathMobCluster()if not cluster or(not cluster.mob and not cluster.mobs)then return false end local deadline=os.clock()+180
+ local lastInlineUp=os.clock()local function fmtObj()local pLv=tonumber(lp:GetAttribute("PathLevel_"..targetPath))or 0 local pIn=tonumber(lp:GetAttribute("PathInsight_"..targetPath))or 0 local lLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local mp=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MeridianPoints")and tonumber(lp.Stats.MeridianPoints.Value)or 0
+return string.format("%s Lv.%d/%d (%d) | Law Lv.%d | MPts:%d",targetPath,pLv,targetCap,pIn,lLv,mp)end
+state.questText=state._needUndyingGate and("Meridian Grind ("..targetPath.."+Law)")or "Path & Law Turbo Grind"state.objText=fmtObj()fightMobs({mob=cluster.mob,mobs=cluster.mobs,inCave=cluster.inCave,targetPosition=cluster.pos,scoreFn=cluster.scoreFn,pathFocus=targetPath,text="Grind: "..tostring(cluster.name),},function()local nowT=os.clock()if not state.running or not state.autoQuest or isInTrialOrBreakthrough()or nowT>=deadline then
+return true
+end local wantWepKind=(targetPath=="Saber"and "Greatsword")or(targetPath~="Fist"and targetPath)or nil
+if wantWepKind~=nil and lp:GetAttribute("WeaponKind")~=wantWepKind then
+if state._wearAlertSetAt==nil or os.clock()-state._wearAlertSetAt>5 then
+state._wearAlertSetAt=os.clock()local fs=state._forgeSnap
+if fs and type(fs.items)=="table"then
+for _,it in ipairs(fs.items)do local ed=type(it)=="table"and it.edge
+if type(it)=="table"and it.equipped and it.slot=="Weapon"and(it.broken or(type(ed)=="table"and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0)))then
+state._wearUrgent="Shattered"break
+end
+end
+end
+end
+end
+if state.autoMendWeapon and state._wearUrgent~=nil then return true end
+if nowT-lastInlineUp>=15 then
+lastInlineUp=nowT
+pcall(autoUpgradePathsAndLaws,false)pcall(autoUpgradeMeridians)state.objText=fmtObj()if wantGate and not state._needLooseGate and not state._needUndyingGate then
+return true
+end local curLv=tonumber(lp:GetAttribute("PathLevel_"..targetPath))or 0
+if targetPath~="Fist"and curLv>=targetCap then
+return true
+end
+end
+if state.autoBossHunt and hasReadyOpBossHunt(true,wantGate)then return true end
+if state.autoChests and not wantGate and hasReadyMapChest(true,false,nil,true)then return true end
+return false
+end,nil)autoUpgradePathsAndLaws(true)pcall(autoUpgradeMeridians)return true
+end
+local function tryUseBossSummonTickets()if not state.autoBossTickets or not R.GetBossSummons or not R.RequestBossSummon or isInTrialOrBreakthrough()then
+return false
+end local now=os.clock()if now-(state.lastTicketCheck or 0)<18 then return false end
+state.lastTicketCheck=now
+if now<(state._ticketNoOwnedUntil or 0)then return false end local okS,res=safeInvoke(R.GetBossSummons,5.5)
+ local list=(okS and type(res)=="table")and(res.summons or res)or nil
+if type(list)~="table"then return false end
+for _,entry in ipairs(list)do
+if type(entry)=="table"and entry.down==true and entry.mobId and entry.key then local selected=state.bossFilter and state.bossFilter[entry.mobId]==true
+if selected and(state.bossHuntCooldowns[entry.mobId]or 0)<=now then local okU,rU=safeInvoke(R.RequestBossSummon,5.5,"useTicket",entry.key)if okU and type(rU)=="table"and rU.ok then
 state._bossSpawnDirty=true
-elseif key=="autoBlessing"and state[key]then
-state.lastBlessingAttempt=0
-elseif key=="autoSectFree"and state[key]then
-state.lastSectCheck=0
-elseif key=="autoCombineMaps"and state[key]then
-state.lastMiscCheck=0
-elseif key=="autoRefineManuals"and state[key]then
-state.lastRefineCheck=0
-end
-end
-saveUserSettings()ref()end)ref()table.insert(mainRefreshers,ref)end local function buildPillsTab(forceFetch)local pg=tabPages.Pills
-clearPage(pg)if forceFetch or not state.pillInvCache or os.clock()-(state.pillInvCacheAt or 0)>=6 then local okI,invI=safeInvoke(R.GetPillInventory,4.0)if okI and type(invI)=="table"then
-state.pillInvCache=invI
-state.pillInvCacheAt=os.clock()end
-end local owned=(state.pillInvCache and type(state.pillInvCache.owned)=="table")and state.pillInvCache.owned or{}local ab=lp:FindFirstChild("ActiveBuffs")local ord=0 local function nxt()ord+=1;return ord end local r1=mkRow(pg,nxt(),24)
- local bAP=mkBtn(r1,1,"Auto Pills: "..(state.autoPills and "ON"or "OFF"),24,state.autoPills and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bAP.Size=UDim2.new(0.5,-2,1,0)bAP.Activated:Connect(function()state.autoPills=not state.autoPills
-saveUserSettings();refreshMainToggles();buildPillsTab(false)end)local bPP=mkBtn(r1,2,"Auto Pause: "..(state.autoPausePills and "ON"or "OFF"),24,state.autoPausePills and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bPP.Size=UDim2.new(0.5,-2,1,0)bPP.Activated:Connect(function()state.autoPausePills=not state.autoPausePills
-if state.autoPausePills then pcall(syncAutoPausePills)end
-saveUserSettings();refreshMainToggles();buildPillsTab(false)end)local bFb=mkBtn(pg,nxt(),"Fallback Auto if 0 Owned: "..(state.pillFallbackAuto and "ON"or "OFF"),24,state.pillFallbackAuto and Color3.fromRGB(165,118,42)or Color3.fromRGB(64,64,76))bFb.Activated:Connect(function()state.pillFallbackAuto=not state.pillFallbackAuto
-state.lastPillCheck=0
-saveUserSettings();buildPillsTab(false)end)local r2=mkRow(pg,nxt(),22)local bAllA=mkBtn(r2,1,"Reset Both: Auto",22,Color3.fromRGB(58,78,112))bAllA.Size=UDim2.new(0.5,-2,1,0)bAllA.Activated:Connect(function()state.qiPillChoice="Auto";state.bodyPillChoice="Auto";state.lastPillCheck=0
-saveUserSettings()task.spawn(function()pcall(syncAutoPausePills)end)buildPillsTab(false)end)local bRef=mkBtn(r2,2,"Refresh Bag",22,Color3.fromRGB(62,60,74))bRef.Size=UDim2.new(0.5,-2,1,0)bRef.Activated:Connect(function()buildPillsTab(true)end)local function buffBadge(pid)local ch=ab and ab:FindFirstChild(pid)if not ch then return ""end local rem=tonumber(ch:GetAttribute("RemainingTime"))or 0
-if rem<=0 then return ""end
-return ch:GetAttribute("Paused")==true and " [PAUSED]"or " [ACTIVE]"end local function addPillSection(statCap,headerTxt,curChoice,isQi)mkLbl(pg,nxt(),headerTxt.." (Selected: "..tostring(curChoice)..")",20,nil,Color3.fromRGB(245,214,145),true)
- local aSel=(curChoice=="Auto")local bAuto=mkBtn(pg,nxt(),(aSel and "▶ "or "  ").."Auto (Smart by Realm)",24,aSel and Color3.fromRGB(52,130,82)or Color3.fromRGB(45,44,54))bAuto.TextXAlignment=Enum.TextXAlignment.Left
-bAuto.Activated:Connect(function()if isQi then state.qiPillChoice="Auto"else state.bodyPillChoice="Auto"end
-state.lastPillCheck=0
-saveUserSettings()task.spawn(function()pcall(syncAutoPausePills)local tr,stC=isActivelyTraining()if tr and stC==statCap then pcall(ensurePillBuff,statCap,true)end
-if activeTab=="Pills"and sg.Parent then buildPillsTab(false)end
-end)buildPillsTab(false)end)for _,pd in ipairs(PILL_DEFS)do
-if pd.stat==statCap or pd.stat=="Both"then local sel=(curChoice==pd.id)local cnt=tonumber(owned[pd.id])or 0 local bdg=buffBadge(pd.id)local txt=string.format("%s%s [%s x%s] (%d)%s",sel and "▶ "or "  ",pd.name,pd.rarity,tostring(pd.mult),cnt,bdg)local col=sel and Color3.fromRGB(52,130,82)or(bdg==" [ACTIVE]"and Color3.fromRGB(52,85,118)or Color3.fromRGB(45,44,54))
- local bp=mkBtn(pg,nxt(),txt,24,col,cnt>0 and Color3.new(1,1,1)or Color3.fromRGB(165,165,175),11)bp.TextXAlignment=Enum.TextXAlignment.Left
-bp.Activated:Connect(function()if isQi then state.qiPillChoice=pd.id else state.bodyPillChoice=pd.id end
-state.lastPillCheck=0
-saveUserSettings()task.spawn(function()pcall(syncAutoPausePills)local tr,stC=isActivelyTraining()if tr and stC==statCap then pcall(ensurePillBuff,statCap,true)end
-if activeTab=="Pills"and sg.Parent then buildPillsTab(false)end
-end)buildPillsTab(false)end)end
-end
-end
-addPillSection("Qi","Qi Training Pill:",state.qiPillChoice,true)addPillSection("Physique","Body Training Pill:",state.bodyPillChoice,false)end local function buildTrainTab()local pg=tabPages.Train
-clearPage(pg)local ord=0 local function nxt()ord+=1;return ord end
-mkLbl(pg,nxt(),"Endgame Training (After All Quests Done)",20,nil,Color3.fromRGB(245,214,145),true)local rMode=mkRow(pg,nxt(),26)for idxM,mInfo in ipairs({{"Auto","Auto"},{"Qi","Qi"},{"Body","Physique"}})do local lbl,modeVal=mInfo[1],mInfo[2]local sel=(state.endgameStatMode==modeVal)local mb=mkBtn(rMode,idxM,(sel and "▶ "or "")..lbl,26,sel and Color3.fromRGB(52,140,82)or Color3.fromRGB(56,55,68),nil,11)mb.Size=UDim2.new(0.333,-3,1,0)
-mb.Activated:Connect(function()state.endgameStatMode=modeVal
-state.endgameConfigRev=(state.endgameConfigRev or 0)+1
-saveUserSettings()buildTrainTab()end)end local curSummary=string.format("Mode: %s | Qi: %s | Body: %s",tostring(state.endgameStatMode),tostring(state.endgameQiStation),tostring(state.endgameBodyStation))mkLbl(pg,nxt(),curSummary,28,Color3.fromRGB(34,33,42),Color3.fromRGB(220,220,230),false)local rAct=mkRow(pg,nxt(),22)local bRef=mkBtn(rAct,1,"Refresh Spots",22,Color3.fromRGB(62,60,74))bRef.Size=UDim2.new(0.5,-2,1,0)
-bRef.Activated:Connect(function()buildTrainTab()end)local bClr=mkBtn(rAct,2,"Reset Spots: Auto Best",22,Color3.fromRGB(58,78,112))bClr.Size=UDim2.new(0.5,-2,1,0)bClr.Activated:Connect(function()state.endgameQiStation="Auto";state.endgameBodyStation="Auto"state.endgameConfigRev=(state.endgameConfigRev or 0)+1
-saveUserSettings()buildTrainTab()end)local function addSpotList(statCap,titleTxt,curVal,isQi)mkLbl(pg,nxt(),titleTxt,20,nil,Color3.fromRGB(245,214,145),true)local aSel=(curVal=="Auto")local ba=mkBtn(pg,nxt(),(aSel and "▶ "or "  ").."Auto Best (Highest Unlocked)",24,aSel and Color3.fromRGB(52,130,82)or Color3.fromRGB(45,44,54))ba.TextXAlignment=Enum.TextXAlignment.Left
-ba.Activated:Connect(function()if isQi then state.endgameQiStation="Auto"else state.endgameBodyStation="Auto"end
-state.endgameConfigRev=(state.endgameConfigRev or 0)+1
-saveUserSettings()buildTrainTab()end)local okS,list=pcall(getUnlockedStations,statCap,nil,true)if okS and type(list)=="table"then local dedup,ordered={},{}for _,st in ipairs(list)do local nm=st.areaName or st.stationType
-if nm and not dedup[nm]then
-dedup[nm]=st
-table.insert(ordered,st)elseif nm and dedup[nm]and st.mult>(dedup[nm].mult or 0)then
-dedup[nm].mult=st.mult
-end
-end
-table.sort(ordered,function(a,b)return(a.mult or 0)>(b.mult or 0)end)for _,st in ipairs(ordered)do
- local nm=st.areaName or st.stationType local sel=(curVal==nm)local tag=st.isZone and " [Zone]"or(st.inCave and " [Cave]"or "")local txt=string.format("%s%s%s (x%s)",sel and "▶ "or "  ",tostring(nm),tag,fmtMult(st.mult))local bs=mkBtn(pg,nxt(),txt,23,sel and Color3.fromRGB(52,130,82)or Color3.fromRGB(44,43,52),nil,11)bs.TextXAlignment=Enum.TextXAlignment.Left
-bs.Activated:Connect(function()if isQi then state.endgameQiStation=nm else state.endgameBodyStation=nm end
-state.endgameConfigRev=(state.endgameConfigRev or 0)+1
-saveUserSettings()buildTrainTab()end)end
-end
-end
-if state.endgameStatMode~="Physique"then
-addSpotList("Qi","Qi Spots (Unlocked):",state.endgameQiStation,true)end
-if state.endgameStatMode~="Qi"then
-addSpotList("Physique","Body Spots (Unlocked):",state.endgameBodyStation,false)end
-end local function scanLiveBosses()local _,myHum,myHrp=getChar()local myHp=myHum and myHum.MaxHealth or 0 local now,srvNow=os.clock(),workspace:GetServerTimeNow()local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")local pres=ReplicatedStorage:FindFirstChild("QiSense")and ReplicatedStorage.QiSense:FindFirstChild("Presences")
- local ms=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")local aliveById,nextSpawnById={},{}if am then
-for _,m in ipairs(am:GetChildren())do local mid=m:GetAttribute("MobId")local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)if mid and mh and mh.Health>0 then local d=(myHrp and mp)and math.floor((mp-myHrp.Position).Magnitude+0.5)or-1 local prev=aliveById[mid]if not prev or(d>=0 and(prev.dist<0 or d<prev.dist))then
-aliveById[mid]={dist=d,hp=mh.MaxHealth}end
-end
-end
-end
-if pres then
-for _,cfg in ipairs(pres:GetChildren())do
-if cfg:GetAttribute("Kind")=="Boss"then local mid=cfg:GetAttribute("MobId")if mid and not aliveById[mid]then local pp=toVec3(cfg:GetAttribute("Position"))local d=(myHrp and pp)and math.floor((pp-myHrp.Position).Magnitude+0.5)or-1
-aliveById[mid]={dist=d,hp=0}end
-end
-end
-end
-if ms then
-for _,sp in ipairs(ms:GetDescendants())do
-if sp~=am and not sp:IsDescendantOf(am)then local mid=sp:GetAttribute("MobId")local nextAt=tonumber(sp:GetAttribute("NextSpawnAt"))if mid and nextAt and nextAt>srvNow then local rem=math.floor(nextAt-srvNow)if not nextSpawnById[mid]or rem<nextSpawnById[mid]then
-nextSpawnById[mid]=rem
+state.statusText="Summoned Boss via Ticket: "..tostring(entry.name or entry.mobId)return true
+elseif okU and type(rU)=="table"and not rU.ok then local msg=tostring(rU.message or ""):lower()if msg:find("ticket",1,true)or msg:find("none",1,true)then
+state._ticketNoOwnedUntil=now+90
+return false
 end
 end
 end
 end
-end local res={}for _,def in ipairs(BOSS_DROP_DEFS)do local al=aliveById[def.mob]if not al and def.variants then
-for _,v in ipairs(def.variants)do
-if aliveById[v]then al=aliveById[v];break end
 end
-end local cdRem=math.max(0,math.floor((state.bossHuntCooldowns[def.mob]or 0)-now))local tooStrong=(al~=nil and al.hp>0 and myHp>0 and myHp<al.hp*def.minHpRatio)res[def.mob]={alive=(al~=nil),dist=al and al.dist or-1,tooStrong=tooStrong,nextIn=nextSpawnById[def.mob],cdRem=cdRem,}end
+return false
+end
+local function ensureBestPickaxe()if not R.MiningRequest then return nil end local okS,ms=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"State"))if not okS or type(ms)~="table"then return nil end
+state._miningSnap=ms local owned=type(ms.owned)=="table"and ms.owned or{}local stones=tonumber(ms.stones)or 0 local jade=tonumber(ms.jade)or 0 local wantId=nil
+if(state.autoBuyJadePick or state.autoBiSForge)and not owned.JadeDragon and jade>=150 then
+wantId="JadeDragon"elseif not owned.ColdIron and stones>=25000 then
+wantId="ColdIron"elseif not owned.ColdIron and not owned.Miner and stones>=2500 then
+wantId="Miner"end
+if wantId then local bOk,bState=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"Buy",wantId))if bOk then
+if type(bState)=="table"then
+state._miningSnap=bState
+else local okS2,ms2=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"State"))if okS2 and type(ms2)=="table"then state._miningSnap=ms2 end
+end
+state.statusText="Bought Pickaxe: "..wantId
+else
+if ensureSmithyState(true)then
+travelTo(SMITHY_PICK_POS+Vector3.new(0,1.5,3))local bOk2,bState2=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"Buy",wantId))if bOk2 then
+if type(bState2)=="table"then
+state._miningSnap=bState2
+else local okS2,ms2=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"State"))if okS2 and type(ms2)=="table"then state._miningSnap=ms2 end
+end
+state.statusText="Bought Pickaxe: "..wantId
+end
+ensureSmithyState(false)end
+end
+end
+return state._miningSnap
+end
+local function runAutoMining(maxVeins,wantMinTier,allowWhenPaused,wantMaxTier)if isInTrialOrBreakthrough()or not R.MiningRequest then return false end
+if allowWhenPaused then state._manualU1Task=true end local function finishMine(res)if allowWhenPaused then state._manualU1Task=nil end
 return res
-end local function buildBossesTab()local pg=tabPages.Bosses local prevPos=pg.CanvasPosition
-clearPage(pg)ensureBossFilterDefaults()local ord=0 local function nxt()ord+=1;return ord end local bAB=mkBtn(pg,nxt(),"Auto Hunt Bosses: "..(state.autoBossHunt and "ON"or "OFF"),24,state.autoBossHunt and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bAB.Activated:Connect(function()state.autoBossHunt=not state.autoBossHunt
-if state.autoBossHunt then state._bossSpawnDirty=true end
-saveUserSettings();refreshMainToggles();buildBossesTab()end)local isSelMode=((state.bossHuntMode or "Selected")=="Selected")local bHMode=mkBtn(pg,nxt(),"Hunt Mode: "..(isSelMode and "SELECTED (ALL SPAWNS)"or "MISSING DROPS ONLY"),24,isSelMode and Color3.fromRGB(52,120,150)or Color3.fromRGB(160,110,42))bHMode.Activated:Connect(function()state.bossHuntMode=isSelMode and "Missing"or "Selected"state._bossSpawnDirty=true
-saveUserSettings();buildBossesTab()end)local bCave=mkBtn(pg,nxt(),"Include Cave Bosses: "..(state.bossIncludeCave~=false and "ON"or "OFF"),24,state.bossIncludeCave~=false and Color3.fromRGB(52,140,82)or Color3.fromRGB(125,65,65))bCave.Activated:Connect(function()state.bossIncludeCave=(state.bossIncludeCave==false)state._bossSpawnDirty=true
-saveUserSettings();buildBossesTab()end)mkLbl(pg,nxt(),"Boss Fight Replays (First 3 Fights Give Drops):",20,nil,Color3.fromRGB(245,214,145),true)local bRep=mkBtn(pg,nxt(),"Boss Fight Replays: "..(state.autoBossReplays and "ON"or "OFF"),24,state.autoBossReplays and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bRep.Activated:Connect(function()state.autoBossReplays=not state.autoBossReplays
-saveUserSettings();refreshMainToggles();buildBossesTab()end)local rRep=mkRow(pg,nxt(),22)local yCnt=getReplayCount("Yanluo")local bRepY=mkBtn(rRep,1,string.format("Yanluo (%d/3): %s",yCnt,state.replayYanluo~=false and "ON"or "OFF"),22,state.replayYanluo~=false and Color3.fromRGB(52,120,150)or Color3.fromRGB(70,70,82))bRepY.Size=UDim2.new(0.35,-2,1,0)bRepY.Activated:Connect(function()state.replayYanluo=(state.replayYanluo==false)
-saveUserSettings();buildBossesTab()end)local dCnt=getReplayCount("HeartDemon")local bRepD=mkBtn(rRep,2,string.format("Demon (%d/3): %s",dCnt,state.replayHeartDemon~=false and "ON"or "OFF"),22,state.replayHeartDemon~=false and Color3.fromRGB(52,120,150)or Color3.fromRGB(70,70,82))bRepD.Size=UDim2.new(0.35,-2,1,0)bRepD.Activated:Connect(function()state.replayHeartDemon=(state.replayHeartDemon==false)saveUserSettings();buildBossesTab()end)
- local bRepLim=mkBtn(rRep,3,state.replayLimit3~=false and "Stop @ 3"or "Unlimited",22,state.replayLimit3~=false and Color3.fromRGB(160,110,42)or Color3.fromRGB(92,68,138))bRepLim.Size=UDim2.new(0.30,-2,1,0)bRepLim.Activated:Connect(function()state.replayLimit3=(state.replayLimit3==false)saveUserSettings();buildBossesTab()end)local rRepAct=mkRow(pg,nxt(),22)local bRepRst=mkBtn(rRepAct,1,"Reset 3/3 Count",22,Color3.fromRGB(62,60,74))
-bRepRst.Size=UDim2.new(0.45,-2,1,0)bRepRst.Activated:Connect(function()state.replayCounts={}state.replayCooldowns={}saveUserSettings();buildBossesTab()end)local bRepNow=mkBtn(rRepAct,2,"Run Replay Now",22,Color3.fromRGB(52,140,82))bRepNow.Size=UDim2.new(0.55,-2,1,0)bRepNow.Activated:Connect(function()if state._manualU1Task then return end
-state._manualU1Task=true
-task.spawn(function()pcall(runBossReplays,true)state._manualU1Task=nil
-saveUserSettings()pcall(buildBossesTab)end)end)local rPre=mkRow(pg,nxt(),22)local bMaj=mkBtn(rPre,1,"Major (6)",22,Color3.fromRGB(58,78,112))bMaj.Size=UDim2.new(0.26,-2,1,0)bMaj.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =(def.defaultOn ==true)end
-state.bossHuntCooldowns={};state._bossSpawnDirty=true
-saveUserSettings();buildBossesTab()end)local bAll=mkBtn(rPre,2,"All ("..#BOSS_DROP_DEFS..")",22,Color3.fromRGB(64,110,86))bAll.Size=UDim2.new(0.24,-2,1,0)bAll.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =true end
-state.bossHuntCooldowns={};state._bossSpawnDirty=true
-saveUserSettings();buildBossesTab()end)local bNon=mkBtn(rPre,3,"None",22,Color3.fromRGB(98,62,68))bNon.Size=UDim2.new(0.22,-2,1,0)bNon.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =false end
-saveUserSettings();buildBossesTab()end)local bClr=mkBtn(rPre,4,"Clear CD",22,Color3.fromRGB(62,60,74))bClr.Size=UDim2.new(0.28,-2,1,0)bClr.Activated:Connect(function()state.bossHuntCooldowns={};state.lastBossHunt=0;state.lastCaveBossHunt=0
-state._bossSpawnDirty=true
-buildBossesTab()end)mkLbl(pg,nxt(),"Select Bosses (Click to Toggle):",20,nil,Color3.fromRGB(245,214,145),true)local okRadar,radar=pcall(scanLiveBosses)radar=(okRadar and type(radar)=="table")and radar or{}for _,def in ipairs(BOSS_DROP_DEFS)do local on=isBossSelected(def)local info=radar[def.mob]or{}local tag=(def.tier=="SuperBoss"and "[SB]"or(def.tier=="MiniBoss"and "[Mini]"or "[B]"))
-..(def.cave and "[Cave]"or "")local stBadge
-if info.tooStrong then
-stBadge="TooStrong"elseif info.alive then
-stBadge=info.dist>=0 and("ALIVE "..tostring(info.dist).."m")or "ALIVE"elseif(info.cdRem or 0)>0 then
-stBadge="CD "..tostring(info.cdRem).."s"elseif info.nextIn and info.nextIn>0 then
-stBadge=info.nextIn>=60
-and string.format("in %dm%02ds",math.floor(info.nextIn/60),info.nextIn%60)or string.format("in %ds",info.nextIn)else
-stBadge="Wait"end local bg=on
-and(info.alive and Color3.fromRGB(48,128,76)or Color3.fromRGB(50,88,66))or(info.alive and Color3.fromRGB(68,62,46)or Color3.fromRGB(44,43,52))local fg=(info.alive and not info.tooStrong)and(on and Color3.fromRGB(220,255,220)or Color3.fromRGB(245,214,145))or(on and Color3.new(1,1,1)or Color3.fromRGB(165,165,175))local txt=string.format("%s%s %s | %s",on and "▶ "or "  ",def.name or def.mob,tag,stBadge)local bb=mkBtn(pg,nxt(),txt,24,bg,fg,10)
-bb.TextXAlignment=Enum.TextXAlignment.Left
-bb.Activated:Connect(function()local nxtOn=not isBossSelected(def)state.bossFilter[def.mob]=nxtOn
-state.bossHuntCooldowns[def.mob]=nil
-for _,v in ipairs(def.variants or{})do state.bossHuntCooldowns[v] =nil end
-if nxtOn then state._bossSpawnDirty=true end
-saveUserSettings();buildBossesTab()end)end
-task.defer(function()if pg.Parent then pg.CanvasPosition=prevPos end
-end)end local function buildChestsTab()local pg=tabPages.Chests local prevPos=pg.CanvasPosition
-clearPage(pg)local ord=0 local function nxt()ord+=1;return ord end local bAC=mkBtn(pg,nxt(),"Auto Collect Chests: "..(state.autoChests and "ON"or "OFF"),24,state.autoChests and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bAC.Activated:Connect(function()state.autoChests=not state.autoChests
-if state.autoChests then state.lastChestCheck=0;state._chestSpawnDirty=true end
-saveUserSettings();refreshMainToggles();buildChestsTab()end)local isAll=(state.chestCollectAll~=false)local bMode=mkBtn(pg,nxt(),"Collection Mode: "..(isAll and "ALL CHESTS"or "CUSTOM FILTER"),24,isAll and Color3.fromRGB(52,120,150)or Color3.fromRGB(160,110,42))bMode.Activated:Connect(function()state.chestCollectAll=not isAll
-state.lastChestCheck=0;state._chestSpawnDirty=true
-saveUserSettings();buildChestsTab()end)local bGrd=mkBtn(pg,nxt(),"Include Guarded Chests (Rep): "..(state.chestIncludeGuarded~=false and "ON"or "OFF"),24,state.chestIncludeGuarded~=false and Color3.fromRGB(52,140,82)or Color3.fromRGB(125,65,65))bGrd.Activated:Connect(function()state.chestIncludeGuarded=(state.chestIncludeGuarded==false)state.lastChestCheck=0;state._chestSpawnDirty=true
-saveUserSettings();buildChestsTab()end)local bSkipLow=mkBtn(pg,nxt(),"Skip T1-3 @ >=1Mx (Jade Cap): "..(state.skipLowChestsAtEndgame==true and "ON"or "OFF"),24,state.skipLowChestsAtEndgame==true and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82))bSkipLow.Activated:Connect(function()state.skipLowChestsAtEndgame=not(state.skipLowChestsAtEndgame==true)state.chestCfgVer=2
-state.lastChestCheck=0;state._chestSpawnDirty=true
-saveUserSettings();buildChestsTab()end)local rPre=mkRow(pg,nxt(),22)local bAllOn=mkBtn(rPre,1,"All Tiers ON",22,Color3.fromRGB(58,78,112))bAllOn.Size=UDim2.new(0.34,-2,1,0)bAllOn.Activated:Connect(function()state.chestCollectAll=true
-for _,def in ipairs(CHEST_TIER_DEFS)do state.chestFilter[def.key] =true end
-state.lastChestCheck=0;saveUserSettings();buildChestsTab()end)local bJade=mkBtn(rPre,2,"Jade Only (T3-5)",22,Color3.fromRGB(80,105,155))bJade.Size=UDim2.new(0.36,-2,1,0)bJade.Activated:Connect(function()state.chestCollectAll=false
-state.chestFilter={T1=false,T2=false,T3=true,T4=true,T5=true,Buried=false}state.lastChestCheck=0;saveUserSettings();buildChestsTab()end)local bRef=mkBtn(rPre,3,"Scan Map",22,Color3.fromRGB(62,60,74))bRef.Size=UDim2.new(0.30,-2,1,0)bRef.Activated:Connect(function()buildChestsTab()end)mkLbl(pg,nxt(),"Chest Tiers & Rarity Filter:",20,nil,Color3.fromRGB(245,214,145),true)for _,def in ipairs(CHEST_TIER_DEFS)do
- local on=isAll or(state.chestFilter and state.chestFilter[def.key]==true)local tag=isAll and "ON (All)"or(on and "ON"or "OFF")local c=def.color local fg=on and Color3.fromRGB(c[1],c[2],c[3])or Color3.fromRGB(145,145,155)local bg=on and Color3.fromRGB(40,48,52)or Color3.fromRGB(42,38,44)local bt=mkBtn(pg,nxt(),string.format("  %s  —  %s",def.label,tag),23,bg,fg,11)bt.TextXAlignment=Enum.TextXAlignment.Left
-bt.Activated:Connect(function()if state.chestCollectAll~=false then
-state.chestCollectAll=false
-for _,d2 in ipairs(CHEST_TIER_DEFS)do
-state.chestFilter[d2.key]=(d2.key~=def.key)end
-else
-state.chestFilter[def.key]=not(state.chestFilter[def.key]==true)end
-state.lastChestCheck=0
-saveUserSettings();buildChestsTab()end)end local okSc,live=pcall(scanLiveMapChests)live=(okSc and type(live)=="table")and live or{}mkLbl(pg,nxt(),string.format("Live Chests on Map (%d):",#live),20,nil,Color3.fromRGB(245,214,145),true)if #live==0 then
-mkLbl(pg,nxt(),"  No active chests detected right now",22,Color3.fromRGB(32,30,38),Color3.fromRGB(170,170,180),true)else
-for i =1,math.min(#live,14)do local item=live[i]local c=item.color or{200,200,200}local dimmed=(item.status=="Filtered Out"or item.status=="Skipped (Jade Cap)"or item.sealedEvent)local fg=dimmed and Color3.fromRGB(155,155,165)or Color3.fromRGB(c[1],c[2],c[3])local dStr=item.dist>=0 and(tostring(item.dist).."m")or "?m"local txt=string.format(" %s | %s (%s)",item.tierLabel,item.status,dStr)mkLbl(pg,nxt(),txt,22,Color3.fromRGB(34,33,42),fg,true)end
-end
-task.defer(function()if pg.Parent then pg.CanvasPosition=prevPos end
-end)end local function buildUpdate1Tab(forceFetch)local pg=tabPages.Update1 local prevPos=pg.CanvasPosition
-clearPage(pg)local ord=0 local function nxt()ord+=1;return ord end local snap=getUpdate1Snapshot(forceFetch==true)mkLbl(pg,nxt(),"Fast-Max Progress (Update 1):",20,nil,Color3.fromRGB(245,214,145),true)
- local gateText=string.format("Path Fist Lv.%d/16 | Law Thunder Lv.%d/3 (%d comp)",snap.fistLv or 0,snap.lawThunderLv or 0,snap.lawThunderComp or 0)mkLbl(pg,nxt(),gateText,24,Color3.fromRGB(34,33,42),Color3.fromRGB(215,245,220),true)local sumText=string.format("Awaken: %d/4 | BloodEvo: %d/9 | Relics: %d/6 | Mine Lv.%d | Forge Lv.%d",snap.awakenDone or 0,snap.evoDone or 0,snap.relicsOwned or 0,snap.miningLv or 1,snap.forgingLv or 1)
-mkLbl(pg,nxt(),sumText,28,Color3.fromRGB(34,33,42),Color3.fromRGB(245,214,145),true)if state._wearUrgent then
-mkLbl(pg,nxt(),"Weapon Wear Alert: "..tostring(state._wearUrgent).." (Needs Mend)",22,Color3.fromRGB(120,48,48),Color3.new(1,1,1),true)end local function addU1Toggle(lbl,key,cb)local on=state[key]==true local b=mkBtn(pg,nxt(),lbl..": "..(on and "ON"or "OFF"),24,on and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82),nil,11)b.Activated:Connect(function()state[key]=not(state[key]==true)if cb then cb()end
-saveUserSettings()buildUpdate1Tab(false)end)end
-addU1Toggle("Auto Path/Law + Breakthrough","autoPathLaw")addU1Toggle("Turbo Grind Fist Lv20 & Law Lv9","autoPathTurbo")addU1Toggle("Auto Mine Cave Ore (Perfect)","autoMining",function()state.lastMiningCheck=0 end)addU1Toggle("Buy Jade Dragon Pick (150 Jade)","autoBuyJadePick")addU1Toggle("Auto Smelt, Forge & Equip Gear","autoForge",function()state.lastForgeCheck=0 end)addU1Toggle("Auto Mend Worn Weapon","autoMendWeapon")
-addU1Toggle("Auto Use Boss Summon Tickets","autoBossTickets",function()state.lastTicketCheck=0 end)addU1Toggle("Auto Soul Projection (Near Body)","autoSoulProj")local rPre=mkRow(pg,nxt(),24)for idxP,pName in ipairs({"Balanced","Cultivation","Combat"})do local sel=(state.forgeRunePreset or "Balanced")==pName local pb=mkBtn(rPre,idxP,(sel and "▶ "or "")..pName,24,sel and Color3.fromRGB(52,120,150)or Color3.fromRGB(52,52,64),nil,10)
-pb.Size=UDim2.new(0.333,-3,1,0)pb.Activated:Connect(function()state.forgeRunePreset=pName
-saveUserSettings();buildUpdate1Tab(false)end)end local function runManualU1(fn)if state._manualU1Task then return end
-task.spawn(function()state._manualU1Task=true local prevAQ=state.autoQuest
-state.autoQuest=true
-pcall(fn)state.autoQuest=prevAQ
-state._manualU1Task=nil
-end)end local rAct=mkRow(pg,nxt(),24)local bMine=mkBtn(rAct,1,"Mine Cave Now",24,Color3.fromRGB(64,110,86),nil,10)bMine.Size=UDim2.new(0.333,-3,1,0)bMine.Activated:Connect(function()runManualU1(function()runAutoMining(3,1,true)end)end)local bFrg=mkBtn(rAct,2,"Smelt & Forge",24,Color3.fromRGB(160,110,42),nil,10)bFrg.Size=UDim2.new(0.333,-3,1,0)bFrg.Activated:Connect(function()runManualU1(function()runForgeUpgradeCycle(true)end)end)
- local bMend=mkBtn(rAct,3,"Mend Gear",24,Color3.fromRGB(58,78,112),nil,10)bMend.Size=UDim2.new(0.333,-3,1,0)bMend.Activated:Connect(function()runManualU1(function()state._wearUrgent="Manual";checkAndMendGear()end)end)task.defer(function()if pg.Parent then pg.CanvasPosition=prevPos end
-end)end local function selectTab(name)activeTab=name
-for _,tn in ipairs(tabNames)do
-tabPages[tn].Visible=(tn==name)tabButtons[tn].BackgroundColor3=(tn==name)and Color3.fromRGB(212,168,86)or Color3.fromRGB(45,43,54)tabButtons[tn].TextColor3=(tn==name)and Color3.fromRGB(24,22,28)or Color3.fromRGB(230,230,235)end
-if name=="Pills"then
-task.spawn(buildPillsTab,false)elseif name=="Train"then
-task.spawn(buildTrainTab)elseif name=="Bosses"then
-task.spawn(buildBossesTab)elseif name=="Chests"then
-task.spawn(buildChestsTab)elseif name=="Update1"then
-task.spawn(buildUpdate1Tab,true)end
-end
-for _,tn in ipairs(tabNames)do
-tabButtons[tn].Activated:Connect(function()selectTab(tn)end)end
-selectTab("Main")local minimized=false
-minBtn.Activated:Connect(function()minimized=not minimized
-infoLbl.Visible=not minimized
-tabBar.Visible=not minimized
-bodyWrap.Visible=not minimized
-frame.Size=UDim2.fromOffset(fullW,minimized and miniH or fullH)minBtn.Text=minimized and "+"or "-"end)closeBtn.Activated:Connect(function()if getgenv().__TocAutoQuestStop then getgenv().__TocAutoQuestStop()end
-end)task.spawn(function()local lastTabRef=0
-while state.running and sg.Parent do
-infoLbl.Text=string.format("Quest: %s\nTask: %s\nStatus: %s",state.questText,state.objText,state.statusText)local now=os.clock()if not minimized and now-lastTabRef>=2.2 then
-lastTabRef=now
-if activeTab=="Chests"then
-pcall(buildChestsTab)elseif activeTab=="Bosses"then
-pcall(buildBossesTab)elseif activeTab=="Pills"then
-pcall(buildPillsTab,false)elseif activeTab=="Update1"then
-pcall(buildUpdate1Tab,false)end
-end
-task.wait(0.25)end
-end)return sg
-end
-loadUserSettings()
-local gui=createGui()getgenv().__TocAutoQuestStop=function()state.running=false
-state.autoQuest=false
-state.loopGen=(state.loopGen or 0)+1
-if state._travelCleanup then pcall(state._travelCleanup)end
-if state._stationStateConn then
-pcall(function()state._stationStateConn:Disconnect()end)state._stationStateConn=nil
-end
-if getgenv().__TocActiveTravelCleanups then
-for fn in pairs(getgenv().__TocActiveTravelCleanups)do
-pcall(fn)end
-end
-if state._watchdogThread and state._watchdogThread~=coroutine.running()then
-pcall(task.cancel,state._watchdogThread)end
-state._watchdogThread=nil
-if state._mainThread and state._mainThread~=coroutine.running()then
-pcall(task.cancel,state._mainThread)end
-state._mainThread=nil
-state.isToolTraining=false
-state.toolTrainingStat=nil
-state.respawnTeleporting=false
-state.comboShrineTargetId=nil
-state.evadingDanger=false
-if state.hurtConn then
-pcall(function()state.hurtConn:Disconnect()end)state.hurtConn=nil
-end
-for _,c in ipairs(state.conns)do
-pcall(function()c:Disconnect()end)end
-pcall(function()RunService:UnbindFromRenderStep("TocFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocTrialFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)pcall(clearFlightAttrs)pcall(function()ensureFlight(false)end)pcall(leaveStation)if gui and gui.Parent then gui:Destroy()end
-end
-do local gEnv=getgenv and getgenv().__TocEnv
-if gEnv then
-gEnv.fightMobs=fightMobs
-gEnv.huntOpBossDrops=huntOpBossDrops
+end local mSt=ensureBestPickaxe()if not mSt or(not mSt.pick and not(mSt.owned and(mSt.owned.Miner or mSt.owned.ColdIron or mSt.owned.JadeDragon)))then
+return finishMine(false)end local minTier=tonumber(wantMinTier)or 1
+ local maxTier=tonumber(wantMaxTier)local mcMod=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningConfig")local okMC,MC=pcall(function()return mcMod and require(mcMod)end)
+ local strikeCfg=okMC and type(MC)=="table"and MC.Strike or{Close={1.15,1.05,0.96,0.88,0.8},Between=1,Lead=0.9,Count=5}if not isInCaveNow()then
+if not ensureCaveState(true)then return finishMine(false)end
+end local veinsFolder=workspace:FindFirstChild("StudioOnly_MiningVeins")if not veinsFolder or #veinsFolder:GetChildren()<3 then
+for _,anc in ipairs(VEIN_ZONE_ANCHORS)do
+safeRequestStreamAround(anc,0.35)end
+task.wait(0.2)veinsFolder=workspace:FindFirstChild("StudioOnly_MiningVeins")end
+if not veinsFolder then return finishMine(false)end local minedAny,countDone,capVeins=false,0,math.max(1,tonumber(maxVeins)or 3)while state.running and(allowWhenPaused or state.autoQuest)and countDone<capVeins and not isInTrialOrBreakthrough()do
+touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local bestV,bestScore=nil,-math.huge
+for _,v in ipairs(veinsFolder:GetChildren())do local left=tonumber(v:GetAttribute("Left"))or 5 local tier=tonumber(v:GetAttribute("Tier"))or 1 local pr=v:FindFirstChildWhichIsA("ProximityPrompt",true)if left>0 and pr and pr.Enabled and tier>=minTier and(not maxTier or tier<=maxTier)then local vp=v:IsA("BasePart")and v.Position or v:GetPivot().Position local d=(vp-hrp.Position).Magnitude local sc=tier*500-d
+if sc>bestScore then
+bestScore=sc
+bestV={model=v,prompt=pr,pos=vp,tier=tier,ore=v:GetAttribute("Ore")or v.Name}end
 end
 end
-for _,attrName in ipairs({"CurrentTrainingStation","TrainingStationState","IsBreakingThrough","InBreakthroughTrial"})do
-table.insert(state.conns,lp:GetAttributeChangedSignal(attrName):Connect(function()pcall(syncAutoPausePills)end))end
-local function startMainLoop()state.loopGen=(state.loopGen or 0)+1 local myGen=state.loopGen
-if state._travelCleanup then pcall(state._travelCleanup)end
-if state._stationStateConn then
-pcall(function()state._stationStateConn:Disconnect()end)state._stationStateConn=nil
+if not bestV then break end
+state.statusText=string.format("Mining [T%d] %s...",bestV.tier,tostring(bestV.ore))if not travelTo(bestV.pos+Vector3.new(0,1.5,-2.5))then break end
+state._mineSession=nil
+triggerPrompt(bestV.prompt)local wtS=os.clock()while os.clock()-wtS<3.5 and not state._mineSession and state.running do
+task.wait(0.05)end local ms=state._mineSession
+if ms and ms.session then local tIdx=ms.tier or bestV.tier local closeDt=(strikeCfg.Close and strikeCfg.Close[tIdx])or 0.96 local swingTotal=tonumber(strikeCfg.Count)or 5
+for sIdx =(ms.index or 1),swingTotal do
+if not state.running or ms.ended then break end
+touchLoopBeat()local waitBase=(sIdx==(ms.index or 1))and(ms.lead or strikeCfg.Lead or 0.9)or(strikeCfg.Between or 1.0)local targetTime=waitBase+closeDt local tWait=os.clock()while os.clock()-tWait<targetTime and not ms.ended and state.running do
+task.wait(0.02)end
+if ms.ended then break end local okSt=pcall(function()return R.MiningRequest:InvokeServer("Strike",ms.session,sIdx,closeDt)end)if not okSt then break end
 end
-if getgenv().__TocActiveTravelCleanups then
-for fn in pairs(getgenv().__TocActiveTravelCleanups)do
-pcall(fn)end
-end
-if state._mainThread and state._mainThread~=coroutine.running()then
-pcall(task.cancel,state._mainThread)end
-state.lastLoopBeat=os.clock()state._mainThread=task.spawn(function()local function runLoopMaintenance(withStele)local maintCtx=(state.endgameStatMode=="Physique")and "Physique"or(state.endgameStatMode=="Qi"and "Qi")or(state._lastRootsCtx=="Physique"and "Physique")or "Qi"pcall(claimAllRewards)pcall(autoUpgradeMeridians)if withStele then pcall(maybeMeasureStele)end
-pcall(autoEquipBestTitle,maintCtx)pcall(autoOptimizeBloodline,maintCtx)pcall(autoOptimizeAptitude)pcall(autoOptimizeRoots,false,maintCtx)pcall(checkMerchantForManuals,false)pcall(autoClaimSectFree)pcall(autoCombineMapFragments)pcall(autoRefineMaxedManuals)pcall(autoUpgradePathsAndLaws,false)end
-if state.autoQuest then
-runLoopMaintenance(false)end
-while state.running and state.loopGen==myGen do
-touchLoopBeat()if state._manualU1Task then
-task.wait(0.3)elseif not state.autoQuest then
-state.statusText="Paused"task.wait(0.4)elseif state.bossRecovery then local ok,err=pcall(recoverForBoss,state.bossRecovery)if not ok then
-state.statusText="Boss training error: "..tostring(err)task.wait(5)end
-else
-pcall(rescueIfUnderground,nil)local gateGrindActive=state.autoPathLaw and(state._needLooseGate or state._needUndyingGate)local urgentBoss=state.autoBossHunt and not isInTrialOrBreakthrough()and hasReadyOpBossHunt(true,gateGrindActive)local urgentChest=state.autoChests and not gateGrindActive and not isInTrialOrBreakthrough()and hasReadyMapChest(true,false,nil,true)pcall(checkAndMendGear)pcall(tryUseBossSummonTickets)if urgentBoss then
-pcall(huntOpBossDrops,nil,gateGrindActive)end
-if state.autoBossReplays and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()then
-pcall(runBossReplays,false)end
-if state.autoChests and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()and(urgentChest or hasReadyMapChest(true,false,nil,true))then
-pcall(collectMapChests,false,true)end
-if os.clock()-(state.lastMaintAt or 0)>=10 then
-state.lastMaintAt=os.clock()runLoopMaintenance(true)end
-if not state.savedShrineId then
-pcall(autoSaveNearestShrine,nil,650)end
-if state.autoBreakthrough and os.clock()-(state.lastAutoBtCheck or 0)>10 then
-state.lastAutoBtCheck=os.clock()if not tryBreakthrough("Physique")then
-tryBreakthrough("Qi")end
-end local ok,qs=getQuestStateCached(false)if not ok or type(qs)~="table"then
-state.statusText="Waiting for QuestState..."task.wait(1)else local nextQuest=state.bossRetryQuest and getQuestById(qs,state.bossRetryQuest)state.bossRetryQuest=nil
-if nextQuest and nextQuest.status~="Active"and nextQuest.status~="Ready"then nextQuest=nil end local nowT=os.clock()local sideOrder={"SideSpiritHerbs","SideMingLetter","SideQiPilgrimage","SideDragonPeak"}local function pickMain(st,chkSkip)for _,q in ipairs(qs.quests or{})do
-if q.questType=="Main"and q.status==st and(not chkSkip or(state.skippedQuests[q.id]or 0)<nowT)then
-return q
+countDone+=1
+minedAny=true
+state.lastMiningCheck=os.clock()else
+break
 end
 end
-end local function pickSide(sts,chkSkip)for _,sid in ipairs(sideOrder)do local sq=getQuestById(qs,sid)if sq and sts[sq.status]and(not chkSkip or(state.skippedQuests[sid]or 0)<nowT)then
-return sq
+return finishMine(minedAny)end
+local function refreshForgeSnap()if not R.ForgeRequest then return nil end local okF,t1,_,t2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"GetState"))
+ local fullF=pickForgeSnap(t1,t2)if okF and fullF then
+state._forgeSnap=fullF
+return fullF
+end
+return state._forgeSnap
+end
+local function checkAndMendGear()if not state.autoMendWeapon or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()
+ local mendList={}if snap and type(snap.items)=="table"then
+for _,it in ipairs(snap.items)do
+if type(it)=="table"and(it.equipped or it.slot=="Weapon")then local ed=type(it.edge)=="table"and it.edge or nil local maxD=tonumber((ed and ed.max)or it.maxDurability or it.durabilityMax)or 0 local curD=tonumber((ed and ed.left)or it.durability)or maxD local frac=(ed and tonumber(ed.ratio))or(maxD>0 and(curD/maxD))or 1 local edgeRow=ed and tostring(ed.row or "")or ""if it.broken then
+table.insert(mendList,{uid=it.uid,mode="Repair",name=it.name or it.kind})elseif edgeRow=="Shattered"or curD<=0 or(it.equipped and frac<0.55)or(not it.equipped and frac<0.35)then
+table.insert(mendList,{uid=it.uid,mode="Mend",name=it.name or it.kind})end
 end
 end
 end
-nextQuest=nextQuest or pickMain("Ready")or pickSide({Ready=true,Active=true})or pickSide({Available=true},true)or pickMain("Active")or pickMain("Available",true)if state.autoBossHunt and not state.bossRecovery and hasReadyOpBossHunt(false,gateGrindActive)then
-pcall(huntOpBossDrops,nil,gateGrindActive)end
-if state.autoChests and not gateGrindActive and not state.bossRecovery and hasReadyMapChest(true,false,nil,true)then
-pcall(collectMapChests,false,true)end
-if shouldFarmStonesForManual()then
-pcall(farmStonesForManual)pcall(checkMerchantForManuals,false)elseif nextQuest then local okRun,err=pcall(processQuest,nextQuest)if not okRun then
-state.statusText="Err: "..tostring(err)task.wait(1)end
-else
-state.questText="Max Farm / Endgame"state.objText="Fastest Realm & Gear Grind"maybeMeasureStele()local didBreak=tryBreakthrough("Physique")or tryBreakthrough("Qi")if not didBreak then
-pcall(autoUpgradePathsAndLaws,false)local didPathGrind=false
-if not state.bossRecovery then local okPG,pgRes=pcall(grindPathAndLaw)didPathGrind=okPG and pgRes==true
-end local didMineOrForge=false
-if not didPathGrind and state.autoMining and os.clock()-(state.lastMiningCheck or 0)>=60 then
-state.lastMiningCheck=os.clock()local okM,mRes=pcall(runAutoMining,3,1)didMineOrForge=okM and mRes==true
-end
-if not didPathGrind and state.autoForge and os.clock()-(state.lastForgeCheck or 0)>=45 then
-state.lastForgeCheck=os.clock()local okF,fRes=pcall(runForgeUpgradeCycle)didMineOrForge=didMineOrForge or(okF and fRes==true)end local huntedBoss=false
-if not didPathGrind and state.autoBossHunt and hasReadyOpBossHunt(false)then local huntOk,huntResult=pcall(huntOpBossDrops)huntedBoss=huntOk and huntResult==true
-end
-if state.autoChests and not state.bossRecovery and hasReadyMapChest(true,false,nil,true)then
-pcall(collectMapChests,false,true)end
-if not didPathGrind and not didMineOrForge and not huntedBoss and not state.bossRecovery then
-pcall(stepSoulProjection)local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statToFarm
-if statMode=="Qi"then
-statToFarm="qi"elseif statMode=="Physique"then
-statToFarm="physique"else
-statToFarm=pickFastestStatToFarm(okB and bInfo or nil)end local statCap=statToFarm=="qi"and "Qi"or "Physique"if needsHeavensBlessing(statCap)then
-pcall(tryClaimHeavensBlessing,statCap)end local wantedSpot=(statToFarm=="qi")and state.endgameQiStation or state.endgameBodyStation local filterSet=nil
-if wantedSpot and wantedSpot~="Auto"then local chk=getUnlockedStations(statCap,{[wantedSpot]=true})if #chk>0 then
-filterSet={[wantedSpot]=true}end
-end local startRev=state.endgameConfigRev or 0
-state.objText=string.format("Endgame [%s]: %s (%s)",statMode,statCap,filterSet and wantedSpot or "Auto Best")trainAtStation(statToFarm,filterSet,nil,function()if not state.autoQuest then return true end
-if(state.endgameConfigRev or 0)~=startRev then return true end local okC,bi=getBreakthroughInfoCached(8.0)if okC and bi then
- local sNow=workspace:GetServerTimeNow()if canEntryBreakthrough(bi.Physique,sNow)or canEntryBreakthrough(bi.Qi,sNow)then
-return true
-end
-end
+if #mendList==0 and not state._wearUrgent then return false end
+if #mendList==0 then
+state._wearUrgent=nil
 return false
+end
+if not ensureSmithyState(true)then return false end
+travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))for _anv =1,2 do local aChk=refreshForgeSnap()if aChk and aChk.atAnvil==true then break end local ap=findSmithyPrompt("Anvil")if ap then triggerPrompt(ap);task.wait(0.35)end
+end
+for _,req in ipairs(mendList)do
+state.statusText=string.format("%sing %s...",req.mode,tostring(req.name))local okM=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,req.mode,req.uid))if not okM and req.mode=="Mend"then
+safeInvoke(R.ForgeRequest,5.5,"Repair",req.uid)end
+task.wait(0.25)end
+state._wearUrgent=nil
+refreshForgeSnap()ensureSmithyState(false)return #mendList>0
+end
+local RUNE_BY_PRESET_SLOT={Balanced={Weapon="QiGain",Helm="Damage",Body="PhysiqueGain",Bracers="ManualExp",Boots="Health"},Cultivation={Weapon="QiGain",Helm="PhysiqueGain",Body="ManualExp",Bracers="QiGain",Boots="PhysiqueGain"},Combat={Weapon="Health",Helm="Damage",Body="Guard",Bracers="Guard",Boots="Damage"},}
+local function playForgeWorkSession(workTbl)if type(workTbl)~="table"or not workTbl.session or not R.ForgeRequest then return false end local fcMod=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")
+ local okFC,FC=pcall(function()return fcMod and require(fcMod)end)
+ local W=okFC and type(FC)=="table"and FC.Work or nil local sid=workTbl.session local band=workTbl.band or{0.62,0.84}local midBand=0.5*(band[1]+band[2])local burn=tonumber(workTbl.burn)or(W and W.Heat and W.Heat.Burn)or 0.93 local needHeat=tonumber(workTbl.need)or(W and W.Heat and W.Heat.Need)or 1.4 local rise=(W and W.Heat and W.Heat.Rise)or 0.42 local fall=(W and W.Heat and W.Heat.Fall)or 0.2
+ local heat=tonumber(workTbl.start)or(W and W.Heat and W.Heat.Start)or 0.12 local inBand,pumpOn,t0,lastT=0,true,os.clock(),os.clock()local trace={heatTries=0,hits=0}local function sendPump(onOff)task.spawn(function()local okP,_,pData=pcall(function()return R.ForgeRequest:InvokeServer("Pump",sid,onOff)end)if okP and type(pData)=="table"and tonumber(pData.heat)then
+heat=heat+(pData.heat-heat)*0.6
+end
 end)end
+sendPump(true)local okH,hData=false,nil
+for hTry =1,5 do
+trace.heatTries=hTry
+while state.running and inBand<needHeat+0.08 and(os.clock()-t0)<14 do
+task.wait(0.03)local nowT=os.clock()local dt=math.clamp(nowT-lastT,0.005,0.25)lastT=nowT
+if okFC and FC and type(FC.heatStep)=="function"then local nH,dB=FC.heatStep(heat,pumpOn,dt,band[1],band[2],burn)heat=nH
+inBand=math.max(0,inBand+dB)else
+heat=math.clamp(heat+(pumpOn and rise or-fall)*dt,0,1)if heat>=band[1]and heat<=band[2]then inBand+=dt end
+end local wantPump=heat<midBand
+if wantPump~=pumpOn then
+pumpOn=wantPump
+sendPump(pumpOn)end
 end
+if pumpOn then pumpOn=false;sendPump(false)end
+okH,hData=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Heated",sid))if okH then break end
+if type(hData)=="table"and tonumber(hData.inBand)then
+inBand=math.min(inBand,tonumber(hData.inBand))else
+inBand=math.max(0,inBand-0.35)end
+if type(hData)=="table"and tonumber(hData.heat)then
+heat=tonumber(hData.heat)end
+pumpOn=heat<midBand
+sendPump(pumpOn)lastT=os.clock()end
+trace.okH=okH
+if not okH then
+pcall(function()R.ForgeRequest:InvokeServer("WorkAbandon")end)getgenv().__LastForgeTrace=trace
+return false
 end
+task.wait((W and W.Shape and W.Shape.Beat)or 0.65)local steps=(type(hData)=="table"and hData.steps)or workTbl.steps or{}local finalHitData=hData
+for i,stp in ipairs(steps)do
+if not state.running then break end
+touchLoopBeat()local lead=(i==1)and((W and W.Shape and W.Shape.Lead)or 1.5)or((W and W.Shape and W.Shape.Between)or 0.4)local closeDt=tonumber(stp.close)or 0.96
+task.wait(lead+closeDt)local okHit,hitTbl=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Hit",sid,i,closeDt))if okHit then trace.hits+=1 end
+if okHit and type(hitTbl)=="table"then finalHitData=hitTbl end
+end local honeSpec=(type(finalHitData)=="table"and finalHitData.hone)or workTbl.hone
+if type(honeSpec)=="table"then local leadH=tonumber(honeSpec.lead)or(W and W.Hone and W.Hone.Lead)or 1.8 local durH=tonumber(honeSpec.duration)or(W and W.Hone and W.Hone.Duration)or 6 local hRise=(W and W.Hone and W.Hone.Rise)or 0.7 local hFall=(W and W.Hone and W.Hone.Fall)or 0.55 local needle=tonumber(honeSpec.start)or(W and W.Hone and W.Hone.Start)or 0.15 local hOn=true
+task.wait(leadH)local hs=os.clock()task.spawn(function()pcall(function()R.ForgeRequest:InvokeServer("Hone",sid,true)end)end)while state.running and os.clock()-hs<durH do local el=os.clock()-hs local ctr=(okFC and FC and type(FC.honeCenter)=="function")and FC.honeCenter(honeSpec.spec,math.clamp(el,0,durH))or 0.5 local wantH=needle<ctr
+if wantH~=hOn then
+hOn=wantH local curH=hOn
+task.spawn(function()pcall(function()R.ForgeRequest:InvokeServer("Hone",sid,curH)end)end)end
+needle=math.clamp(needle+(hOn and hRise or-hFall)*0.05,0,1)task.wait(0.05)end local okHd,hDone=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"HoneDone",sid))trace.okHd=okHd
+if type(hDone)=="table"then finalHitData=hDone end
+end local qSpec=(type(finalHitData)=="table"and finalHitData.quench)or workTbl.quench
+if type(qSpec)=="table"and type(qSpec.band)=="table"then local qMid=0.5*(qSpec.band[1]+qSpec.band[2])local qDt=((tonumber(qSpec.start)or 0.82)-qMid)/math.max(0.05,tonumber(qSpec.rate)or 0.16)local qLead=tonumber(qSpec.lead)or(W and W.Quench and W.Quench.Lead)or 0.9
+task.wait(qLead+math.max(0.1,qDt))local qOk,qT1,_,qT2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Quench",sid,qDt))trace.qOk=qOk
+getgenv().__LastForgeTrace=trace local qFull=pickForgeSnap(qT1,qT2)if qOk and qFull then state._forgeSnap=qFull end
+return qOk
 end
+getgenv().__LastForgeTrace=trace
+return okH
 end
-touchLoopBeat()task.wait(0.25)end
-end)end
-state._watchdogThread=task.spawn(function()local lastAntiAfk=os.clock()while state.running do
-pcall(syncAutoPausePills)if state.autoQuest and os.clock()-lastAntiAfk>=75 then
-lastAntiAfk=os.clock()task.spawn(sendAntiAfkPulse)end
-if state.autoQuest and state.lastLoopBeat and state.lastLoopBeat>0
-and not isInTrialOrBreakthrough()and lp:GetAttribute("TrainingType")~="RootAwakening"and os.clock()-state.lastLoopBeat>=35 then
-state.lastLoopBeat=os.clock()state.isToolTraining=false
-state.toolTrainingStat=nil
-state.combatBlocking=false
-state._dismountActive=false
-state.evadingDanger=false
-state.respawnTeleporting=false
-state.comboShrineTargetId=nil
-if state._travelCleanup then state._travelCleanup()end
-pcall(function()RunService:UnbindFromRenderStep("TocFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)pcall(clearFlightAttrs)pcall(function()ensureFlight(false)end)pcall(leaveStation)state.statusText="Watchdog: restarted stalled loop"startMainLoop()end
-task.wait(0.45)end
-end)startMainLoop()return "FullAutoStarted"
+E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureSmithyState,E.findSmithyPrompt=RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear,ensureBestPickaxe,ensureSmithyState,findSmithyPrompt
+E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap,E.runAutoMining=getQuestById,getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refreshForgeSnap,runAutoMining
+E.tryUseBossSummonTickets,E.unpackRemoteOk=tryUseBossSummonTickets,unpackRemoteOk
