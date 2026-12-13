@@ -648,7 +648,21 @@ elseif R.ForgeRequest and os.clock()-(state._lastWepResync or 0)>=6 then
 state._lastWepResync=os.clock()task.spawn(function()pcall(function()R.ForgeRequest:InvokeServer("ResyncWeapon")end)end)end
 return false
 end
-local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus)local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()then
+local function ensureFloatingSwordForm(wantOriginal)if lp:GetAttribute("Awakened_FloatingSword")~=true or not R.PathRequest then return false end
+wantOriginal=(wantOriginal==true)local nowF=os.clock()if state._fsFormOrig==wantOriginal and nowF-(state._fsFormAt or 0)<45 then
+return true
+end
+if nowF-(state._fsFormAt or 0)<0.9 then return false end
+state._fsFormAt=nowF local okF,r1=pcall(function()return R.PathRequest:InvokeServer("SetForm",{skill="FloatingSword",on=not wantOriginal})end)if okF and r1~=false then
+state._fsFormOrig=wantOriginal local wrongActive=(wantOriginal and lp:GetAttribute("SwordManifest")==true)or((not wantOriginal)and lp:GetAttribute("Skill_FloatingSword_Active")==true and lp:GetAttribute("SwordManifest")~=true)if wrongActive then local _,_,hrpF=getChar()if hrpF then local posF,dirF=hrpF.Position,hrpF.CFrame.LookVector
+pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posF,aimDirection=dirF,targetPosition=posF+dirF*10,targetInstance=nil,})end)state.lastSkillUse["FloatingSword"]=nowF-1.2
+end
+end
+return true
+end
+return false
+end
+local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword)local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()then
 return
 end local flying=isFlyingNow()local groundedOk=(not flying)and(not hrp.Anchored)and(not isLegitAnchor())local myHp=hm.MaxHealth local isPathGrind=(pathFocus~=nil)local swordFocus=(pathFocus=="Sword")local targetRatio=(targetHum and targetHum.MaxHealth or 0)/math.max(1,myHp)local throttleDmg=isPathGrind and(not targetHum or targetRatio<0.05)if isPathGrind and not swordFocus and lp:GetAttribute("Skill_FloatingSword_Active")==true then
  local posStop=hrp.Position local dirStop=hrp.CFrame.LookVector
@@ -686,10 +700,10 @@ if not owned then return end local qiEnObj=lp:FindFirstChild("Stats")and lp.Stat
  local maxQiEnObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local hasQiEn=not qiEnObj or not maxQiEnObj or maxQiEnObj.Value<=0 or qiEnObj.Value>=maxQiEnObj.Value*0.15
 if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
-if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword
-and lp:GetAttribute("Skill_FloatingSword_Active")~=true and lp:GetAttribute("SwordManifest")~=true
+if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)if lp:GetAttribute("Skill_FloatingSword_Active")~=true and lp:GetAttribute("SwordManifest")~=true
 and os.clock()-(state.lastSkillUse["FloatingSword"]or 0)>1.5 then
 castSkillFast("FloatingSword",hrp.Position)end
+end
 if not groundedOk then return end
 if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active")~=true
 and not isSkillBusyAttr()and os.clock()-(state.lastSkillUse["DharmaAvatar"]or 0)>31 then
@@ -841,5 +855,5 @@ castSkillFast(bestSk.id,mHrp.Position,tInst)end
 end
 end
 end
-E.castSkill,E.castSkillFast,E.collectMapChests,E.ensureCombatBuffs,E.fireSwordManifestVolley,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.setCombatBlock=castSkill,castSkillFast,collectMapChests,ensureCombatBuffs,fireSwordManifestVolley,maybeSaveTrainShrine,periodicTrainMaint,setCombatBlock
-E.stepCombatMeleeAndSkills,E.talkToNpc,E.trainAtStation,E.trainWithTool=stepCombatMeleeAndSkills,talkToNpc,trainAtStation,trainWithTool
+E.castSkill,E.castSkillFast,E.collectMapChests,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.maybeSaveTrainShrine,E.periodicTrainMaint=castSkill,castSkillFast,collectMapChests,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,maybeSaveTrainShrine,periodicTrainMaint
+E.refreshSkillMeta,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.talkToNpc,E.trainAtStation,E.trainWithTool=refreshSkillMeta,setCombatBlock,stepCombatMeleeAndSkills,talkToNpc,trainAtStation,trainWithTool

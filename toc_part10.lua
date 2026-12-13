@@ -864,6 +864,37 @@ equipBestGearSet(state._activeGearSet or "Combat",true)end
 ensureSmithyState(false)getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
 return didAny
 end
-E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary
-E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap,E.runAutoMining=getQuestById,getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refreshForgeSnap,runAutoMining
-E.runForgeUpgradeCycle,E.tryUseBossSummonTickets,E.unpackRemoteOk=runForgeUpgradeCycle,tryUseBossSummonTickets,unpackRemoteOk
+local function gatherSpiritWood(needCount,maxDurationSec)needCount=math.max(1,tonumber(needCount)or 1)maxDurationSec=tonumber(maxDurationSec)or 90 local snap=refreshForgeSnap()local curWood=tonumber(snap and snap.materials and snap.materials.SpiritWood)or 0
+if curWood>=needCount then return true end
+ensureSmithyState(false)if isInCaveNow()and not ensureCaveState(false)then return false end local t0=os.clock()
+ local gEnvU=getgenv and getgenv().__TocEnv
+for _ =1,18 do
+if not state.running or isInTrialOrBreakthrough()or os.clock()-t0>maxDurationSec then break end
+if gEnvU and gEnvU.hasUrgentUpdate1Work and gEnvU.hasUrgentUpdate1Work()then break end
+touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local trees=workspace:FindFirstChild("StudioOnly_SpiritTrees")if not trees then
+safeRequestStreamAround(Vector3.new(-1210,190,-180),0.5)task.wait(0.25)trees=workspace:FindFirstChild("StudioOnly_SpiritTrees")end
+if not trees then break end local bestT,bestP,bestPos,bestD=nil,nil,nil,math.huge
+for _,tr in ipairs(trees:GetChildren())do local pr=tr:FindFirstChild("GatherWood",true)if pr and pr:IsA("ProximityPrompt")and pr.Enabled then local tp=tr:GetPivot().Position local d=(tp-hrp.Position).Magnitude
+if d<bestD then
+bestD=d
+bestT=tr
+bestP=pr
+bestPos=tp
+end
+end
+end
+if not bestT or not bestP or not bestPos then break end
+state.statusText=string.format("Gathering Spirit Wood (%d/%d)...",curWood,needCount)if travelTo(bestPos+Vector3.new(0,2,-4))then
+task.wait(0.15)if bestP.Enabled then local dur=tonumber(bestP.HoldDuration)or 2.9
+pcall(function()fireproximityprompt(bestP)end)task.wait(0.25)if bestP.Enabled then
+pcall(function()bestP:InputHoldBegin()end)task.wait(dur+0.2)pcall(function()bestP:InputHoldEnd()end)task.wait(0.35)end
+end
+end
+snap=refreshForgeSnap()curWood=tonumber(snap and snap.materials and snap.materials.SpiritWood)or curWood
+if curWood>=needCount then return true end
+end
+return curWood>=needCount
+end
+E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.gatherSpiritWood=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,gatherSpiritWood
+E.getBiSProgressSummary,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap=getBiSProgressSummary,getQuestById,getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refreshForgeSnap
+E.runAutoMining,E.runForgeUpgradeCycle,E.tryUseBossSummonTickets,E.unpackRemoteOk=runAutoMining,runForgeUpgradeCycle,tryUseBossSummonTickets,unpackRemoteOk

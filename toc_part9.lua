@@ -2,11 +2,11 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService=game:GetService("HttpService")
 local BOSS_DROP_DEFS,CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline=E.BOSS_DROP_DEFS,E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline
 local autoOptimizeRoots,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget=E.autoOptimizeRoots,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget
-local clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,equipBestManual,equipBestRoots,fireSwordManifestVolley=E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.equipBestManual,E.equipBestRoots,E.fireSwordManifestVolley
-local getBreakthroughInfoCached,getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,hasReadyMapChest,isBossMob,isBossSelected,isCavePos=E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.hasReadyMapChest,E.isBossMob,E.isBossSelected,E.isCavePos
-local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm
-local rayFloor,resolvePath,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills=E.rayFloor,E.resolvePath,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills
-local toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
+local clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots=E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots
+local fireSwordManifestVolley,getBreakthroughInfoCached,getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,hasReadyMapChest,isBossMob,isBossSelected=E.fireSwordManifestVolley,E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.hasReadyMapChest,E.isBossMob,E.isBossSelected
+local isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos=E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos
+local pickFastestStatToFarm,rayFloor,refreshSkillMeta,resolvePath,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable=E.pickFastestStatToFarm,E.rayFloor,E.refreshSkillMeta,E.resolvePath,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable
+local state,stepCombatMeleeAndSkills,toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.state,E.stepCombatMeleeAndSkills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
 local function gatherHerbs(stopCond)leaveStation()local folder=workspace.World1:FindFirstChild("SpiritHerbs")if not folder then return false end
 while state.running and state.autoQuest and not(stopCond and stopCond())do
 touchLoopBeat()local _,_,hrp=getChar()if not hrp then break end local bestHerb,bestPrompt,bestPos,bestDist=nil,nil,nil,math.huge
@@ -583,20 +583,23 @@ stopCombatBuffs()return false
 end local postChar,_,postHrp=getChar()local postAir=mobIsDragon or aerialKite or isMobAirborne(mHrp,getCombatGroundExclude(postChar,mob),mob)if not(postAir and canHoverFlight)and isFlyingNow()then
 ensureFlight(false)elseif postAir and canHoverFlight and not isFlyingNow()and postHrp then
 ensureFlight(true)end
-ensureCombatBuffs(true,mHum,true,pathFocus)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local atkSt={lastAttack=0,lastLauncher=0,lastHeavy=0,lastSkill=0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")
-and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{
-{id="HeavenlyThunder",cd=5.0,range=108},{id="RiftSlash",cd=10.2,range=260},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},{id="QiBallBarrage",cd=8.2,range=58},{id="QiBlast",cd=2.2,range=98},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)local posture=tonumber(lp:GetAttribute("Posture"))or 0
- local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
+ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local atkSt={lastAttack=0,lastLauncher=0,lastHeavy=0,lastSkill=0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth
+ local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}
+or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{{id="RiftSlash",cd=10.2,range=260},{id="SoulReap",cd=8.2,range=120,trashOnly=true},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=2.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},
+{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)local posture=tonumber(lp:GetAttribute("Posture"))or 0 local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
 and nowT-(state.lastSkillUse["GoldenBell"]or 0)>12.4 then
 setCombatBlock(false)state.lastSkillUse["GoldenBell"]=nowT
 task.spawn(function()pcall(function()R.RequestSkill:FireServer("GoldenBell","Start")end)task.wait(0.65)pcall(function()R.RequestSkill:FireServer("GoldenBell","Stop")end)end)end
-end local function tryRangedPoke(hrpNow,mRootNow,nowT,minCd,includeThunder)if nowT-atkSt.lastSkill<minCd then return end
-atkSt.lastSkill=nowT local dist=(hrpNow.Position-mRootNow.Position).Magnitude
-for _,sk in ipairs(RANGED_SKILLS)do
-if(includeThunder or sk.id~="HeavenlyThunder")and dist<=(sk.range or 92)and nowT-(state.lastSkillUse[sk.id]or 0)>sk.cd then
-if castSkillFast(sk.id,mRootNow.Position)then break end
+end local function tryRangedPoke(hrpNow,mRootNow,nowT,minCd,includeThunder,allowSoulReap)if nowT-atkSt.lastSkill<minCd then return false end local dist=(hrpNow.Position-mRootNow.Position).Magnitude
+ local metaR=refreshSkillMeta(false)local ownedR=metaR and metaR.owned or{}for _,sk in ipairs(RANGED_SKILLS)do
+if ownedR[sk.id]and(includeThunder or sk.id~="HeavenlyThunder")and(not sk.trashOnly or allowSoulReap==true)and dist<=(sk.range or 92)and nowT-(state.lastSkillUse[sk.id]or 0)>sk.cd then local tInst=nil
+if sk.id=="SoulReap"then local standIn=mRootNow.Parent and mRootNow.Parent:FindFirstChild("ServerStandIn")tInst=(standIn and standIn:IsA("ObjectValue")and standIn.Value and standIn.Value.Parent and standIn.Value)or mRootNow
+end
+atkSt.lastSkill=nowT
+if castSkillFast(sk.id,mRootNow.Position,tInst)then return true end
 end
 end
+return false
 end
 while state.running and state.autoQuest and readyHum.Health>0
 and not stopCond()and mob.Parent and mHum.Health>0
@@ -610,7 +613,7 @@ state.activeFightMob=nil
 stopCombatBuffs()return false
 end
 if os.clock()-lastBuffCheck>=3 then
-lastBuffCheck=os.clock()ensureCombatBuffs(true,mHum,false,pathFocus)end local burst=previousMaxHealth==hum.MaxHealth and previousHealth-hum.Health or 0
+lastBuffCheck=os.clock()ensureCombatBuffs(true,mHum,false,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)end local burst=previousMaxHealth==hum.MaxHealth and previousHealth-hum.Health or 0
 previousHealth,previousMaxHealth=hum.Health,hum.MaxHealth
 if burst>=hum.MaxHealth*0.18 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
@@ -720,21 +723,34 @@ end
 elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(aerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,aerialKite and 14 or meleeDist,gEx,aerialKite and 60 or nil)if aerialKite then
 if distToMob3D<=105 then
 engaged=true
-if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
+ensureFloatingSwordForm(false)if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
 and now-(state.lastSkillUse["FloatingSword"]or 0)>1.5 then
 castSkillFast("FloatingSword",mHrp.Position,mHrp)end
 fireSwordManifestVolley(now,mHrp,atkSt)if not bossBlocking and lp:GetAttribute("IsFlightBoosting")~=true then
-tryRangedPoke(hrp,mHrp,now,0.35,true)end
+tryRangedPoke(hrp,mHrp,now,0.35,true,false)end
 end
 elseif lp:GetAttribute("IsFlightBoosting")~=true then
 if distToMob3D<=meleeDist+14 and vertGap<=16 then
 engaged=true
 stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,COMBAT_SKILLS,atkSt,bossFight,pathFocus)elseif distToMob3D<=95 and not bossBlocking then
-fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.45,true)end
+fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.45,true,not bossFight)end
 end
 end
 elseif distToPos>52 then
-setCombatAirAim(nil)local chaseOk=travelTo(pos,function()return readyHum.Health<=0 or stopCond()or not mob.Parent or mHum.Health<=0 end,false,false,airHover and{forceAirMount=true}or nil)if chaseOk then
+setCombatAirAim(nil)if not bossBlocking and distToMob3D<=255 then local lvFar=Vector3.new(mHrp.Position.X-hrp.Position.X,0,mHrp.Position.Z-hrp.Position.Z)if lvFar.Magnitude>0.2 then
+hrp.CFrame=CFrame.lookAt(hrp.Position,hrp.Position+lvFar.Unit)end
+if distToMob3D<=105 then fireSwordManifestVolley(now,mHrp,atkSt)end
+tryRangedPoke(hrp,mHrp,now,0.30,true,not bossFight)end
+if not bossFight and distToMob3D<=108 and vertGap<=18
+and not sphereCollidable(hrp.Position+Vector3.new(0,2,0),mHrp.Position-hrp.Position,1.0,gEx)then
+if isFlyingNow()then ensureFlight(false)end
+if not isFlightBusyOrResidual(hum,hrp)and math.abs(hum.WalkSpeed-38)>0.1 then hum.WalkSpeed=38 end
+hum:MoveTo(pos)else local chaseOk=travelTo(pos,function()if readyHum.Health<=0 or stopCond()or not mob.Parent or mHum.Health<=0 then return true end
+if not bossBlocking then local _,_,curH=getChar()if curH and(mHrp.Position-curH.Position).Magnitude<=108 then
+tryRangedPoke(curH,mHrp,os.clock(),0.45,true,not bossFight)end
+end
+return false
+end,false,false,airHover and{forceAirMount=true}or nil)if chaseOk then
 travelFails=0
 else
 travelFails=travelFails+1
@@ -746,6 +762,7 @@ state.activeFightMob=nil
 stopCombatBuffs()return false
 end
 end
+end
 elseif distToBoss>meleeDist+7 or vertGap>10 or distToBoss<mobRad*0.85 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 if distToPos>14 and now-(state.lastSkillUse["CombatGap"]or 0)>=1.7
@@ -755,7 +772,8 @@ state.lastSkillUse["CombatGap"]=now
 castSkillFast(gapId,gapId=="WhiteDeerTreadsSnow"and mHrp.Position or pos)end
 end
 if not isFlightBusyOrResidual(hum,hrp)and math.abs(hum.WalkSpeed-38)>0.1 then hum.WalkSpeed=38 end
-hum:MoveTo(pos)if not bossBlocking then tryRangedPoke(hrp,mHrp,now,0.45,state._needLawThunder==true or state.autoPathTurbo==true)end
+hum:MoveTo(pos)if not bossBlocking then
+fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.35,true,not bossFight)end
 else
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 engaged=true

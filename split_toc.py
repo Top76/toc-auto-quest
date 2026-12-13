@@ -15,7 +15,7 @@ markers = [
     "\nlocal function talkToNpc(",
     "\nlocal function gatherHerbs(",
     "\nlocal function isObjComplete(",
-    "\nlocal function gatherSpiritWood(",
+    "\n-- ===== Live 3D Forge Minigame",
     "\nlocal function runBossReplays(",
 ]
 idx = [src.find(m) for m in markers]

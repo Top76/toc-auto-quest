@@ -11627,7 +11627,40 @@ local function ensureWeaponDrawnState(wantKind)
     return false
 end
 
-local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus)
+local function ensureFloatingSwordForm(wantOriginal)
+    if lp:GetAttribute("Awakened_FloatingSword") ~= true or not R.PathRequest then return false end
+    wantOriginal = (wantOriginal == true)
+    local nowF = os.clock()
+    if state._fsFormOrig == wantOriginal and nowF - (state._fsFormAt or 0) < 45 then
+        return true
+    end
+    if nowF - (state._fsFormAt or 0) < 0.9 then return false end
+    state._fsFormAt = nowF
+    local okF, r1 = pcall(function()
+        return R.PathRequest:InvokeServer("SetForm", { skill = "FloatingSword", on = not wantOriginal })
+    end)
+    if okF and r1 ~= false then
+        state._fsFormOrig = wantOriginal
+        local wrongActive = (wantOriginal and lp:GetAttribute("SwordManifest") == true)
+            or ((not wantOriginal) and lp:GetAttribute("Skill_FloatingSword_Active") == true and lp:GetAttribute("SwordManifest") ~= true)
+        if wrongActive then
+            local _, _, hrpF = getChar()
+            if hrpF then
+                local posF, dirF = hrpF.Position, hrpF.CFrame.LookVector
+                pcall(function()
+                    R.RequestSkill:FireServer("FloatingSword", "Cast", {
+                        aimOrigin = posF, aimDirection = dirF, targetPosition = posF + dirF * 10, targetInstance = nil,
+                    })
+                end)
+                state.lastSkillUse["FloatingSword"] = nowF - 1.2
+            end
+        end
+        return true
+    end
+    return false
+end
+
+local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFight, preferOrigSword)
     local _, hm, hrp = getChar()
     if not hrp or not hm or hm.Health <= 0 or isInTrialOrBreakthrough() then
         return
@@ -11700,10 +11733,13 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus)
     if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() then
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
-    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword
-        and lp:GetAttribute("Skill_FloatingSword_Active") ~= true and lp:GetAttribute("SwordManifest") ~= true
-        and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
-        castSkillFast("FloatingSword", hrp.Position)
+    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword then
+        local wantOrigFS = (preferOrigSword == true) or ((not bossFight) and targetRatio < 0.65)
+        ensureFloatingSwordForm(wantOrigFS)
+        if lp:GetAttribute("Skill_FloatingSword_Active") ~= true and lp:GetAttribute("SwordManifest") ~= true
+            and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
+            castSkillFast("FloatingSword", hrp.Position)
+        end
     end
     if not groundedOk then return end
     if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active") ~= true
@@ -13137,7 +13173,7 @@ local function fightMobs(obj, stopCond, questId)
                 elseif postAir and canHoverFlight and not isFlyingNow() and postHrp then
                     ensureFlight(true)
                 end
-                ensureCombatBuffs(true, mHum, true, pathFocus)
+                ensureCombatBuffs(true, mHum, true, pathFocus, bossFight or aerialKite, obj.preferOrigSword == true)
                 local airLocked = mobIsDragon or aerialKite or postAir or initAir
                 local lastAirSeenAt = os.clock()
                 local lastLoopAirHover = false
@@ -13151,14 +13187,15 @@ local function fightMobs(obj, stopCond, questId)
                     or ((pathFocus == "Sword") and {{id = "RiftSlash", cd = 10.2, range = 260}, {id = "AzureSword", cd = 9.2, range = 70}, {id = "HeavenlyThunder", cd = 8.2, range = 108}}
                         or ((pathFocus == "Dagger" or pathFocus == "Spear" or pathFocus == "Saber") and ((tonumber(lp:GetAttribute("LawLevel_Thunder")) or 0) < 9 and {{id = "HeavenlyThunder", cd = 8.2, range = 108}} or {})
                             or {
-                                {id = "HeavenlyThunder", cd = 5.0, range = 108},
                                 {id = "RiftSlash", cd = 10.2, range = 260},
+                                {id = "SoulReap", cd = 8.2, range = 120, trashOnly = true},
+                                {id = "HeavenlyThunder", cd = 5.0, range = 108},
+                                {id = "QiBlast", cd = 2.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
-                                {id = "WhiteDeerTreadsSnow", cd = 12.2, range = 56},
                                 {id = "QiBallBarrage", cd = 8.2, range = 58},
-                                {id = "QiBlast", cd = 2.2, range = 98},
+                                {id = "WhiteDeerTreadsSnow", cd = 12.2, range = 56},
                             }))
                 local function tryGoldenBell(humNow, frac, nowT, forcePosture)
                     local posture = tonumber(lp:GetAttribute("Posture")) or 0
@@ -13174,15 +13211,27 @@ local function fightMobs(obj, stopCond, questId)
                         end)
                     end
                 end
-                local function tryRangedPoke(hrpNow, mRootNow, nowT, minCd, includeThunder)
-                    if nowT - atkSt.lastSkill < minCd then return end
-                    atkSt.lastSkill = nowT
+                local function tryRangedPoke(hrpNow, mRootNow, nowT, minCd, includeThunder, allowSoulReap)
+                    if nowT - atkSt.lastSkill < minCd then return false end
                     local dist = (hrpNow.Position - mRootNow.Position).Magnitude
+                    local metaR = refreshSkillMeta(false)
+                    local ownedR = metaR and metaR.owned or {}
                     for _, sk in ipairs(RANGED_SKILLS) do
-                        if (includeThunder or sk.id ~= "HeavenlyThunder") and dist <= (sk.range or 92) and nowT - (state.lastSkillUse[sk.id] or 0) > sk.cd then
-                            if castSkillFast(sk.id, mRootNow.Position) then break end
+                        if ownedR[sk.id]
+                            and (includeThunder or sk.id ~= "HeavenlyThunder")
+                            and (not sk.trashOnly or allowSoulReap == true)
+                            and dist <= (sk.range or 92)
+                            and nowT - (state.lastSkillUse[sk.id] or 0) > sk.cd then
+                            local tInst = nil
+                            if sk.id == "SoulReap" then
+                                local standIn = mRootNow.Parent and mRootNow.Parent:FindFirstChild("ServerStandIn")
+                                tInst = (standIn and standIn:IsA("ObjectValue") and standIn.Value and standIn.Value.Parent and standIn.Value) or mRootNow
+                            end
+                            atkSt.lastSkill = nowT
+                            if castSkillFast(sk.id, mRootNow.Position, tInst) then return true end
                         end
                     end
+                    return false
                 end
                 while state.running and state.autoQuest and readyHum.Health > 0
                     and not stopCond() and mob.Parent and mHum.Health > 0
@@ -13200,7 +13249,7 @@ local function fightMobs(obj, stopCond, questId)
                     end
                     if os.clock() - lastBuffCheck >= 3 then
                         lastBuffCheck = os.clock()
-                        ensureCombatBuffs(true, mHum, false, pathFocus)
+                        ensureCombatBuffs(true, mHum, false, pathFocus, bossFight or aerialKite, obj.preferOrigSword == true)
                     end
                     local burst = previousMaxHealth == hum.MaxHealth and previousHealth - hum.Health or 0
                     previousHealth, previousMaxHealth = hum.Health, hum.MaxHealth
@@ -13450,13 +13499,14 @@ local function fightMobs(obj, stopCond, questId)
                                     -- Hover-kite meta (0-damage aerial melt): laser-aimed Awakened FloatingSword volleys + HeavenlyThunder & ranged skills from +28 studs above!
                                     if distToMob3D <= 105 then
                                         engaged = true
+                                        ensureFloatingSwordForm(false)
                                         if lp:GetAttribute("SwordManifest") ~= true and lp:GetAttribute("Skill_FloatingSword_Active") ~= true
                                             and now - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
                                             castSkillFast("FloatingSword", mHrp.Position, mHrp)
                                         end
                                         fireSwordManifestVolley(now, mHrp, atkSt)
                                         if not bossBlocking and lp:GetAttribute("IsFlightBoosting") ~= true then
-                                            tryRangedPoke(hrp, mHrp, now, 0.35, true)
+                                            tryRangedPoke(hrp, mHrp, now, 0.35, true, false)
                                         end
                                     end
                                 elseif lp:GetAttribute("IsFlightBoosting") ~= true then
@@ -13465,24 +13515,48 @@ local function fightMobs(obj, stopCond, questId)
                                         stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, COMBAT_SKILLS, atkSt, bossFight, pathFocus)
                                     elseif distToMob3D <= 95 and not bossBlocking then
                                         fireSwordManifestVolley(now, mHrp, atkSt)
-                                        tryRangedPoke(hrp, mHrp, now, 0.45, true)
+                                        tryRangedPoke(hrp, mHrp, now, 0.45, true, not bossFight)
                                     end
                                 end
                             end
                         elseif distToPos > 52 then
                             setCombatAirAim(nil)
-                            local chaseOk = travelTo(pos, function() return readyHum.Health <= 0 or stopCond() or not mob.Parent or mHum.Health <= 0 end, false, false, airHover and { forceAirMount = true } or nil)
-                            if chaseOk then
-                                travelFails = 0
+                            if not bossBlocking and distToMob3D <= 255 then
+                                local lvFar = Vector3.new(mHrp.Position.X - hrp.Position.X, 0, mHrp.Position.Z - hrp.Position.Z)
+                                if lvFar.Magnitude > 0.2 then
+                                    hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + lvFar.Unit)
+                                end
+                                if distToMob3D <= 105 then fireSwordManifestVolley(now, mHrp, atkSt) end
+                                tryRangedPoke(hrp, mHrp, now, 0.30, true, not bossFight)
+                            end
+                            if not bossFight and distToMob3D <= 108 and vertGap <= 18
+                                and not sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), mHrp.Position - hrp.Position, 1.0, gEx) then
+                                if isFlyingNow() then ensureFlight(false) end
+                                if not isFlightBusyOrResidual(hum, hrp) and math.abs(hum.WalkSpeed - 38) > 0.1 then hum.WalkSpeed = 38 end
+                                hum:MoveTo(pos)
                             else
-                                travelFails = travelFails + 1
-                                if travelFails >= 2 then
-                                    if bossFight and not questId then
-                                        state.bossHuntCooldowns[tostring(mob:GetAttribute("MobId") or mob.Name)] = os.clock() + 180
+                                local chaseOk = travelTo(pos, function()
+                                    if readyHum.Health <= 0 or stopCond() or not mob.Parent or mHum.Health <= 0 then return true end
+                                    if not bossBlocking then
+                                        local _, _, curH = getChar()
+                                        if curH and (mHrp.Position - curH.Position).Magnitude <= 108 then
+                                            tryRangedPoke(curH, mHrp, os.clock(), 0.45, true, not bossFight)
+                                        end
                                     end
-                                    state.activeFightMob = nil
-                                    stopCombatBuffs()
                                     return false
+                                end, false, false, airHover and { forceAirMount = true } or nil)
+                                if chaseOk then
+                                    travelFails = 0
+                                else
+                                    travelFails = travelFails + 1
+                                    if travelFails >= 2 then
+                                        if bossFight and not questId then
+                                            state.bossHuntCooldowns[tostring(mob:GetAttribute("MobId") or mob.Name)] = os.clock() + 180
+                                        end
+                                        state.activeFightMob = nil
+                                        stopCombatBuffs()
+                                        return false
+                                    end
                                 end
                             end
                         elseif distToBoss > meleeDist + 7 or vertGap > 10 or distToBoss < mobRad * 0.85 then
@@ -13501,7 +13575,10 @@ local function fightMobs(obj, stopCond, questId)
                             end
                             if not isFlightBusyOrResidual(hum, hrp) and math.abs(hum.WalkSpeed - 38) > 0.1 then hum.WalkSpeed = 38 end
                             hum:MoveTo(pos)
-                            if not bossBlocking then tryRangedPoke(hrp, mHrp, now, 0.45, state._needLawThunder == true or state.autoPathTurbo == true) end
+                            if not bossBlocking then
+                                fireSwordManifestVolley(now, mHrp, atkSt)
+                                tryRangedPoke(hrp, mHrp, now, 0.35, true, not bossFight)
+                            end
                         else
                             setCombatAirAim(nil)
                             if isFlyingNow() then ensureFlight(false) end
@@ -15776,7 +15853,12 @@ local function getForgeMatDeficits(snap)
             table.insert(deficits, { id = id, have = have, target = target, need = target - have, prio = prio, source = source })
         end
     end
-    -- Note: PuppetHollow (CorpsePuppet/PuppetMaster) verified 0% SpiritSilk drop in 20m live audit; source SpiritSilk via proactive Merchant restock visits instead!
+    -- SpiritSilk (PuppetHollow: CorpsePuppet/PuppetMaster) farmed with Fortune Set + DropLuck Relics + Original Form FloatingSword!
+    if silk < 12 then
+        push("SpiritSilk", silk, FORGE_STOCKPILE_TARGETS.SpiritSilk, 200, "PuppetHollow")
+    else
+        push("SpiritSilk", silk, FORGE_STOCKPILE_TARGETS.SpiritSilk, 130, "PuppetHollow")
+    end
     if wood < 4 then
         push("SpiritWood", wood, FORGE_STOCKPILE_TARGETS.SpiritWood, 170, "SpiritTrees")
     else
@@ -15845,6 +15927,7 @@ local function farmSpiritSilk(targetCount, maxDurationSec, allowWhenPaused)
     end
     if not enterPuppetHollowFast(stopFn) then return false end
     equipBestGearSet("Fortune", false)
+    pcall(autoEquipBestRelics, "DropLuck", false)
     local gEnv = getgenv and getgenv().__TocEnv
     local fightFn = gEnv and gEnv.fightMobs
     if not fightFn then return false end
@@ -15858,13 +15941,15 @@ local function farmSpiritSilk(targetCount, maxDurationSec, allowWhenPaused)
             mobs = { "PuppetMaster", "CorpsePuppet" },
             inCave = true,
             gearSet = "Fortune",
+            preferOrigSword = true,
             targetPosition = PUPPET_HOLLOW_POS,
-            scoreFn = function(m)
+            scoreFn = function(m, d)
+                local dist = tonumber(d) or 0
                 local mid = tostring(m:GetAttribute("MobId") or m.Name)
-                if mid == "PuppetMaster" then return 1000 end
+                if mid == "PuppetMaster" then return dist - 500 end
                 local mp = getMobPos(m)
-                if mp and (mp - PUPPET_HOLLOW_POS).Magnitude <= 140 then return 600 end
-                return 200
+                if mp and (mp - PUPPET_HOLLOW_POS).Magnitude <= 150 then return dist - 100 end
+                return dist + 200
             end,
             text = string.format("Farming SpiritSilk (%d/%d) [Fortune Set]", curSilk, targetCount),
         }, function()
@@ -15902,6 +15987,7 @@ local function farmBeastHide(targetCount, maxDurationSec, allowWhenPaused)
     end
     if isInCaveNow() and not ensureCaveState(false, stopFn) then return false end
     equipBestGearSet("Fortune", false)
+    pcall(autoEquipBestRelics, "DropLuck", false)
     local gEnv = getgenv and getgenv().__TocEnv
     local fightFn = gEnv and gEnv.fightMobs
     if not fightFn then return false end
@@ -15914,6 +16000,7 @@ local function farmBeastHide(targetCount, maxDurationSec, allowWhenPaused)
             mobs = { "SpiritWolf" },
             inCave = false,
             gearSet = "Fortune",
+            preferOrigSword = true,
             targetPosition = BEAST_HIDE_FARM_POS,
             text = string.format("Farming BeastHide (%d/%d) [Fortune Set]", curHide, targetCount),
         }, function()
