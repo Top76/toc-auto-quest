@@ -200,13 +200,15 @@ d.curPhase=ph
 d.curPhaseAt=now
 end local _,hum,hrp=getChar()if state.autoDiagLog~=false and state.autoQuest and hrp and hum and hum.Health>0
 and not isActivelyTraining()and not isInTrialOrBreakthrough()and lp:GetAttribute("CurrentTrainingStation")==nil then local stL=tostring(state.statusText or ""):lower()local isMovingIntent=(not stL:find("fast travel ready",1,true))and(stL:find("heading")or stL:find("moving")or stL:find("entering")or stL:find("returning")or stL:find("visiting")or stL:find("shrine")or stL:find("crossing"))if isMovingIntent then
-if not d.lastPos or(hrp.Position-d.lastPos).Magnitude>=2.5 then
+if not d.wasMovingIntent or not d.lastPos or(hrp.Position-d.lastPos).Magnitude>=2.5 then
 d.lastPos=hrp.Position
 d.stillSince=now
 elseif now-(d.stillSince or now)>=6.0 and now-(d.lastIdleLog or 0)>=8.0 then
 d.lastIdleLog=now
 diagLog("MOVE","IDLE_STALL",{pos=hrp.Position,stillSec=math.floor((now-d.stillSince)*10)/10,status=tostring(state.statusText or ""),})end
+d.wasMovingIntent=true
 else
+d.wasMovingIntent=false
 d.lastPos=hrp.Position
 d.stillSince=now
 end

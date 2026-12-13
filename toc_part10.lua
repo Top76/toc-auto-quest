@@ -693,7 +693,177 @@ if didRefine then
 pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
 return didRefine
 end
-E.BIS_GEAR_SETS,E.BIS_SET_ORDER,E.BIS_SLOTS,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear=BIS_GEAR_SETS,BIS_SET_ORDER,BIS_SLOTS,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear
-E.ensureBestPickaxe,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary,E.getForgeGradeMap,E.getQualityRank,E.getQuestById=ensureBestPickaxe,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary,getForgeGradeMap,getQualityRank,getQuestById
-E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refineBiSItem,E.refreshForgeSnap,E.runAutoMining=getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refineBiSItem,refreshForgeSnap,runAutoMining
-E.salvageRedundantGear,E.scoreItemForSet,E.tryUseBossSummonTickets,E.unpackRemoteOk=salvageRedundantGear,scoreItemForSet,tryUseBossSummonTickets,unpackRemoteOk
+local function runForgeUpgradeCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoForge and not state.autoBiSForge)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end
+if allowWhenPaused then state._manualU1Task=true end local snap=refreshForgeSnap()if not snap then
+if allowWhenPaused then state._manualU1Task=nil end
+return false
+end
+state._forgeSnapAt=os.clock()local mats=type(snap.materials)=="table"and snap.materials or{}local fcMod=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")local okFC,FC=pcall(function()return fcMod and require(fcMod)end)if not okFC or type(FC)~="table"then
+if allowWhenPaused then state._manualU1Task=nil end
+return false
+end local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local gradeIdxById=getForgeGradeMap(FC)local hasJadePick=(state._miningSnap and type(state._miningSnap.owned)=="table"and state._miningSnap.owned.JadeDragon==true)or(tonumber(lp:GetAttribute("MinerPickTier"))or 0)>=3
+if not hasJadePick and(state.autoBuyJadePick or state.autoBiSForge)then local ms=ensureBestPickaxe()hasJadePick=(ms and type(ms.owned)=="table"and ms.owned.JadeDragon==true)or(tonumber(lp:GetAttribute("MinerPickTier"))or 0)>=3
+end local minSmeltGrade=(qR>=11)and 6 or math.max(1,math.min(5,math.floor((qR+1)/2)))local canSmelt=false local coal=tonumber(mats.SpiritCoal)or 0
+if coal>=1 then
+for _,g in ipairs(FC.Grades or{})do
+if(g.index or 0)>=minSmeltGrade and(tonumber(mats[g.ore])or 0)>=3 then
+canSmelt=true
+break
+end
+end
+end local function hasMatsForRecipe(kDef,g,curMats)for _,req in ipairs(kDef.recipe or{})do local mName=req[1]if mName=="ingot"then mName=g.ingot
+elseif mName=="catalyst"then mName=g.catalyst end
+if mName and(tonumber(curMats[mName])or 0)<(tonumber(req[2])or 1)then
+return false
+end
+end
+for _,ex in ipairs(g.extra or{})do
+if(tonumber(curMats[ex[1]])or 0)<(tonumber(ex[2])or 1)then
+return false
+end
+end
+return true
+end local function computeWantedCrafts(curSnap,curMats)local list={}if state.autoBiSForge then local targetGradeIdx=(qR>=11)and 6 or math.min(#(FC.Grades or{}),math.max(1,math.floor((qR+1)/2)))local targetG=FC.Grades and FC.Grades[targetGradeIdx]if not targetG then return list end
+for _,setKey in ipairs(BIS_SET_ORDER)do local setDef=BIS_GEAR_SETS[setKey]if targetGradeIdx>=(setDef.minGrade or 1)then
+for _,slotName in ipairs(BIS_SLOTS)do local wantRune=setDef[slotName]local kindId=(slotName=="Weapon")and((setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger")or slotName local kDef=FC.KindById and FC.KindById[kindId]if kDef then local hasFlawlessTarget=false
+for _,it in ipairs((curSnap and curSnap.items)or{})do
+if type(it)=="table"and it.slot==slotName then local gNum=gradeIdxById[it.grade]or tonumber(it.grade)or 0 local qNum=getQualityRank(it.quality)if gNum>=targetGradeIdx and qNum>=5 and it.rune==wantRune then
+hasFlawlessTarget=true
+break
+end
+end
+end
+if not hasFlawlessTarget and hasMatsForRecipe(kDef,targetG,curMats)then
+table.insert(list,{kind=kDef.id,slot=kDef.slot,grade=targetG.id,gradeIdx=targetG.index,rune=wantRune,setKey=setKey})if #list>=3 then return list end
+end
+end
+end
+end
+end
+return list
+end local slotKinds={"Helm","Body","Bracers","Boots",state.combatWeaponKind or "Sword"}local eqBySlot={}for _,it in ipairs((curSnap and curSnap.items)or{})do
+if type(it)=="table"and it.equipped and it.slot then eqBySlot[it.slot]=it end
+end
+for _,kId in ipairs(slotKinds)do local kDef=FC.KindById and FC.KindById[kId]if kDef then local curEq=eqBySlot[kDef.slot]local curG=(curEq and(gradeIdxById[curEq.grade]or tonumber(curEq.grade)))or 0 local bestG=nil
+for gi =#FC.Grades,curG+1,-1 do local g=FC.Grades[gi]if qR>=(g.realm or 1)and hasMatsForRecipe(kDef,g,curMats)then
+bestG=g;break
+end
+end
+if bestG then
+table.insert(list,{kind=kDef.id,slot=kDef.slot,grade=bestG.id,gradeIdx=bestG.index})end
+end
+end
+return list
+end local didEquipAny=false
+if state.autoBiSForge then
+didEquipAny=equipBestGearSet(state._activeGearSet or "Combat",true)snap=state._forgeSnap or snap
+else local eqCur,bestOwned={},{}for _,it in ipairs(snap.items or{})do
+if type(it)=="table"and it.slot then local gNum=gradeIdxById[it.grade]or tonumber(it.grade)or 0
+if it.equipped then eqCur[it.slot]=math.max(eqCur[it.slot]or 0,gNum)end
+if not bestOwned[it.slot]or gNum>bestOwned[it.slot].g then
+bestOwned[it.slot]={g=gNum,uid=it.uid}end
+end
+end
+for slotName,best in pairs(bestOwned)do
+if best.uid and best.g>(eqCur[slotName]or 0)then
+if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",best.uid))then didEquipAny=true end
+end
+end
+if didEquipAny then snap=refreshForgeSnap()or snap end
+end local wantedCrafts=computeWantedCrafts(snap,mats)local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and #snap.items>=28 local hasRefineCand=false
+if state.autoBiSForge and(tonumber(mats.TemperingStone)or 0)>0 and type(snap.items)=="table"then local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(mats.TemperingStone)or 0
+for _,setKey in ipairs(BIS_SET_ORDER)do
+for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
+for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeIdxById)if sc>bestSc then bestSc=sc;bestIt=it end
+end
+end
+if bestIt then local gN=gradeIdxById[bestIt.grade]or tonumber(bestIt.grade)or 0 local qN=getQualityRank(bestIt.quality)local curRef=tonumber(bestIt.refine)or 0 local isCF=(gN>=6 and qN>=5)local tgtRef=isCF and 10 or(tempSt>=20 and 6 or 3)if curRef<tgtRef then
+if curRef<7 or(isCF and hasJadePick and curJade>=12)then
+hasRefineCand=true
+break
+end
+end
+end
+end
+if hasRefineCand then break end
+end
+end
+if not canSmelt and #wantedCrafts==0 and not needsSalvage and not hasRefineCand then
+if didEquipAny then getUpdate1Snapshot(true)end
+if allowWhenPaused then state._manualU1Task=nil end
+return didEquipAny
+end
+if not ensureSmithyState(true)then
+if allowWhenPaused then state._manualU1Task=nil end
+return didEquipAny
+end local didAny=didEquipAny
+if canSmelt then
+travelTo(SMITHY_FURNACE_POS+Vector3.new(0,1.5,2.5))local fChk=refreshForgeSnap()if not(fChk and fChk.atFurnace==true)then local fp=findSmithyPrompt("Furnace")if fp then triggerPrompt(fp);task.wait(0.2)end
+end
+for gi =#FC.Grades,minSmeltGrade,-1 do local g=FC.Grades[gi]local oreCnt=tonumber(mats[g.ore])or 0 local coalCnt=tonumber(mats.SpiritCoal)or 0 local makeN=math.min(math.floor(oreCnt/3),coalCnt,50)if makeN>0 then
+state.statusText=string.format("Smelting %dx %s...",makeN,g.ingot)local rOk,sT1,_,sT2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Smelt",g.index,makeN))if rOk then
+didAny=true local fullSm=pickForgeSnap(sT1,sT2)if fullSm then
+state._forgeSnap=fullSm;snap=fullSm;mats=fullSm.materials or mats
+else local refS=refreshForgeSnap()if refS then snap=refS;mats=refS.materials or mats end
+end
+end
+end
+end
+wantedCrafts=computeWantedCrafts(snap,mats)end
+if #wantedCrafts>0 or needsSalvage or hasRefineCand then
+travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))local aChk=refreshForgeSnap()if not(aChk and aChk.atAnvil==true)then local ap=findSmithyPrompt("Anvil")if ap then triggerPrompt(ap);task.wait(0.25)end
+aChk=refreshForgeSnap()end
+snap=aChk or snap
+mats=(snap and snap.materials)or mats
+if state.autoSalvageTrash and snap and snap.atAnvil==true and #(snap.items or{})>=26 then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
+didAny=true
+snap=refreshForgeSnap()or snap
+mats=(snap and snap.materials)or mats
+wantedCrafts=computeWantedCrafts(snap,mats)end
+end local presetMap=RUNE_BY_PRESET_SLOT[state.forgeRunePreset or "Balanced"]or RUNE_BY_PRESET_SLOT.Balanced
+for _,cw in ipairs(wantedCrafts)do
+if not state.running then break end
+if #(snap and snap.items or{})>=39 and state.autoSalvageTrash then
+salvageRedundantGear(snap,gradeIdxById)snap=refreshForgeSnap()or snap
+end
+if #(snap and snap.items or{})>=40 then break end local runeId=cw.rune or presetMap[cw.slot]or "Health"if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,cw.kind)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,runeId)and runeId~="SoulEssence"then
+runeId=allowed[1]end
+end
+state.statusText=string.format("Forging %s %s (%s)...",cw.grade,cw.kind,runeId)local bOk,workRes,_,bSnap=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Begin",cw.kind,cw.gradeIdx,runeId))if bOk then
+if type(workRes)=="table"and workRes.mode=="Work"then
+playForgeWorkSession(workRes)else local bFull=pickForgeSnap(workRes,bSnap)if bFull then state._forgeSnap=bFull end
+end
+didAny=true
+snap=refreshForgeSnap()or state._forgeSnap
+mats=(snap and snap.materials)or mats
+end
+end
+if snap and type(snap.items)=="table"and(tonumber(mats.TemperingStone)or 0)>0 then local refinedSet={}for _,setKey in ipairs(BIS_SET_ORDER)do
+for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
+for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeIdxById)if sc>bestSc then bestSc=sc;bestIt=it end
+end
+end
+if bestIt and bestIt.uid and not refinedSet[bestIt.uid]then
+refinedSet[bestIt.uid]=true
+if refineBiSItem(bestIt,hasJadePick,gradeIdxById,mats)then
+didAny=true
+snap=refreshForgeSnap()or snap
+mats=(snap and snap.materials)or mats
+end
+end
+end
+end
+end
+if state.autoSalvageTrash and snap and snap.atAnvil==true then local scnt2=salvageRedundantGear(snap,gradeIdxById)if scnt2>0 then didAny=true end
+end
+end
+if state.autoBiSForge then
+equipBestGearSet(state._activeGearSet or "Combat",true)end
+ensureSmithyState(false)getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
+return didAny
+end
+E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary
+E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap,E.runAutoMining=getQuestById,getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refreshForgeSnap,runAutoMining
+E.runForgeUpgradeCycle,E.tryUseBossSummonTickets,E.unpackRemoteOk=runForgeUpgradeCycle,tryUseBossSummonTickets,unpackRemoteOk

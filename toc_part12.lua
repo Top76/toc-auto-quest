@@ -4,10 +4,10 @@ local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,autoCombineMa
 local autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests=E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests
 local ensureBossFilterDefaults,ensureFlight,ensurePillBuff,equipBestGearSet,farmStonesForManual,fightMobs,fmtMult,getBiSProgressSummary,getBreakthroughInfoCached,getChar=E.ensureBossFilterDefaults,E.ensureFlight,E.ensurePillBuff,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.fmtMult,E.getBiSProgressSummary,E.getBreakthroughInfoCached,E.getChar
 local getMobPos,getQuestById,getQuestStateCached,getReplayCount,getUnlockedStations,getUpdate1Snapshot,grindPathAndLaw,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops=E.getMobPos,E.getQuestById,E.getQuestStateCached,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops
-local isActivelyTraining,isBossSelected,isFallenRiftOpenNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm=E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm
-local processQuest,recoverForBoss,rescueIfUnderground,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle=E.processQuest,E.recoverForBoss,E.rescueIfUnderground,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle
-local runWinterFortuneCycle,safeInvoke,saveUserSettings,scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state,stepSoulProjection,syncAutoPausePills,toVec3=E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state,E.stepSoulProjection,E.syncAutoPausePills,E.toVec3
-local touchLoopBeat,trainAtStation,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.touchLoopBeat,E.trainAtStation,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
+local isActivelyTraining,isBossSelected,isFallenRiftOpenNow,isInTrialOrBreakthrough,isSoulNightWorkReady,leaveStation,loadUserSettings,lp,maybeMeasureStele,needsHeavensBlessing=E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow,E.isInTrialOrBreakthrough,E.isSoulNightWorkReady,E.leaveStation,E.loadUserSettings,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing
+local pickFastestStatToFarm,processQuest,recoverForBoss,rescueIfUnderground,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer=E.pickFastestStatToFarm,E.processQuest,E.recoverForBoss,E.rescueIfUnderground,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer
+local runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke,saveUserSettings,scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state,stepSoulProjection,syncAutoPausePills=E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state,E.stepSoulProjection,E.syncAutoPausePills
+local toVec3,touchLoopBeat,trainAtStation,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.toVec3,E.touchLoopBeat,E.trainAtStation,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
 local function createGui()local parentGui=(gethui and gethui())or CoreGui local existing=parentGui:FindFirstChild("TocAutoQuestGui")if existing then existing:Destroy()end local sg=Instance.new("ScreenGui")sg.Name="TocAutoQuestGui"sg.ResetOnSpawn=false
 sg.ZIndexBehavior=Enum.ZIndexBehavior.Sibling local okP=pcall(function()sg.Parent=parentGui end)if not okP or not sg.Parent then
 parentGui=lp:WaitForChild("PlayerGui")local ex2=parentGui:FindFirstChild("TocAutoQuestGui")if ex2 then ex2:Destroy()end
@@ -403,6 +403,8 @@ if state.autoWinterFortune and not state.bossRecovery and not isInTrialOrBreakth
 pcall(runWinterFortuneCycle,false)end
 if urgentBoss then
 pcall(huntOpBossDrops,nil,gateGrindActive)end
+if state.autoSoulCultivation and not state.bossRecovery and not isInTrialOrBreakthrough()and isSoulNightWorkReady and isSoulNightWorkReady()then
+pcall(runSoulCultivationCycle,false)end
 if state.autoBossReplays and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()then
 pcall(runBossReplays,false)end
 if state.autoChests and not gateGrindActive and not state.bossRecovery and not isInTrialOrBreakthrough()and(urgentChest or hasReadyMapChest(true,false,nil,true))then
@@ -445,8 +447,7 @@ if not didPathGrind and(state.autoForge or state.autoBiSForge)and os.clock()-(st
 state.lastForgeCheck=os.clock()local okF,fRes=pcall(runForgeUpgradeCycle)didMineOrForge=didMineOrForge or(okF and fRes==true)end
 if not didPathGrind and not didMineOrForge and not state.bossRecovery and state.autoGatherForgeMats and os.clock()-(state.lastForgeMatGatherCheck or 0)>=20 then
 state.lastForgeMatGatherCheck=os.clock()local okG,gRes=pcall(runForgeMatGatherCycle,false)didMineOrForge=didMineOrForge or(okG and gRes==true)end local didSoulCult=false
-if not didPathGrind and not didMineOrForge and not state.bossRecovery and state.autoSoulCultivation and os.clock()-(state.lastSoulCultCheck or 0)>=30 then
-state.lastSoulCultCheck=os.clock()local okS,sRes=pcall(runSoulCultivationCycle,false)didSoulCult=okS and sRes==true
+if not didPathGrind and not didMineOrForge and not state.bossRecovery and state.autoSoulCultivation and os.clock()-(state.lastSoulCultCheck or 0)>=30 then local okS,sRes=pcall(runSoulCultivationCycle,false)didSoulCult=okS and sRes==true
 end local huntedBoss=false
 if not didPathGrind and not didSoulCult and state.autoBossHunt and hasReadyOpBossHunt(false)then local huntOk,huntResult=pcall(huntOpBossDrops)huntedBoss=huntOk and huntResult==true
 end

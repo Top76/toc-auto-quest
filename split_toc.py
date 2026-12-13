@@ -15,7 +15,7 @@ markers = [
     "\nlocal function talkToNpc(",
     "\nlocal function gatherHerbs(",
     "\nlocal function isObjComplete(",
-    "\nlocal function runForgeUpgradeCycle(",
+    "\nlocal function gatherSpiritWood(",
     "\nlocal function createGui(",
 ]
 idx = [src.find(m) for m in markers]
@@ -33,6 +33,7 @@ DYNAMIC_EXPORTS = {
     "runAutoMining", "runForgeUpgradeCycle", "checkAndMendGear",
     "stepSoulProjection", "getUpdate1Snapshot", "gatherSpiritWood", "ensurePathWeaponReady",
     "equipBestGearSet", "getBiSProgressSummary", "isFallenRiftOpenNow", "getFallenRiftClockInfo", "getDropNeedSnapshot",
+    "isSoulNightNow", "isSoulNightWorkReady",
     "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "runSoulCultivationCycle",
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
