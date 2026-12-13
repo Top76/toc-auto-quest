@@ -180,7 +180,7 @@ local state = {
     ghostMarketAllowDemonic = (_prevSt and _prevSt.ghostMarketAllowDemonic == true) or false,
     autoWinterFortune = (_prevSt and _prevSt.autoWinterFortune == true) or false,
     autoSectShop = (_prevSt and _prevSt.autoSectShop == true) or false,
-    autoFallenRift = (_prevSt and _prevSt.autoFallenRift == true) or false,
+    autoFallenRift = (_prevSt == nil) and true or (_prevSt.autoFallenRift == true),
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
     autoVoidTear = not (_prevSt and _prevSt.autoVoidTear == false),
     autoRelics = not (_prevSt and _prevSt.autoRelics == false),
@@ -907,8 +907,10 @@ local function isInsideSectHall(v)
 end
 
 local function isInCaveNow()
-    if lp:GetAttribute("InCave") == true then return true end
+    if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrp = getChar()
+    if hrp and hrp.Position.X > 14000 then return false end
+    if lp:GetAttribute("InCave") == true then return true end
     return hrp ~= nil and hrp.Position.X < -10000 and ProximityPromptService.Enabled and not hrp.Anchored
 end
 
@@ -3686,7 +3688,10 @@ end
 
 local function tryVoidTearFastTravel(dest, stopCond)
     if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
-    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return false end
+    if dest and dest.X > 14000 then return false end
+    local _, _, _rHrp = getChar()
+    if _rHrp and _rHrp.Position.X > 14000 then return false end
     local destInYS = isYellowSpringsPos(dest)
     if isInCaveNow() or (isCavePos(dest) and not destInYS) then return false end
     local vtRem = R.VoidTear or Remotes:FindFirstChild("VoidTear")
@@ -3771,7 +3776,10 @@ local function tryShrineFastTravel(dest, stopCond)
     local wantCombo = state.comboShrineTargetId
     state.comboShrineTargetId = nil
     if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return false end
+    if dest and dest.X > 14000 then return false end
+    local _, _, _sHrp = getChar()
+    if _sHrp and _sHrp.Position.X > 14000 then return false end
     if lp:GetAttribute("ShrinesTaught") ~= true then return false end
     local actR = R.ShrineAction or Remotes:FindFirstChild("ShrineAction")
     if not actR then return false end
@@ -4200,7 +4208,14 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         end
     end
 
-    if not isInCaveNow() then
+    local startInRift = (lp:GetAttribute("InFallenRift") == true) or (hrp.Position.X > 14000)
+    local destInRift = (dest.X > 14000)
+    if startInRift ~= destInRift then
+        state.statusText = "Blocked cross-rift travel"
+        return false
+    end
+    local inRiftTravel = startInRift and destInRift
+    if not isInCaveNow() and not inRiftTravel then
         local flatR = Vector2.new(dest.X - WORLD_CENTER.X, dest.Z - WORLD_CENTER.Z).Magnitude
         local statsF = lp:FindFirstChild("Stats")
         local qR = statsF and statsF:FindFirstChild("QiRealm") and statsF.QiRealm.Value or 0
@@ -4216,7 +4231,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
         return true
     end
-    if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then
+    if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then
         local vtFn = tryVoidTearFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)
         local ftFn = tryShrineFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)
         if vtFn and vtFn(dest, stopCond) then
@@ -7073,7 +7088,7 @@ local function hasAffordableManualUpgrade()
 end
 
 local function checkMerchantForManuals(forceVisit)
-    if (not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats) or isInTrialOrBreakthrough() then return end
+    if (not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats) or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and lp.Stats.SpiritStones.Value or 0
     if stones < 20000 then return end
 
@@ -9278,15 +9293,17 @@ end
 local BOSS_DROP_DEFS = {
     {mob = "HeartDemon", name = "Heart Demon", tier = "SuperBoss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-1712, 152, -386), titles = {"UnshakenDaoHeart"}, skills = {"RiftSlash", "DharmaAvatar", "RiftTear"}, blood = {"HeartDemon", "WhiteTiger", "AzureDragon"}, relics = {"HeartDemonMirror", "DaoHeartLotus"}},
     {mob = "AzureDragon", name = "Qinglong, Azure Dragon", tier = "SuperBoss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1002, 94, -60), titles = {"AzureDragonSlayer"}, skills = {"HeavenlyThunder", "AzureSword"}, blood = {"AzureDragon", "VermillionBird"}, relics = {"AzureDragonPearl", "ReverseDragonScale"}},
-    {mob = "YanluoKing", name = "Yanluo, King of Ten Courts", tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-25380, 524, 703), summonKey = "NineBendsGrotto/YanluoKingSpawn", relics = {"JudgesBrush", "LifeDeathLedger"}},
-    {mob = "SwordPatriarch", name = "Zhenyu, Sword Patriarch", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1000, 93, -124), blood = {"Celestial", "AzureDragon", "WhiteTiger", "VermillionBird"}},
+    {mob = "YanluoKing", name = "Yanluo, King of Ten Courts", tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-25420, 524, 480), summonKey = "NineBendsGrotto/YanluoKingSpawn", skills = {"BonePatriarchPalm", "SoulReap"}, relics = {"JudgesBrush", "LifeDeathLedger"}},
+    {mob = "SwordPatriarch", name = "Zhenyu, Sword Patriarch", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1000, 93, -124), skills = {"FloatingSword"}, blood = {"Celestial", "AzureDragon", "WhiteTiger", "VermillionBird"}},
     {mob = "PuppetMaster", name = "Puppet Master", tier = "Boss", cave = true, wardBoss = true, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-24790, 509, 1270), titles = {"PuppetBreaker"}},
     {mob = "Xuemang", name = "Canglan, Sea Serpent", variants = {"SeaSerpent"}, tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-24470, 518, 250), titles = {"BloodMistSlayer"}, blood = {"BloodMistPython", "VermillionBird", "TideStalker"}},
     {mob = "SwordMasterBao", name = "Swordmaster, Bao", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1236, 232, -232), titles = {"SwordHeart"}, blood = {"WhiteTiger", "Celestial", "NineTailedFox"}},
+    {mob = "WhiteImpermanence", name = "White Impermanence, Xie Bi'an", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 30, fallbackPos = Vector3.new(-25385, 526, 650), titles = {"Impermanence"}},
+    {mob = "BlackImpermanence", name = "Black Impermanence, Fan Wujiu", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 30, fallbackPos = Vector3.new(-25375, 526, 650), titles = {"Impermanence"}},
     {mob = "TideStalker", name = "Tide Stalker", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-23770, 532, 700), titles = {"TideWalker"}, blood = {"TideStalker"}},
     {mob = "GiftedSwordDisciple", name = "Gifted Sword Disciple", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(1001, 108, 108), titles = {"SwordHeart"}, blood = {"Celestial"}},
     {mob = "BloodMistPython", name = "Blood Mist Python", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-23355, 556, 490), blood = {"BloodMistPython"}},
-    {mob = "SpiritWolf", name = "Corrupted Sword Wolf", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-1006, 66, 275), blood = {"SpiritWolf", "NineTailedFox"}},
+    {mob = "SpiritWolf", name = "Corrupted Sword Wolf", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-1006, 66, 275), titles = {"LoneWolf"}, blood = {"SpiritWolf", "NineTailedFox"}},
     {mob = "RogueSectLeader", name = "Rogue Sect Leader", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-214, 103, -334), onlyMissing = true, blood = {"HeartDemon"}},
     {mob = "BanditBossZheng", name = "Bandit Boss, Zheng", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(14, 115, -203), onlyMissing = true, titles = {"BanditKing"}, blood = {"SpiritWolf"}},
 }
@@ -9332,17 +9349,31 @@ local function getDropNeedSnapshot()
         end
     end
     local relicsOwned = {}
-    local rcMod = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")
-    if rcMod then
-        local okR, rc = pcall(require, rcMod)
-        if okR and type(rc) == "table" and type(rc.ownedIds) == "function" then
-            local okO, ids = pcall(rc.ownedIds, lp)
-            if okO and type(ids) == "table" then
-                for _, rid in ipairs(ids) do relicsOwned[tostring(rid)] = true end
+    local ownedStr = lp:GetAttribute("RelicsOwned")
+    if type(ownedStr) == "string" and ownedStr ~= "" then
+        local rcMod = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")
+        if rcMod then
+            local okR, rc = pcall(require, rcMod)
+            if okR and type(rc) == "table" and type(rc.ownedIds) == "function" then
+                local okO, ids = pcall(rc.ownedIds, ownedStr)
+                if okO and type(ids) == "table" then
+                    for _, rid in ipairs(ids) do relicsOwned[tostring(rid)] = true end
+                end
             end
+        end
+        for tok in ownedStr:gmatch("[^,%s]+") do
+            if tok ~= "" then relicsOwned[tok] = true end
         end
     end
     snap.relics = relicsOwned
+    local bpRaw = lp:GetAttribute("BossPity")
+    if type(bpRaw) == "string" and bpRaw ~= "" then
+        local okP, bp = pcall(function() return HttpService:JSONDecode(bpRaw) end)
+        if okP and type(bp) == "table" then
+            snap.pityOwned = type(bp.o) == "table" and bp.o or {}
+            snap.pityCounts = type(bp.b) == "table" and bp.b or {}
+        end
+    end
     state.dropNeedSnap = snap
     return snap
 end
@@ -10619,6 +10650,12 @@ local function trainAtStation(statType, filterSet, markerPath, stopCond, targetP
             ensurePillBuff(statCap)
         end
         if nowT - mountedAt >= 0.8 then
+            if state.autoFallenRift and nowT - lastUrgentBossChk >= 1.2 then
+                local gEnvR = getgenv and getgenv().__TocEnv
+                if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow() then
+                    break
+                end
+            end
             if state.autoBossHunt and (state._bossSpawnDirty or nowT - lastUrgentBossChk >= 1.2) then
                 state._bossSpawnDirty = false
                 lastUrgentBossChk = nowT
@@ -10951,6 +10988,12 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
             ensurePillBuff(statCap)
         end
         if nowT - mountedAt >= 0.8 then
+            if state.autoFallenRift and nowT - lastUrgentBossChk >= 1.2 then
+                local gEnvR = getgenv and getgenv().__TocEnv
+                if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow() then
+                    break
+                end
+            end
             if state.autoBossHunt and (state._bossSpawnDirty or nowT - lastUrgentBossChk >= 1.2) then
                 state._bossSpawnDirty = false
                 lastUrgentBossChk = nowT
@@ -11542,8 +11585,10 @@ local SAFEZONE_SHRINE_POS = Vector3.new(1269, 96, -16)
 
 local function evadeLethalBossIfNeeded(curMob, opts)
     if not state.running or state.evadingDanger or isInTrialOrBreakthrough() then return false end
+    if lp:GetAttribute("InFallenRift") == true then return false end
     local _, hm, hrp = getChar()
     if not hrp or not hm or hm.Health <= 0 then return false end
+    if hrp.Position.X > 14000 then return false end
     local now = os.clock()
     local travelChk = opts and opts.travelCheck
     local trainingChk = opts and opts.training
@@ -11694,6 +11739,9 @@ local function isWardBreakerFor(wardedMob, wardPos, cand)
     local spName = tostring(cand:GetAttribute("MobSpawnName") or "")
     local mId = tostring(cand:GetAttribute("MobId") or "")
     local cp = getMobPos(cand)
+    if tostring(wardedMob:GetAttribute("MobId") or "") == "FallenImmortalAscendant" then
+        return mId == "AscendantBoundHeart"
+    end
     if wardedMob:GetAttribute("WorldInheritanceGuard") ~= nil or cand:GetAttribute("WorldInheritanceGuard") ~= nil then
         return cand:GetAttribute("WorldInheritanceGuard") ~= nil and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 135
     end
@@ -12388,7 +12436,7 @@ local function fightMobs(obj, stopCond, questId)
     end
 
     local fallbackPos = resolveMobFallback(obj, wantCave)
-    if not wantCave then
+    if not wantCave and lp:GetAttribute("InFallenRift") ~= true then
         autoSaveNearestShrine(fallbackPos, 850)
     end
 
@@ -12455,7 +12503,12 @@ local function fightMobs(obj, stopCond, questId)
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             local _, readyHum = getChar()
             local bossFight = isBossMob(mob, mHum, readyHum)
-            local ready, reason, reasonCode = combatReadiness(mob, readyHum, questId)
+            local ready, reason, reasonCode
+            if obj.ignoreReadiness == true then
+                ready = true
+            else
+                ready, reason, reasonCode = combatReadiness(mob, readyHum, questId)
+            end
             if not ready then
                 stopCombatBuffs()
                 state.statusText = reason
@@ -15382,129 +15435,220 @@ local FALLEN_RIFT_MOBS = {
 }
 
 local function isInFallenRiftNow()
+    if lp:GetAttribute("InFallenRift") == true then return true end
     local _, _, hrp = getChar()
     return hrp ~= nil and hrp.Position.X > 14000
 end
 
-local function findActiveFallenRiftFissure()
-    local w1 = workspace:FindFirstChild("World1")
-    local fr = w1 and w1:FindFirstChild("FallenRift")
-    local fis = fr and fr:FindFirstChild("Fissures")
-    if not fis then return nil end
-    for _, c in ipairs(fis:GetChildren()) do
-        local pr = c:FindFirstChildWhichIsA("ProximityPrompt", true)
-        if pr and pr.Enabled then
-            local pos = nil
-            pcall(function() pos = c:IsA("BasePart") and c.Position or c:GetPivot().Position end)
-            if pos then return pr, pos end
+local function getFallenRiftClockInfo()
+    local srvNow = workspace:GetServerTimeNow()
+    local phase = tostring(workspace:GetAttribute("FallenRiftPhase") or "")
+    local opensAt = tonumber(workspace:GetAttribute("FallenRiftOpensAt")) or 0
+    local closesAt = tonumber(workspace:GetAttribute("FallenRiftClosesAt")) or 0
+    if phase == "" then
+        local frMod = ReplicatedStorage:FindFirstChild("FallenRift") and ReplicatedStorage.FallenRift:FindFirstChild("FallenRiftConfig")
+        if frMod then
+            local okC, cfg = pcall(require, frMod)
+            if okC and type(cfg) == "table" and type(cfg.clock) == "function" then
+                local okT, p, t1, t2 = pcall(cfg.clock, srvNow)
+                if okT and type(p) == "string" then
+                    phase = p
+                    if p == "Open" then
+                        closesAt = tonumber(t1) or closesAt
+                    else
+                        opensAt = tonumber(t1) or opensAt
+                        closesAt = tonumber(t2) or closesAt
+                    end
+                end
+            end
         end
     end
-    return nil
+    local isOpen = (phase == "Open")
+    return {
+        phase = phase ~= "" and phase or "Closed",
+        open = isOpen,
+        opensIn = (not isOpen and opensAt > srvNow) and math.max(0, math.floor(opensAt - srvNow)) or 0,
+        closesIn = (isOpen and closesAt > srvNow) and math.max(0, math.floor(closesAt - srvNow)) or 0,
+    }
 end
 
 isFallenRiftOpenNow = function()
     if lp:GetAttribute("FallenRiftEligible") ~= true then return false end
     if isInFallenRiftNow() then return true end
-    local pr = findActiveFallenRiftFissure()
-    return pr ~= nil
+    return getFallenRiftClockInfo().open == true
+end
+
+local function hasLiveFallenRiftBoss()
+    local w1 = workspace:FindFirstChild("World1")
+    local am = w1 and w1:FindFirstChild("MobSpawns") and w1.MobSpawns:FindFirstChild("ActiveMobs")
+    if not am then return false, nil end
+    local bestPri, bestId = 0, nil
+    for _, m in ipairs(am:GetChildren()) do
+        local mid = tostring(m:GetAttribute("MobId") or "")
+        local pri = (mid == "AscendantBoundHeart" and 3)
+            or (mid == "FallenImmortalAscendant" and 2)
+            or (mid == "FallenImmortalGeneral" and 1) or 0
+        if pri > bestPri then
+            local mh = m:FindFirstChildOfClass("Humanoid")
+            local mp = getMobPos(m)
+            if mh and mh.Health > 0 and mp and mp.X > 14000 then
+                bestPri = pri
+                bestId = mid
+            end
+        end
+    end
+    return bestPri > 0, bestId
 end
 
 local function runFallenRiftCycle(allowWhenPaused)
     if (not allowWhenPaused and not state.autoFallenRift) or isInTrialOrBreakthrough() then return false end
     if not isFallenRiftOpenNow() then return false end
     leaveStation()
+    if isFlyingNow() then pcall(ensureFlight, false) end
     equipBestGearSet("Combat", false)
     pcall(autoEquipBestRelics, "DropLuck", false)
 
+    -- Official instant entry from ANYWHERE via ReplicatedStorage.FallenRift.Request:InvokeServer("Enter")
     if not isInFallenRiftNow() then
-        local pr, fPos = findActiveFallenRiftFissure()
-        if not pr or not fPos then return false end
-        if isInCaveNow() then ensureCaveState(false) end
-        state.statusText = "Fallen Rift: Entering Fissure..."
-        if travelTo(fPos + Vector3.new(0, 2, -3)) then
-            triggerPrompt(pr)
+        local req = R.FallenRiftRequest or (ReplicatedStorage:FindFirstChild("FallenRift") and ReplicatedStorage.FallenRift:FindFirstChild("Request"))
+        if not req then return false end
+        state.statusText = "Fallen Rift: Crossing into Rift..."
+        for attempt = 1, 3 do
+            if not state.running or (not allowWhenPaused and not state.autoQuest) then return false end
+            if isInFallenRiftNow() then break end
+            local okE, r1, r2 = safeInvoke(req, 6.0, "Enter")
             local wt = os.clock()
-            while os.clock() - wt < 5 and not isInFallenRiftNow() and state.running do
+            while os.clock() - wt < 3.2 and not isInFallenRiftNow() and state.running do
+                touchLoopBeat()
                 task.wait(0.15)
+            end
+            if isInFallenRiftNow() then break end
+            -- Retry after brief pause if HURT_LOCK (4s) or cooldown prevented immediate entry
+            local msg = tostring(r2 or r1 or ""):lower()
+            if msg:find("closed") or msg:find("eligible") then break end
+            if attempt < 3 then
+                state.statusText = "Fallen Rift: Waiting hurt-lock to enter..."
+                task.wait(2.0)
             end
         end
         if not isInFallenRiftNow() then return false end
     end
 
     local didWork = false
-    local riftDeadline = os.clock() + 120
+    -- Stay for entire Rift window (900s) + Ascendant hold (240s) + afterFall (25s) until server returns us
+    local riftDeadline = os.clock() + 1200
+    local gEnv = getgenv and getgenv().__TocEnv
+    local fightFn = gEnv and gEnv.fightMobs
+
     while state.running and (allowWhenPaused or state.autoQuest) and isInFallenRiftNow() and os.clock() < riftDeadline do
         touchLoopBeat()
-        -- Priority 1: Mine any Tier 6 PrimordialChaosOre veins inside Fallen Rift
-        local minedChaos = false
-        local veinsF = workspace:FindFirstChild("StudioOnly_MiningVeins")
-        if veinsF and R.MiningRequest then
-            local bestV, bestD = nil, math.huge
-            local _, _, hrp = getChar()
-            for _, v in ipairs(veinsF:GetChildren()) do
-                local tier = tonumber(v:GetAttribute("Tier")) or 0
-                local left = tonumber(v:GetAttribute("Left")) or 0
-                local pr = v:FindFirstChildWhichIsA("ProximityPrompt", true)
-                if tier >= 6 and left > 0 and pr and pr.Enabled then
-                    local vp = v:IsA("BasePart") and v.Position or v:GetPivot().Position
-                    if vp.X > 14000 and hrp then
-                        local d = (vp - hrp.Position).Magnitude
-                        if d < bestD then bestD = d; bestV = { prompt = pr, pos = vp } end
-                    end
-                end
-            end
-            if bestV then
-                state.statusText = "Fallen Rift: Mining Primordial Chaos Ore..."
-                if travelTo(bestV.pos + Vector3.new(0, 1.5, -2.5)) then
-                    state._mineSession = nil
-                    triggerPrompt(bestV.prompt)
-                    local wtM = os.clock()
-                    while os.clock() - wtM < 3.0 and not state._mineSession and state.running do task.wait(0.05) end
-                    local ms = state._mineSession
-                    if ms and ms.session then
-                        for sIdx = (ms.index or 1), 5 do
-                            if not state.running or ms.ended then break end
-                            touchLoopBeat()
-                            local wt = ((sIdx == (ms.index or 1)) and (ms.lead or 0.9) or 1.0) + 0.8
-                            task.wait(wt)
-                            if ms.ended then break end
-                            pcall(function() R.MiningRequest:InvokeServer("Strike", ms.session, sIdx, 0.8) end)
-                        end
-                        minedChaos = true
-                        didWork = true
-                    end
-                end
-            end
-        end
+        local bossUp, bossId = hasLiveFallenRiftBoss()
 
-        -- Priority 2: Hunt FallenImmortal bosses & mobs (Ascendant > General > Commander > Warden > Guard)
-        if not minedChaos then
-            local gEnv = getgenv and getgenv().__TocEnv
-            local fightFn = gEnv and gEnv.fightMobs
-            if fightFn then
-                local fightEnd = os.clock() + 35
-                fightFn({
-                    mobs = FALLEN_RIFT_MOBS,
-                    targetPosition = FALLEN_RIFT_CENTER,
-                    gearSet = "Combat",
-                    text = "Fallen Rift: Hunting Fallen Immortals",
-                    scoreFn = function(m, d)
-                        local mid = tostring(m:GetAttribute("MobId") or m.Name)
-                        local dist = tonumber(d) or 0
-                        if mid == "AscendantBoundHeart" then return dist - 20000 end
-                        if mid == "FallenImmortalAscendant" then return dist - 10000 end
-                        if mid == "FallenImmortalGeneral" then return dist - 8000 end
-                        if mid == "FallenImmortalCommander" then return dist - 5000 end
-                        if mid == "FallenImmortalWarden" then return dist - 3000 end
-                        return dist - 1000
-                    end,
-                }, function()
-                    return not state.running or (not allowWhenPaused and not state.autoQuest)
-                        or not isInFallenRiftNow() or os.clock() >= fightEnd
-                end, nil)
-                didWork = true
-            else
-                task.wait(1)
+        -- Priority 1: ALWAYS fight AscendantBoundHeart > FallenImmortalAscendant > FallenImmortalGeneral immediately!
+        if bossUp and fightFn then
+            equipBestGearSet("Combat", false)
+            pcall(autoEquipBestRelics, "DropLuck", false)
+            local sliceEnd = os.clock() + 45
+            fightFn({
+                mobs = { "AscendantBoundHeart", "FallenImmortalAscendant", "FallenImmortalGeneral" },
+                inCave = false,
+                ignoreGuardDanger = true,
+                ignoreReadiness = true,
+                targetPosition = FALLEN_RIFT_CENTER,
+                gearSet = "Combat",
+                text = "Fallen Rift Boss: " .. tostring(bossId or "Fallen Immortal"),
+                scoreFn = function(m, d)
+                    local mid = tostring(m:GetAttribute("MobId") or m.Name)
+                    local dist = tonumber(d) or 0
+                    if mid == "AscendantBoundHeart" then return dist - 20000 end
+                    if mid == "FallenImmortalAscendant" then return dist - 10000 end
+                    if mid == "FallenImmortalGeneral" then return dist - 8000 end
+                    return dist
+                end,
+            }, function()
+                if not state.running or (not allowWhenPaused and not state.autoQuest)
+                    or not isInFallenRiftNow() or os.clock() >= sliceEnd then
+                    return true
+                end
+                local stillBoss = hasLiveFallenRiftBoss()
+                return not stillBoss
+            end, nil)
+            didWork = true
+        else
+            -- Priority 2: Mine Tier 6 PrimordialChaosOre veins when no Boss/Heart is alive (abort if boss spawns!)
+            local minedChaos = false
+            local veinsF = workspace:FindFirstChild("StudioOnly_MiningVeins")
+            if veinsF and R.MiningRequest then
+                local bestV, bestD = nil, math.huge
+                local _, _, hrp = getChar()
+                for _, v in ipairs(veinsF:GetChildren()) do
+                    local tier = tonumber(v:GetAttribute("Tier")) or 0
+                    local left = tonumber(v:GetAttribute("Left")) or 0
+                    local pr = v:FindFirstChildWhichIsA("ProximityPrompt", true)
+                    if tier >= 6 and left > 0 and pr and pr.Enabled then
+                        local vp = v:IsA("BasePart") and v.Position or v:GetPivot().Position
+                        if vp.X > 14000 and hrp then
+                            local d = (vp - hrp.Position).Magnitude
+                            if d < bestD then bestD = d; bestV = { prompt = pr, pos = vp } end
+                        end
+                    end
+                end
+                if bestV then
+                    state.statusText = "Fallen Rift: Mining Primordial Chaos Ore..."
+                    if travelTo(bestV.pos + Vector3.new(0, 1.5, -2.5), function()
+                        return not isInFallenRiftNow() or hasLiveFallenRiftBoss()
+                    end, true, true) and not hasLiveFallenRiftBoss() then
+                        state._mineSession = nil
+                        triggerPrompt(bestV.prompt)
+                        local wtM = os.clock()
+                        while os.clock() - wtM < 3.0 and not state._mineSession and state.running and not hasLiveFallenRiftBoss() do task.wait(0.05) end
+                        local ms = state._mineSession
+                        if ms and ms.session then
+                            for sIdx = (ms.index or 1), 5 do
+                                if not state.running or ms.ended or hasLiveFallenRiftBoss() then break end
+                                touchLoopBeat()
+                                local wt = ((sIdx == (ms.index or 1)) and (ms.lead or 0.9) or 1.0) + 0.8
+                                task.wait(wt)
+                                if ms.ended or hasLiveFallenRiftBoss() then break end
+                                pcall(function() R.MiningRequest:InvokeServer("Strike", ms.session, sIdx, 0.8) end)
+                            end
+                            minedChaos = true
+                            didWork = true
+                        end
+                    end
+                end
+            end
+
+            -- Priority 3: Hunt Court Mobs (Commander > Warden > Guard) while waiting for General/Ascendant!
+            if not minedChaos and not hasLiveFallenRiftBoss() then
+                if fightFn then
+                    local fightEnd = os.clock() + 18
+                    fightFn({
+                        mobs = FALLEN_RIFT_MOBS,
+                        inCave = false,
+                        ignoreGuardDanger = true,
+                        ignoreReadiness = true,
+                        targetPosition = FALLEN_RIFT_CENTER,
+                        gearSet = "Combat",
+                        text = "Fallen Rift: Hunting Fallen Court",
+                        scoreFn = function(m, d)
+                            local mid = tostring(m:GetAttribute("MobId") or m.Name)
+                            local dist = tonumber(d) or 0
+                            if mid == "AscendantBoundHeart" then return dist - 20000 end
+                            if mid == "FallenImmortalAscendant" then return dist - 10000 end
+                            if mid == "FallenImmortalGeneral" then return dist - 8000 end
+                            if mid == "FallenImmortalCommander" then return dist - 5000 end
+                            if mid == "FallenImmortalWarden" then return dist - 3000 end
+                            return dist - 1000
+                        end,
+                    }, function()
+                        return not state.running or (not allowWhenPaused and not state.autoQuest)
+                            or not isInFallenRiftNow() or os.clock() >= fightEnd or hasLiveFallenRiftBoss()
+                    end, nil)
+                    didWork = true
+                else
+                    task.wait(0.5)
+                end
             end
         end
     end
@@ -15677,6 +15821,7 @@ do
     local gEnv = getgenv and getgenv().__TocEnv
     if gEnv then
         gEnv.isFallenRiftOpenNow = isFallenRiftOpenNow
+        gEnv.getFallenRiftClockInfo = getFallenRiftClockInfo
         gEnv.runGhostMarketBuyer = runGhostMarketBuyer
         gEnv.runWinterFortuneCycle = runWinterFortuneCycle
         gEnv.runFallenRiftCycle = runFallenRiftCycle
@@ -16507,6 +16652,63 @@ local function createGui()
             end)
         end)
 
+        -- Fallen Rift Bosses Section (FallenImmortalGeneral + FallenImmortalAscendant + Live Countdown + Pity)
+        local gEnvR = getgenv and getgenv().__TocEnv
+        local riftInfo = (gEnvR and gEnvR.getFallenRiftClockInfo and gEnvR.getFallenRiftClockInfo()) or { open = false, opensIn = 0, closesIn = 0 }
+        local riftTimeStr
+        if riftInfo.open then
+            riftTimeStr = riftInfo.closesIn > 0
+                and string.format("OPEN (%dm%02ds left)", math.floor(riftInfo.closesIn / 60), riftInfo.closesIn % 60)
+                or "OPEN"
+        elseif riftInfo.opensIn > 0 then
+            riftTimeStr = string.format("Opens in %dm%02ds", math.floor(riftInfo.opensIn / 60), riftInfo.opensIn % 60)
+        else
+            riftTimeStr = "Closed"
+        end
+        mkLbl(pg, nxt(), "Fallen Rift Bosses (Loose Immortal) — " .. riftTimeStr, 20, nil,
+            riftInfo.open and Color3.fromRGB(160, 255, 190) or Color3.fromRGB(245, 214, 145), true)
+        local rRift = mkRow(pg, nxt(), 22)
+        local bRiftAuto = mkBtn(rRift, 1, "Auto Fallen Rift: " .. (state.autoFallenRift and "ON" or "OFF"), 22,
+            state.autoFallenRift and Color3.fromRGB(52, 140, 82) or Color3.fromRGB(70, 70, 82))
+        bRiftAuto.Size = UDim2.new(0.58, -2, 1, 0)
+        bRiftAuto.Activated:Connect(function()
+            state.autoFallenRift = not (state.autoFallenRift == true)
+            state.lastFallenRiftCheck = 0
+            saveUserSettings(); buildBossesTab()
+        end)
+        local bRiftGo = mkBtn(rRift, 2, riftInfo.open and "Enter Rift Now" or "Wait Rift", 22,
+            riftInfo.open and Color3.fromRGB(130, 75, 185) or Color3.fromRGB(58, 56, 68))
+        bRiftGo.Size = UDim2.new(0.42, -2, 1, 0)
+        bRiftGo.Activated:Connect(function()
+            if state._manualU1Task or not (gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()) then return end
+            state._manualU1Task = true
+            task.spawn(function()
+                pcall(gEnvR.runFallenRiftCycle, true)
+                state._manualU1Task = nil
+                pcall(buildBossesTab)
+            end)
+        end)
+        local pityMap, pityOwnedMap = {}, {}
+        local bpRawUI = lp:GetAttribute("BossPity")
+        if type(bpRawUI) == "string" and bpRawUI ~= "" then
+            local okP, bpD = pcall(function() return HttpService:JSONDecode(bpRawUI) end)
+            if okP and type(bpD) == "table" then
+                pityMap = type(bpD.b) == "table" and bpD.b or {}
+                pityOwnedMap = type(bpD.o) == "table" and bpD.o or {}
+            end
+        end
+        local ownedRelicStr = tostring(lp:GetAttribute("RelicsOwned") or "")
+        local genPity = pityMap.FallenImmortalGeneral and tonumber(pityMap.FallenImmortalGeneral.FallenImmortalSeal) or 0
+        local genHasSeal = ownedRelicStr:find("FallenImmortalSeal", 1, true) ~= nil
+        local ascHasHeart = ownedRelicStr:find("FallenSovereignHeart", 1, true) ~= nil
+        local ascHasSkill = pityOwnedMap.FallenImmortalAscendant and pityOwnedMap.FallenImmortalAscendant.HeartDemonHarvest == true
+        local ascPity = pityMap.FallenImmortalAscendant and tonumber(pityMap.FallenImmortalAscendant.FallenSovereignHeart) or 0
+        mkLbl(pg, nxt(), string.format("  • Fallen Immortal General [B] | Jade Seal: %s",
+            genHasSeal and "OWNED" or ("Pity " .. tostring(genPity))), 20, Color3.fromRGB(36, 34, 46), Color3.fromRGB(220, 215, 240), true)
+        mkLbl(pg, nxt(), string.format("  • Heart-Demon Ascendant [SB] | Heart: %s | Harvest: %s",
+            ascHasHeart and "OWNED" or ("Pity " .. tostring(ascPity) .. "/150"),
+            ascHasSkill and "OWNED" or "Need"), 20, Color3.fromRGB(40, 32, 48), Color3.fromRGB(245, 195, 225), true)
+
         local rPre = mkRow(pg, nxt(), 22)
         local bMaj = mkBtn(rPre, 1, "Major (6)", 22, Color3.fromRGB(58, 78, 112))
         bMaj.Size = UDim2.new(0.26, -2, 1, 0)
@@ -16564,7 +16766,19 @@ local function createGui()
             local fg = (info.alive and not info.tooStrong)
                 and (on and Color3.fromRGB(220, 255, 220) or Color3.fromRGB(245, 214, 145))
                 or (on and Color3.new(1, 1, 1) or Color3.fromRGB(165, 165, 175))
-            local txt = string.format("%s%s %s | %s", on and "▶ " or "  ", def.name or def.mob, tag, stBadge)
+            local pitySuffix = ""
+            local bpBoss = pityMap[def.mob]
+            if type(bpBoss) == "table" then
+                local maxP = 0
+                for _, pv in pairs(bpBoss) do
+                    local n = tonumber(pv) or 0
+                    if n > maxP then maxP = n end
+                end
+                if maxP > 0 then
+                    pitySuffix = " | P:" .. tostring(maxP)
+                end
+            end
+            local txt = string.format("%s%s %s | %s%s", on and "▶ " or "  ", def.name or def.mob, tag, stBadge, pitySuffix)
             local bb = mkBtn(pg, nxt(), txt, 24, bg, fg, 10)
             bb.TextXAlignment = Enum.TextXAlignment.Left
             bb.Activated:Connect(function()
@@ -16714,9 +16928,14 @@ local function createGui()
         ) or "BiS Chaos Flawless: Scanning..."
         mkLbl(pg, nxt(), bisText, 28, Color3.fromRGB(30, 36, 44), Color3.fromRGB(168, 224, 255), true)
 
+        local gEnvU1 = getgenv and getgenv().__TocEnv
+        local rInfoU1 = (gEnvU1 and gEnvU1.getFallenRiftClockInfo and gEnvU1.getFallenRiftClockInfo()) or { open = false, opensIn = 0, closesIn = 0 }
+        local rStrU1 = rInfoU1.open
+            and (rInfoU1.closesIn > 0 and string.format("OPEN %dm%02ds", math.floor(rInfoU1.closesIn / 60), rInfoU1.closesIn % 60) or "OPEN")
+            or (rInfoU1.opensIn > 0 and string.format("in %dm%02ds", math.floor(rInfoU1.opensIn / 60), rInfoU1.opensIn % 60) or "Closed")
         local egText = string.format("Soul Stage %d/6 | Jade: %d | Petals: %d | Rift: %s | Ghost: %s",
             snap.soulStage or 1, snap.jade or 0, snap.winterPetals or 0,
-            (isFallenRiftOpenNow and isFallenRiftOpenNow()) and "OPEN" or "Closed",
+            rStrU1,
             workspace:GetAttribute("GhostMarketOpen") == true and "OPEN" or "Closed")
         mkLbl(pg, nxt(), egText, 24, Color3.fromRGB(34, 33, 42), Color3.fromRGB(228, 200, 255), true)
 
@@ -17033,7 +17252,7 @@ local function startMainLoop()
             pcall(autoRefineMaxedManuals)
             pcall(autoUpgradePathsAndLaws, false)
         end
-        if state.autoQuest then
+        if state.autoQuest and lp:GetAttribute("InFallenRift") ~= true and not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()) then
             runLoopMaintenance(false)
         end
 
@@ -17204,6 +17423,9 @@ local function startMainLoop()
                                 trainAtStation(statToFarm, filterSet, nil, function()
                                     if not state.autoQuest then return true end
                                     if (state.endgameConfigRev or 0) ~= startRev then return true end
+                                    if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then
+                                        return true
+                                    end
                                     local okC, bi = getBreakthroughInfoCached(8.0)
                                     if okC and bi then
                                         local sNow = workspace:GetServerTimeNow()

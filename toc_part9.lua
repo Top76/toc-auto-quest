@@ -39,7 +39,9 @@ state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)p
 if lp:GetAttribute("Skill_FloatingSword_Active")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 end
 local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
-local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end local now=os.clock()
+local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end
+if lp:GetAttribute("InFallenRift")==true then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end
+if hrp.Position.X>14000 then return false end local now=os.clock()
  local travelChk=opts and opts.travelCheck local trainingChk=opts and opts.training local checkPos=(opts and opts.dest)or hrp.Position local gEnv=getgenv and getgenv().__TocEnv local p=hrp.Position local inSect=gEnv and gEnv.isInsideSectHall and gEnv.isInsideSectHall(p)local inSectZone=inSect or(p.X>=960 and p.X<=1040 and p.Z>=-142 and p.Z<=-60 and p.Y>=72 and p.Y<=120)local dangers=getDangerMobs(curMob or state.activeFightMob)
  local dangerNow=lp:GetAttribute("DangerKind")=="Mob"local hpDrop=hm.Health<hm.MaxHealth*0.90
 if trainingChk and lp:GetAttribute("CurrentTrainingStation")~=nil and not(hm.Health<hm.MaxHealth*0.95)then
@@ -112,7 +114,9 @@ getgenv().__TocEnv.evadeLethalBossIfNeeded=evadeLethalBossIfNeeded
 end
 local function isWardBreakerFor(wardedMob,wardPos,cand)if not cand or cand==wardedMob then return false end
 if cand:GetAttribute("MobInvulnerable")==true or cand:GetAttribute("RootedInWard")==true then return false end local spName=tostring(cand:GetAttribute("MobSpawnName")or "")
- local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
+ local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if tostring(wardedMob:GetAttribute("MobId")or "")=="FallenImmortalAscendant"then
+return mId=="AscendantBoundHeart"end
+if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
 return cand:GetAttribute("WorldInheritanceGuard")~=nil and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=135
 end
 return spName:sub(1,11)=="AltarPuppet"or((mId=="CorpsePuppet"or mId=="IronCorpse")and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=65)end
@@ -481,7 +485,7 @@ elseif not wantCave and isInCaveNow()then
 if not ensureCaveState(false,stopCond)then
 stopCombatBuffs()task.wait(0.8)return
 end
-end local fallbackPos=resolveMobFallback(obj,wantCave)if not wantCave then
+end local fallbackPos=resolveMobFallback(obj,wantCave)if not wantCave and lp:GetAttribute("InFallenRift")~=true then
 autoSaveNearestShrine(fallbackPos,850)end local COMBAT_SKILLS={{id="RiftSlash",cd=10.2},{id="BonePatriarchPalm",cd=16.2},{id="AzureSword",cd=9.2},{id="QiankunSack",cd=18.2},{id="HeartDemonHarvest",cd=16.2},{id="RedPlumSnow",cd=9.2},{id="WhiteDeerTreadsSnow",cd=12.2},{id="HeavenlyThunder",cd=8.2},{id="PineFellingFist",cd=6.2},{id="DragonVeinRush",cd=5.2},{id="QiBallBarrage",cd=8.2},{id="SoulReap",cd=20.2},{id="QiBlast",cd=2.2},}
 if pathFocus=="Fist"then
 COMBAT_SKILLS={{id="DragonVeinRush",cd=5.2},{id="PineFellingFist",cd=6.2},{id="QiBallBarrage",cd=8.2},}if state._needLawThunder then
@@ -495,7 +499,12 @@ touchLoopBeat()if not getChar()then break end local mob=findMatchingMob(mobSet,w
 fallbackPos=resolveMobFallback(obj,wantCave)or fallbackPos
 state.statusText=wantCave and "Moving inside Nine Bends Grotto..."or "Waiting for mob spawn..."if fallbackPos then
 travelTo(fallbackPos+Vector3.new(0,3,0),stopCond)end
-task.wait(0.5)else local mHrp=mob:FindFirstChild("HumanoidRootPart")local mHum=mob:FindFirstChildOfClass("Humanoid")local _,readyHum=getChar()local bossFight=isBossMob(mob,mHum,readyHum)local ready,reason,reasonCode=combatReadiness(mob,readyHum,questId)if not ready then
+task.wait(0.5)else local mHrp=mob:FindFirstChild("HumanoidRootPart")local mHum=mob:FindFirstChildOfClass("Humanoid")local _,readyHum=getChar()local bossFight=isBossMob(mob,mHum,readyHum)local ready,reason,reasonCode
+if obj.ignoreReadiness==true then
+ready=true
+else
+ready,reason,reasonCode=combatReadiness(mob,readyHum,questId)end
+if not ready then
 stopCombatBuffs()state.statusText=reason
 if bossFight and readyHum and mHum then
 if not questId then

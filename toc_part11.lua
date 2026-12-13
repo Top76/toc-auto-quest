@@ -1,133 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,checkAndMendGear,checkMerchantForManuals,ensureBestPickaxe,ensureCaveState,ensureSmithyState=E.R,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureBestPickaxe,E.ensureCaveState,E.ensureSmithyState
-local ensureYellowSpringsState,fightMobs,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isInCaveNow=E.ensureYellowSpringsState,E.fightMobs,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isInCaveNow
-local isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,safeInvoke,safeRequestStreamAround=E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.safeInvoke,E.safeRequestStreamAround
-local state,toVec3,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.state,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local BIS_SET_ORDER={"Combat","Fortune","Qi","Body","Soul"}
-local BIS_SLOTS={"Helm","Body","Bracers","Boots","Weapon"}
-local QUALITY_RANK={Crude=1,Common=2,Fine=3,Superior=4,Flawless=5}
-local function getQualityRank(q)return tonumber(q)or QUALITY_RANK[tostring(q or "")]or 1
-end
-local BIS_GEAR_SETS={Combat={Helm="Damage",Body="Guard",Bracers="Guard",Boots="Damage",Weapon="Health",minGrade=1},Fortune={Helm="Fortune",Body="Fortune",Bracers="Fortune",Boots="Fortune",Weapon="Fortune",minGrade=1},Qi={Helm="ManualExp",Body="QiGain",Bracers="QiGain",Boots="QiGain",Weapon="QiGain",minGrade=1},Body={Helm="PhysiqueGain",Body="Health",Bracers="PhysiqueGain",Boots="PhysiqueGain",Weapon="PhysiqueGain",minGrade=1},
-Soul={Helm="SoulEssence",Body="SoulEssence",Bracers="SoulEssence",Boots="SoulEssence",Weapon="SoulEssence",minGrade=6},}
-local function getForgeGradeMap(FC)local map={}if type(FC)=="table"and type(FC.Grades)=="table"then
-for _,g in ipairs(FC.Grades)do map[g.id] =g.index end
-else
-map={Mortal=1,Spirit=2,Earth=3,Heaven=4,Immortal=5,Chaos=6}end
-return map
-end
-local function scoreItemForSet(it,setKey,gradeMap)if type(it)~="table"or not it.slot then return-1 end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return-1 end local wantRune=setDef[it.slot]if not wantRune then return-1 end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
- local q=getQualityRank(it.quality)local runeMatch=(it.rune==wantRune)and 1 or 0 local ref=tonumber(it.refine)or 0 local subBonus=0
-if type(it.stats)=="table"then
-subBonus=(tonumber(it.stats[wantRune])or 0)*100
-end local wepPref=0
-if it.slot=="Weapon"then local wantKind=(setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger"if it.kind==wantKind then wepPref=40 end
-end
-return g*100000+runeMatch*25000+q*4000+ref*300+subBonus+wepPref
-end
-local function getBiSProgressSummary(snap)local s=snap or state._forgeSnap local gradeMap=getForgeGradeMap(nil)local out={}for _,setKey in ipairs(BIS_SET_ORDER)do local done,flawless6=0,0
-for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
-for _,it in ipairs((s and s.items)or{})do
-if type(it)=="table"and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestIt=it end
-end
-end
-if bestIt then local g=gradeMap[bestIt.grade]or tonumber(bestIt.grade)or 0 local q=getQualityRank(bestIt.quality)local wantR=BIS_GEAR_SETS[setKey][slotName]if g>=6 and bestIt.rune==wantR then
-done+=1
-if q>=5 then flawless6+=1 end
-end
-end
-end
-out[setKey]={chaos=done,flawless=flawless6}end
-return out
-end
-local function equipBestGearSet(setKey,force)if(not force and not state.autoSwapGearSet)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return false end local now=os.clock()if not force and state._activeGearSet==setKey and(now-(state._lastGearSwapAt or 0))<12 then
-return false
-end local snap=state._forgeSnap
-if not snap or(now-(state._forgeSnapAt or 0))>25 then
-snap=refreshForgeSnap()state._forgeSnapAt=now
-end
-if not snap or type(snap.items)~="table"or #snap.items==0 then return false end local gradeMap=getForgeGradeMap(nil)
- local changed=false
-for _,slotName in ipairs(BIS_SLOTS)do
-if slotName=="Weapon"and state._pathWeaponLock then
-else local bestIt,bestSc=nil,-1
-for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestIt=it end
-end
-end
-if bestIt and bestIt.uid and not bestIt.equipped then
-if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",bestIt.uid))then
-changed=true
-end
-end
-end
-end
-state._activeGearSet=setKey
-state._lastGearSwapAt=os.clock()if changed then
-refreshForgeSnap()state._forgeSnapAt=os.clock()end
-return changed
-end
-local function salvageRedundantGear(snap,gradeMap)if not state.autoSalvageTrash or not snap or snap.atAnvil~=true or type(snap.items)~="table"then return 0 end local protected={}
- local bestByKind={}for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.uid then
-if it.equipped then protected[it.uid]=true end
-if(tonumber(it.refine)or 0)>=4 then protected[it.uid]=true end
-if it.slot=="Weapon"and it.kind then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)local sc=g*1000+q*100+(tonumber(it.refine)or 0)*10
-if not bestByKind[it.kind]or sc>bestByKind[it.kind].sc then
-bestByKind[it.kind]={uid=it.uid,sc=sc}end
-end
-end
-end
-for _,info in pairs(bestByKind)do protected[info.uid] =true end
-for _,setKey in ipairs(BIS_SET_ORDER)do
-for _,slotName in ipairs(BIS_SLOTS)do local bestUid,bestSc=nil,-1
-for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.uid and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestUid=it.uid end
-end
-end
-if bestUid then protected[bestUid]=true end
-end
-end local salvaged=0 local bagCount=#snap.items
-for _,it in ipairs(snap.items)do
-if not state.running then break end
-if type(it)=="table"and it.uid and not protected[it.uid]then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)if q<5 or bagCount>=32 or g<6 then local okS=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Salvage",it.uid))if okS then
-salvaged+=1
-bagCount-=1
-task.wait(0.18)end
-end
-end
-end
-return salvaged
-end
-local function refineBiSItem(it,hasJadePick,gradeMap,mats)if type(it)~="table"or not it.uid or not R.ForgeRequest then return false end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
- local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3)if curRef>=targetRef then return false end local didRefine=false
-for _ =1,10 do
-if not state.running or curRef>=targetRef then break end local jade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local refStones=tonumber(mats.RefinedTemperingStone)or 0 local tempStones=tonumber(mats.TemperingStone)or 0
-if tempStones<=0 then break end local blessOn=false local stoneArg=nil
-if curRef>=3 and curRef<7 and refStones>0 then
-stoneArg="Refined"end
-if curRef>=6 then
-if not isChaosFlawless or not hasJadePick or jade<12 then
-break
-end
-blessOn=true
-end local okR,r1,_,r2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Refine",it.uid,blessOn,stoneArg))if not okR then break end
-didRefine=true local newSnap=pickForgeSnap(r1,r2)or refreshForgeSnap()if newSnap then
-mats=newSnap.materials or mats local foundNew=nil
-for _,cand in ipairs(newSnap.items or{})do
-if type(cand)=="table"and cand.uid==it.uid then foundNew=cand;break end
-end
-if not foundNew or foundNew.broken then break end
-curRef=tonumber(foundNew.refine)or curRef
-else
-break
-end
-task.wait(0.22)end
-if didRefine then
-pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
-return didRefine
-end
+local BIS_GEAR_SETS,BIS_SET_ORDER,BIS_SLOTS,R,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,checkAndMendGear,checkMerchantForManuals=E.BIS_GEAR_SETS,E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.checkAndMendGear,E.checkMerchantForManuals
+local ensureBestPickaxe,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,getBiSProgressSummary,getChar=E.ensureBestPickaxe,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.getBiSProgressSummary,E.getChar
+local getForgeGradeMap,getMobPos,getQualityRank,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getForgeGradeMap,E.getMobPos,E.getQualityRank,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
+local isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refineBiSItem,refreshForgeSnap,runAutoMining,safeInvoke,safeRequestStreamAround=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refineBiSItem,E.refreshForgeSnap,E.runAutoMining,E.safeInvoke,E.safeRequestStreamAround
+local salvageRedundantGear,scoreItemForSet,state,toVec3,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.salvageRedundantGear,E.scoreItemForSet,E.state,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function runForgeUpgradeCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoForge and not state.autoBiSForge)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end
 if allowWhenPaused then state._manualU1Task=true end local snap=refreshForgeSnap()if not snap then
 if allowWhenPaused then state._manualU1Task=nil end
@@ -667,30 +544,62 @@ return didAny
 end
 local FALLEN_RIFT_CENTER=Vector3.new(18000,1200,-4000)
 local FALLEN_RIFT_MOBS={"AscendantBoundHeart","FallenImmortalAscendant","FallenImmortalGeneral","FallenImmortalCommander","FallenImmortalWarden","FallenImmortalGuard",}
-local function isInFallenRiftNow()local _,_,hrp=getChar()return hrp~=nil and hrp.Position.X>14000
+local function isInFallenRiftNow()if lp:GetAttribute("InFallenRift")==true then return true end local _,_,hrp=getChar()return hrp~=nil and hrp.Position.X>14000
 end
-local function findActiveFallenRiftFissure()local w1=workspace:FindFirstChild("World1")local fr=w1 and w1:FindFirstChild("FallenRift")local fis=fr and fr:FindFirstChild("Fissures")if not fis then return nil end
-for _,c in ipairs(fis:GetChildren())do local pr=c:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and pr.Enabled then local pos=nil
-pcall(function()pos=c:IsA("BasePart")and c.Position or c:GetPivot().Position end)if pos then return pr,pos end
+local function getFallenRiftClockInfo()local srvNow=workspace:GetServerTimeNow()local phase=tostring(workspace:GetAttribute("FallenRiftPhase")or "")local opensAt=tonumber(workspace:GetAttribute("FallenRiftOpensAt"))or 0 local closesAt=tonumber(workspace:GetAttribute("FallenRiftClosesAt"))or 0
+if phase==""then local frMod=ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("FallenRiftConfig")if frMod then local okC,cfg=pcall(require,frMod)if okC and type(cfg)=="table"and type(cfg.clock)=="function"then local okT,p,t1,t2=pcall(cfg.clock,srvNow)if okT and type(p)=="string"then
+phase=p
+if p=="Open"then
+closesAt=tonumber(t1)or closesAt
+else
+opensAt=tonumber(t1)or opensAt
+closesAt=tonumber(t2)or closesAt
 end
 end
-return nil
 end
+end
+end local isOpen=(phase=="Open")return{phase=phase~=""and phase or "Closed",open=isOpen,opensIn=(not isOpen and opensAt>srvNow)and math.max(0,math.floor(opensAt-srvNow))or 0,closesIn=(isOpen and closesAt>srvNow)and math.max(0,math.floor(closesAt-srvNow))or 0,}end
 isFallenRiftOpenNow=function()if lp:GetAttribute("FallenRiftEligible")~=true then return false end
-if isInFallenRiftNow()then return true end local pr=findActiveFallenRiftFissure()return pr~=nil
+if isInFallenRiftNow()then return true end
+return getFallenRiftClockInfo().open==true
+end
+local function hasLiveFallenRiftBoss()local w1=workspace:FindFirstChild("World1")local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return false,nil end local bestPri,bestId=0,nil
+for _,m in ipairs(am:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=(mid=="AscendantBoundHeart"and 3)or(mid=="FallenImmortalAscendant"and 2)or(mid=="FallenImmortalGeneral"and 1)or 0
+if pri>bestPri then local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)if mh and mh.Health>0 and mp and mp.X>14000 then
+bestPri=pri
+bestId=mid
+end
+end
+end
+return bestPri>0,bestId
 end
 local function runFallenRiftCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoFallenRift)or isInTrialOrBreakthrough()then return false end
 if not isFallenRiftOpenNow()then return false end
-leaveStation()equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)if not isInFallenRiftNow()then local pr,fPos=findActiveFallenRiftFissure()if not pr or not fPos then return false end
-if isInCaveNow()then ensureCaveState(false)end
-state.statusText="Fallen Rift: Entering Fissure..."if travelTo(fPos+Vector3.new(0,2,-3))then
-triggerPrompt(pr)local wt=os.clock()while os.clock()-wt<5 and not isInFallenRiftNow()and state.running do
-task.wait(0.15)end
+leaveStation()if isFlyingNow()then pcall(ensureFlight,false)end
+equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)if not isInFallenRiftNow()then local req=R.FallenRiftRequest or(ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request"))if not req then return false end
+state.statusText="Fallen Rift: Crossing into Rift..."for attempt =1,3 do
+if not state.running or(not allowWhenPaused and not state.autoQuest)then return false end
+if isInFallenRiftNow()then break end local okE,r1,r2=safeInvoke(req,6.0,"Enter")local wt=os.clock()while os.clock()-wt<3.2 and not isInFallenRiftNow()and state.running do
+touchLoopBeat()task.wait(0.15)end
+if isInFallenRiftNow()then break end local msg=tostring(r2 or r1 or ""):lower()if msg:find("closed")or msg:find("eligible")then break end
+if attempt<3 then
+state.statusText="Fallen Rift: Waiting hurt-lock to enter..."task.wait(2.0)end
 end
 if not isInFallenRiftNow()then return false end
-end local didWork=false local riftDeadline=os.clock()+120
+end local didWork=false local riftDeadline=os.clock()+1200 local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
 while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<riftDeadline do
-touchLoopBeat()local minedChaos=false local veinsF=workspace:FindFirstChild("StudioOnly_MiningVeins")if veinsF and R.MiningRequest then local bestV,bestD=nil,math.huge local _,_,hrp=getChar()for _,v in ipairs(veinsF:GetChildren())do local tier=tonumber(v:GetAttribute("Tier"))or 0 local left=tonumber(v:GetAttribute("Left"))or 0 local pr=v:FindFirstChildWhichIsA("ProximityPrompt",true)if tier>=6 and left>0 and pr and pr.Enabled then
+touchLoopBeat()local bossUp,bossId=hasLiveFallenRiftBoss()if bossUp and fightFn then
+equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)local sliceEnd=os.clock()+45
+fightFn({mobs={"AscendantBoundHeart","FallenImmortalAscendant","FallenImmortalGeneral"},inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift Boss: "..tostring(bossId or "Fallen Immortal"),scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
+if mid=="AscendantBoundHeart"then return dist-20000 end
+if mid=="FallenImmortalAscendant"then return dist-10000 end
+if mid=="FallenImmortalGeneral"then return dist-8000 end
+return dist
+end,},function()if not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=sliceEnd then
+return true
+end local stillBoss=hasLiveFallenRiftBoss()return not stillBoss
+end,nil)didWork=true
+else local minedChaos=false local veinsF=workspace:FindFirstChild("StudioOnly_MiningVeins")if veinsF and R.MiningRequest then local bestV,bestD=nil,math.huge local _,_,hrp=getChar()for _,v in ipairs(veinsF:GetChildren())do local tier=tonumber(v:GetAttribute("Tier"))or 0 local left=tonumber(v:GetAttribute("Left"))or 0 local pr=v:FindFirstChildWhichIsA("ProximityPrompt",true)if tier>=6 and left>0 and pr and pr.Enabled then
  local vp=v:IsA("BasePart")and v.Position or v:GetPivot().Position
 if vp.X>14000 and hrp then local d=(vp-hrp.Position).Magnitude
 if d<bestD then bestD=d;bestV={prompt=pr,pos=vp}end
@@ -698,14 +607,14 @@ end
 end
 end
 if bestV then
-state.statusText="Fallen Rift: Mining Primordial Chaos Ore..."if travelTo(bestV.pos+Vector3.new(0,1.5,-2.5))then
+state.statusText="Fallen Rift: Mining Primordial Chaos Ore..."if travelTo(bestV.pos+Vector3.new(0,1.5,-2.5),function()return not isInFallenRiftNow()or hasLiveFallenRiftBoss()end,true,true)and not hasLiveFallenRiftBoss()then
 state._mineSession=nil
-triggerPrompt(bestV.prompt)local wtM=os.clock()while os.clock()-wtM<3.0 and not state._mineSession and state.running do task.wait(0.05)end local ms=state._mineSession
+triggerPrompt(bestV.prompt)local wtM=os.clock()while os.clock()-wtM<3.0 and not state._mineSession and state.running and not hasLiveFallenRiftBoss()do task.wait(0.05)end local ms=state._mineSession
 if ms and ms.session then
 for sIdx =(ms.index or 1),5 do
-if not state.running or ms.ended then break end
+if not state.running or ms.ended or hasLiveFallenRiftBoss()then break end
 touchLoopBeat()local wt=((sIdx==(ms.index or 1))and(ms.lead or 0.9)or 1.0)+0.8
-task.wait(wt)if ms.ended then break end
+task.wait(wt)if ms.ended or hasLiveFallenRiftBoss()then break end
 pcall(function()R.MiningRequest:InvokeServer("Strike",ms.session,sIdx,0.8)end)end
 minedChaos=true
 didWork=true
@@ -713,19 +622,19 @@ end
 end
 end
 end
-if not minedChaos then local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
-if fightFn then local fightEnd=os.clock()+35
-fightFn({mobs=FALLEN_RIFT_MOBS,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift: Hunting Fallen Immortals",scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
+if not minedChaos and not hasLiveFallenRiftBoss()then
+if fightFn then local fightEnd=os.clock()+18
+fightFn({mobs=FALLEN_RIFT_MOBS,inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift: Hunting Fallen Court",scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
 if mid=="AscendantBoundHeart"then return dist-20000 end
 if mid=="FallenImmortalAscendant"then return dist-10000 end
 if mid=="FallenImmortalGeneral"then return dist-8000 end
 if mid=="FallenImmortalCommander"then return dist-5000 end
 if mid=="FallenImmortalWarden"then return dist-3000 end
 return dist-1000
-end,},function()return not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=fightEnd
-end,nil)didWork=true
+end,},function()return not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=fightEnd or hasLiveFallenRiftBoss()end,nil)didWork=true
 else
-task.wait(1)end
+task.wait(0.5)end
+end
 end
 end
 state.lastFallenRiftCheck=os.clock()return didWork
@@ -819,6 +728,7 @@ end
 do local gEnv=getgenv and getgenv().__TocEnv
 if gEnv then
 gEnv.isFallenRiftOpenNow=isFallenRiftOpenNow
+gEnv.getFallenRiftClockInfo=getFallenRiftClockInfo
 gEnv.runGhostMarketBuyer=runGhostMarketBuyer
 gEnv.runWinterFortuneCycle=runWinterFortuneCycle
 gEnv.runFallenRiftCycle=runFallenRiftCycle
@@ -955,6 +865,5 @@ if m>=1000000 then
 return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
 return(string.format("%.1fK",m/1000):gsub("%.0K$","K"))end
 return tostring(m)end
-E.ensurePathWeaponReady,E.equipBestGearSet,E.fmtMult,E.gatherSpiritWood,E.getBiSProgressSummary,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work=ensurePathWeaponReady,equipBestGearSet,fmtMult,gatherSpiritWood,getBiSProgressSummary,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work
-E.isFallenRiftOpenNow,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle=isFallenRiftOpenNow,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle
-E.stepSoulProjection=stepSoulProjection
+E.ensurePathWeaponReady,E.fmtMult,E.gatherSpiritWood,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow=ensurePathWeaponReady,fmtMult,gatherSpiritWood,getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isFallenRiftOpenNow
+E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.stepSoulProjection=runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,stepSoulProjection

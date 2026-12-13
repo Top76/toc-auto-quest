@@ -1,5 +1,5 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
 local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildZoneRayExcludes,findQiAreaPart,getChar=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildZoneRayExcludes,E.findQiAreaPart,E.getChar
 local getDangerMobs,getMobPos,hasTrainingTool,isCavePos,isInCaveNow,isInTrialOrBreakthrough,isOpenSkyStandable,isPointInsideZone,isReqUnlocked,lp=E.getDangerMobs,E.getMobPos,E.hasTrainingTool,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isOpenSkyStandable,E.isPointInsideZone,E.isReqUnlocked,E.lp
 local rayCollidable,rayZoneSurface,resolvePath,safeInvoke,state,toVec3=E.rayCollidable,E.rayZoneSurface,E.resolvePath,E.safeInvoke,E.state,E.toVec3
@@ -153,12 +153,13 @@ if p and not p.cost then return "qi"end local qSt=getUnlockedStations("Qi")[1]
  local pGain=(statsF and statsF:FindFirstChild("TotalPhysiqueGain")and tonumber(statsF.TotalPhysiqueGain.Value)or 1)/pAreaMult local qRem=q and math.max(0,(q.cost or 1)-(q.currentAmount or 0))or math.huge local pRem=p and math.max(0,(p.cost or 1)-(p.currentAmount or 0))or math.huge local qEta=qRem/math.max(1,qGain*(qSt and qSt.mult or 1))local pEta=pRem/math.max(1,pGain*(pSt and pSt.mult or 1))return(qEta<=pEta)and "qi"or "physique"end
 local BOSS_DROP_DEFS={{mob="HeartDemon",name="Heart Demon",tier="SuperBoss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(-1712,152,-386),titles={"UnshakenDaoHeart"},skills={"RiftSlash","DharmaAvatar","RiftTear"},blood={"HeartDemon","WhiteTiger","AzureDragon"},relics={"HeartDemonMirror","DaoHeartLotus"}},
 {mob="AzureDragon",name="Qinglong, Azure Dragon",tier="SuperBoss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(1002,94,-60),titles={"AzureDragonSlayer"},skills={"HeavenlyThunder","AzureSword"},blood={"AzureDragon","VermillionBird"},relics={"AzureDragonPearl","ReverseDragonScale"}},
-{mob="YanluoKing",name="Yanluo, King of Ten Courts",tier="SuperBoss",cave=true,defaultOn=true,minHpRatio=0.22,cd=8,fallbackPos=Vector3.new(-25380,524,703),summonKey="NineBendsGrotto/YanluoKingSpawn",relics={"JudgesBrush","LifeDeathLedger"}},
-{mob="SwordPatriarch",name="Zhenyu, Sword Patriarch",tier="Boss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(1000,93,-124),blood={"Celestial","AzureDragon","WhiteTiger","VermillionBird"}},{mob="PuppetMaster",name="Puppet Master",tier="Boss",cave=true,wardBoss=true,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(-24790,509,1270),titles={"PuppetBreaker"}},
+{mob="YanluoKing",name="Yanluo, King of Ten Courts",tier="SuperBoss",cave=true,defaultOn=true,minHpRatio=0.22,cd=8,fallbackPos=Vector3.new(-25420,524,480),summonKey="NineBendsGrotto/YanluoKingSpawn",skills={"BonePatriarchPalm","SoulReap"},relics={"JudgesBrush","LifeDeathLedger"}},
+{mob="SwordPatriarch",name="Zhenyu, Sword Patriarch",tier="Boss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(1000,93,-124),skills={"FloatingSword"},blood={"Celestial","AzureDragon","WhiteTiger","VermillionBird"}},{mob="PuppetMaster",name="Puppet Master",tier="Boss",cave=true,wardBoss=true,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(-24790,509,1270),titles={"PuppetBreaker"}},
 {mob="Xuemang",name="Canglan, Sea Serpent",variants={"SeaSerpent"},tier="SuperBoss",cave=true,defaultOn=true,minHpRatio=0.22,cd=8,fallbackPos=Vector3.new(-24470,518,250),titles={"BloodMistSlayer"},blood={"BloodMistPython","VermillionBird","TideStalker"}},
-{mob="SwordMasterBao",name="Swordmaster, Bao",tier="Boss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(1236,232,-232),titles={"SwordHeart"},blood={"WhiteTiger","Celestial","NineTailedFox"}},{mob="TideStalker",name="Tide Stalker",tier="MiniBoss",cave=true,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-23770,532,700),titles={"TideWalker"},blood={"TideStalker"}},
+{mob="SwordMasterBao",name="Swordmaster, Bao",tier="Boss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(1236,232,-232),titles={"SwordHeart"},blood={"WhiteTiger","Celestial","NineTailedFox"}},{mob="WhiteImpermanence",name="White Impermanence, Xie Bi'an",tier="MiniBoss",cave=true,defaultOn=false,minHpRatio=0.25,cd=30,fallbackPos=Vector3.new(-25385,526,650),titles={"Impermanence"}},
+{mob="BlackImpermanence",name="Black Impermanence, Fan Wujiu",tier="MiniBoss",cave=true,defaultOn=false,minHpRatio=0.25,cd=30,fallbackPos=Vector3.new(-25375,526,650),titles={"Impermanence"}},{mob="TideStalker",name="Tide Stalker",tier="MiniBoss",cave=true,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-23770,532,700),titles={"TideWalker"},blood={"TideStalker"}},
 {mob="GiftedSwordDisciple",name="Gifted Sword Disciple",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(1001,108,108),titles={"SwordHeart"},blood={"Celestial"}},{mob="BloodMistPython",name="Blood Mist Python",tier="MiniBoss",cave=true,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-23355,556,490),blood={"BloodMistPython"}},
-{mob="SpiritWolf",name="Corrupted Sword Wolf",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-1006,66,275),blood={"SpiritWolf","NineTailedFox"}},{mob="RogueSectLeader",name="Rogue Sect Leader",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-214,103,-334),onlyMissing=true,blood={"HeartDemon"}},
+{mob="SpiritWolf",name="Corrupted Sword Wolf",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-1006,66,275),titles={"LoneWolf"},blood={"SpiritWolf","NineTailedFox"}},{mob="RogueSectLeader",name="Rogue Sect Leader",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-214,103,-334),onlyMissing=true,blood={"HeartDemon"}},
 {mob="BanditBossZheng",name="Bandit Boss, Zheng",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(14,115,-203),onlyMissing=true,titles={"BanditKing"},blood={"SpiritWolf"}},}
 local function isBossSelected(def)if type(state.bossFilter)~="table"then return def.defaultOn==true end local v=state.bossFilter[def.mob]if v==nil then return def.defaultOn==true end
 return v==true
@@ -174,12 +175,18 @@ if type(bs.owned)=="table"then snap.bloodOwned=bs.owned end
 if type(bs.essence)=="table"then snap.bloodEss=bs.essence end
 snap.activeBlood=bs.active
 snap.cap=math.floor(tonumber(bs.cap)or 30)end
-end local relicsOwned={}local rcMod=ReplicatedStorage:FindFirstChild("Modules")and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")if rcMod then local okR,rc=pcall(require,rcMod)if okR and type(rc)=="table"and type(rc.ownedIds)=="function"then local okO,ids=pcall(rc.ownedIds,lp)if okO and type(ids)=="table"then
+end local relicsOwned={}local ownedStr=lp:GetAttribute("RelicsOwned")if type(ownedStr)=="string"and ownedStr~=""then local rcMod=ReplicatedStorage:FindFirstChild("Modules")and ReplicatedStorage.Modules:FindFirstChild("RelicConfig")if rcMod then local okR,rc=pcall(require,rcMod)if okR and type(rc)=="table"and type(rc.ownedIds)=="function"then local okO,ids=pcall(rc.ownedIds,ownedStr)if okO and type(ids)=="table"then
 for _,rid in ipairs(ids)do relicsOwned[tostring(rid)] =true end
 end
 end
 end
-snap.relics=relicsOwned
+for tok in ownedStr:gmatch("[^,%s]+")do
+if tok~=""then relicsOwned[tok]=true end
+end
+end
+snap.relics=relicsOwned local bpRaw=lp:GetAttribute("BossPity")if type(bpRaw)=="string"and bpRaw~=""then local okP,bp=pcall(function()return HttpService:JSONDecode(bpRaw)end)if okP and type(bp)=="table"then
+snap.pityOwned=type(bp.o)=="table"and bp.o or{}snap.pityCounts=type(bp.b)=="table"and bp.b or{}end
+end
 state.dropNeedSnap=snap
 return snap
 end
@@ -521,6 +528,6 @@ end
 state._chestReadyHint=ready
 return ready
 end
-E.BOSS_DROP_DEFS,E.classifyChest,E.collectReadyBosses,E.farmStonesForManual,E.findChestModelNear,E.getReadyMapChests,E.getUnlockedStations,E.hasReadyMapChest=BOSS_DROP_DEFS,classifyChest,collectReadyBosses,farmStonesForManual,findChestModelNear,getReadyMapChests,getUnlockedStations,hasReadyMapChest
-E.hasReadyOpBossHunt,E.isBossMob,E.isBossSelected,E.isChestAllowed,E.isChestUnavailable,E.pickFastestStatToFarm,E.resolveZoneStandPos,E.scanLiveMapChests=hasReadyOpBossHunt,isBossMob,isBossSelected,isChestAllowed,isChestUnavailable,pickFastestStatToFarm,resolveZoneStandPos,scanLiveMapChests
-E.shouldFarmStonesForManual=shouldFarmStonesForManual
+E.BOSS_DROP_DEFS,E.classifyChest,E.collectReadyBosses,E.farmStonesForManual,E.findChestModelNear,E.getDropNeedSnapshot,E.getReadyMapChests,E.getUnlockedStations=BOSS_DROP_DEFS,classifyChest,collectReadyBosses,farmStonesForManual,findChestModelNear,getDropNeedSnapshot,getReadyMapChests,getUnlockedStations
+E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossMob,E.isBossSelected,E.isChestAllowed,E.isChestUnavailable,E.pickFastestStatToFarm,E.resolveZoneStandPos=hasReadyMapChest,hasReadyOpBossHunt,isBossMob,isBossSelected,isChestAllowed,isChestUnavailable,pickFastestStatToFarm,resolveZoneStandPos
+E.scanLiveMapChests,E.shouldFarmStonesForManual=scanLiveMapChests,shouldFarmStonesForManual

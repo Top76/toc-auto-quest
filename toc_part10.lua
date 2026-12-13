@@ -567,6 +567,131 @@ end
 getgenv().__LastForgeTrace=trace
 return okH
 end
-E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureSmithyState,E.findSmithyPrompt=RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear,ensureBestPickaxe,ensureSmithyState,findSmithyPrompt
-E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap,E.runAutoMining=getQuestById,getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refreshForgeSnap,runAutoMining
-E.tryUseBossSummonTickets,E.unpackRemoteOk=tryUseBossSummonTickets,unpackRemoteOk
+local BIS_SET_ORDER={"Combat","Fortune","Qi","Body","Soul"}
+local BIS_SLOTS={"Helm","Body","Bracers","Boots","Weapon"}
+local QUALITY_RANK={Crude=1,Common=2,Fine=3,Superior=4,Flawless=5}
+local function getQualityRank(q)return tonumber(q)or QUALITY_RANK[tostring(q or "")]or 1
+end
+local BIS_GEAR_SETS={Combat={Helm="Damage",Body="Guard",Bracers="Guard",Boots="Damage",Weapon="Health",minGrade=1},Fortune={Helm="Fortune",Body="Fortune",Bracers="Fortune",Boots="Fortune",Weapon="Fortune",minGrade=1},Qi={Helm="ManualExp",Body="QiGain",Bracers="QiGain",Boots="QiGain",Weapon="QiGain",minGrade=1},Body={Helm="PhysiqueGain",Body="Health",Bracers="PhysiqueGain",Boots="PhysiqueGain",Weapon="PhysiqueGain",minGrade=1},
+Soul={Helm="SoulEssence",Body="SoulEssence",Bracers="SoulEssence",Boots="SoulEssence",Weapon="SoulEssence",minGrade=6},}
+local function getForgeGradeMap(FC)local map={}if type(FC)=="table"and type(FC.Grades)=="table"then
+for _,g in ipairs(FC.Grades)do map[g.id] =g.index end
+else
+map={Mortal=1,Spirit=2,Earth=3,Heaven=4,Immortal=5,Chaos=6}end
+return map
+end
+local function scoreItemForSet(it,setKey,gradeMap)if type(it)~="table"or not it.slot then return-1 end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return-1 end local wantRune=setDef[it.slot]if not wantRune then return-1 end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
+ local q=getQualityRank(it.quality)local runeMatch=(it.rune==wantRune)and 1 or 0 local ref=tonumber(it.refine)or 0 local subBonus=0
+if type(it.stats)=="table"then
+subBonus=(tonumber(it.stats[wantRune])or 0)*100
+end local wepPref=0
+if it.slot=="Weapon"then local wantKind=(setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger"if it.kind==wantKind then wepPref=40 end
+end
+return g*100000+runeMatch*25000+q*4000+ref*300+subBonus+wepPref
+end
+local function getBiSProgressSummary(snap)local s=snap or state._forgeSnap local gradeMap=getForgeGradeMap(nil)local out={}for _,setKey in ipairs(BIS_SET_ORDER)do local done,flawless6=0,0
+for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
+for _,it in ipairs((s and s.items)or{})do
+if type(it)=="table"and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestIt=it end
+end
+end
+if bestIt then local g=gradeMap[bestIt.grade]or tonumber(bestIt.grade)or 0 local q=getQualityRank(bestIt.quality)local wantR=BIS_GEAR_SETS[setKey][slotName]if g>=6 and bestIt.rune==wantR then
+done+=1
+if q>=5 then flawless6+=1 end
+end
+end
+end
+out[setKey]={chaos=done,flawless=flawless6}end
+return out
+end
+local function equipBestGearSet(setKey,force)if(not force and not state.autoSwapGearSet)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return false end local now=os.clock()if not force and state._activeGearSet==setKey and(now-(state._lastGearSwapAt or 0))<12 then
+return false
+end local snap=state._forgeSnap
+if not snap or(now-(state._forgeSnapAt or 0))>25 then
+snap=refreshForgeSnap()state._forgeSnapAt=now
+end
+if not snap or type(snap.items)~="table"or #snap.items==0 then return false end local gradeMap=getForgeGradeMap(nil)
+ local changed=false
+for _,slotName in ipairs(BIS_SLOTS)do
+if slotName=="Weapon"and state._pathWeaponLock then
+else local bestIt,bestSc=nil,-1
+for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestIt=it end
+end
+end
+if bestIt and bestIt.uid and not bestIt.equipped then
+if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",bestIt.uid))then
+changed=true
+end
+end
+end
+end
+state._activeGearSet=setKey
+state._lastGearSwapAt=os.clock()if changed then
+refreshForgeSnap()state._forgeSnapAt=os.clock()end
+return changed
+end
+local function salvageRedundantGear(snap,gradeMap)if not state.autoSalvageTrash or not snap or snap.atAnvil~=true or type(snap.items)~="table"then return 0 end local protected={}
+ local bestByKind={}for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.uid then
+if it.equipped then protected[it.uid]=true end
+if(tonumber(it.refine)or 0)>=4 then protected[it.uid]=true end
+if it.slot=="Weapon"and it.kind then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)local sc=g*1000+q*100+(tonumber(it.refine)or 0)*10
+if not bestByKind[it.kind]or sc>bestByKind[it.kind].sc then
+bestByKind[it.kind]={uid=it.uid,sc=sc}end
+end
+end
+end
+for _,info in pairs(bestByKind)do protected[info.uid] =true end
+for _,setKey in ipairs(BIS_SET_ORDER)do
+for _,slotName in ipairs(BIS_SLOTS)do local bestUid,bestSc=nil,-1
+for _,it in ipairs(snap.items)do
+if type(it)=="table"and it.uid and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestUid=it.uid end
+end
+end
+if bestUid then protected[bestUid]=true end
+end
+end local salvaged=0 local bagCount=#snap.items
+for _,it in ipairs(snap.items)do
+if not state.running then break end
+if type(it)=="table"and it.uid and not protected[it.uid]then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)if q<5 or bagCount>=32 or g<6 then local okS=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Salvage",it.uid))if okS then
+salvaged+=1
+bagCount-=1
+task.wait(0.18)end
+end
+end
+end
+return salvaged
+end
+local function refineBiSItem(it,hasJadePick,gradeMap,mats)if type(it)~="table"or not it.uid or not R.ForgeRequest then return false end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
+ local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3)if curRef>=targetRef then return false end local didRefine=false
+for _ =1,10 do
+if not state.running or curRef>=targetRef then break end local jade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local refStones=tonumber(mats.RefinedTemperingStone)or 0 local tempStones=tonumber(mats.TemperingStone)or 0
+if tempStones<=0 then break end local blessOn=false local stoneArg=nil
+if curRef>=3 and curRef<7 and refStones>0 then
+stoneArg="Refined"end
+if curRef>=6 then
+if not isChaosFlawless or not hasJadePick or jade<12 then
+break
+end
+blessOn=true
+end local okR,r1,_,r2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Refine",it.uid,blessOn,stoneArg))if not okR then break end
+didRefine=true local newSnap=pickForgeSnap(r1,r2)or refreshForgeSnap()if newSnap then
+mats=newSnap.materials or mats local foundNew=nil
+for _,cand in ipairs(newSnap.items or{})do
+if type(cand)=="table"and cand.uid==it.uid then foundNew=cand;break end
+end
+if not foundNew or foundNew.broken then break end
+curRef=tonumber(foundNew.refine)or curRef
+else
+break
+end
+task.wait(0.22)end
+if didRefine then
+pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
+return didRefine
+end
+E.BIS_GEAR_SETS,E.BIS_SET_ORDER,E.BIS_SLOTS,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoUpgradePathsAndLaws,E.checkAndMendGear=BIS_GEAR_SETS,BIS_SET_ORDER,BIS_SLOTS,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoUpgradePathsAndLaws,checkAndMendGear
+E.ensureBestPickaxe,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary,E.getForgeGradeMap,E.getQualityRank,E.getQuestById=ensureBestPickaxe,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary,getForgeGradeMap,getQualityRank,getQuestById
+E.getUpdate1Snapshot,E.grindPathAndLaw,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refineBiSItem,E.refreshForgeSnap,E.runAutoMining=getUpdate1Snapshot,grindPathAndLaw,pickForgeSnap,playForgeWorkSession,processQuest,refineBiSItem,refreshForgeSnap,runAutoMining
+E.salvageRedundantGear,E.scoreItemForSet,E.tryUseBossSummonTickets,E.unpackRemoteOk=salvageRedundantGear,scoreItemForSet,tryUseBossSummonTickets,unpackRemoteOk

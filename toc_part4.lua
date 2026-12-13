@@ -25,8 +25,10 @@ return false
 end
 char,hum,hrp=getChar()if not hrp then return false end
 end
-end
-if not isInCaveNow()then local flatR=Vector2.new(dest.X-WORLD_CENTER.X,dest.Z-WORLD_CENTER.Z).Magnitude local statsF=lp:FindFirstChild("Stats")local qR=statsF and statsF:FindFirstChild("QiRealm")and statsF.QiRealm.Value or 0
+end local startInRift=(lp:GetAttribute("InFallenRift")==true)or(hrp.Position.X>14000)local destInRift=(dest.X>14000)if startInRift~=destInRift then
+state.statusText="Blocked cross-rift travel"return false
+end local inRiftTravel=startInRift and destInRift
+if not isInCaveNow()and not inRiftTravel then local flatR=Vector2.new(dest.X-WORLD_CENTER.X,dest.Z-WORLD_CENTER.Z).Magnitude local statsF=lp:FindFirstChild("Stats")local qR=statsF and statsF:FindFirstChild("QiRealm")and statsF.QiRealm.Value or 0
 if flatR>(qR>=9 and 7050 or MAX_SURFACE_RADIUS)then
 state.statusText="Blocked unsafe out-of-bounds target"return false
 end
@@ -35,7 +37,7 @@ if(p0-dest).Magnitude<=5 then
 if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
 return true
 end
-if not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
+if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
 char,hum,hrp=getChar()if not hrp then return false end
 p0=hrp.Position
 if(p0-dest).Magnitude<=5 then

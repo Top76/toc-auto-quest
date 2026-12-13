@@ -347,6 +347,11 @@ end
 if os.clock()-lastCheck>4 then
 lastCheck=os.clock()ensurePillBuff(statCap)end
 if nowT-mountedAt>=0.8 then
+if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
+if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
+break
+end
+end
 if state.autoBossHunt and(state._bossSpawnDirty or nowT-lastUrgentBossChk>=1.2)then
 state._bossSpawnDirty=false
 lastUrgentBossChk=nowT
@@ -531,6 +536,11 @@ if nowT-lastPillT>4 then
 lastPillT=nowT
 ensurePillBuff(statCap)end
 if nowT-mountedAt>=0.8 then
+if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
+if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
+break
+end
+end
 if state.autoBossHunt and(state._bossSpawnDirty or nowT-lastUrgentBossChk>=1.2)then
 state._bossSpawnDirty=false
 lastUrgentBossChk=nowT
