@@ -215,7 +215,10 @@ state.autoFallenRift=not(state.autoFallenRift==true)state.lastFallenRiftCheck=0
 saveUserSettings();buildBossesTab()end)local bRiftGo=mkBtn(rRift,2,riftInfo.open and "Enter Rift Now"or "Wait Rift",22,riftInfo.open and Color3.fromRGB(130,75,185)or Color3.fromRGB(58,56,68))bRiftGo.Size=UDim2.new(0.42,-2,1,0)bRiftGo.Activated:Connect(function()if state._manualU1Task or not(gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow())then return end
 state._manualU1Task=true
 task.spawn(function()pcall(gEnvR.runFallenRiftCycle,true)state._manualU1Task=nil
-pcall(buildBossesTab)end)end)local pityMap,pityOwnedMap={},{}local bpRawUI=lp:GetAttribute("BossPity")if type(bpRawUI)=="string"and bpRawUI~=""then local okP,bpD=pcall(function()return HttpService:JSONDecode(bpRawUI)end)if okP and type(bpD)=="table"then
+pcall(buildBossesTab)end)end)do local stayOn=state.fallenRiftStayAfterBoss~=false local bRiftStay=mkBtn(pg,nxt(),stayOn and "After Rift Bosses: Stay & Farm (Ore/Mobs)"or "After Rift Bosses: Leave & Farm Outside",22,stayOn and Color3.fromRGB(48,126,108)or Color3.fromRGB(148,102,46),nil,10)bRiftStay.Activated:Connect(function()state.fallenRiftStayAfterBoss=not stayOn
+if state.fallenRiftStayAfterBoss then state._fallenRiftClearedOpensAt=nil end
+state.lastFallenRiftCheck=0
+saveUserSettings();buildBossesTab()end)end local pityMap,pityOwnedMap={},{}local bpRawUI=lp:GetAttribute("BossPity")if type(bpRawUI)=="string"and bpRawUI~=""then local okP,bpD=pcall(function()return HttpService:JSONDecode(bpRawUI)end)if okP and type(bpD)=="table"then
 pityMap=type(bpD.b)=="table"and bpD.b or{}pityOwnedMap=type(bpD.o)=="table"and bpD.o or{}end
 end local ownedRelicStr=tostring(lp:GetAttribute("RelicsOwned")or "")local genPity=pityMap.FallenImmortalGeneral and tonumber(pityMap.FallenImmortalGeneral.FallenImmortalSeal)or 0 local genHasSeal=ownedRelicStr:find("FallenImmortalSeal",1,true)~=nil local ascHasHeart=ownedRelicStr:find("FallenSovereignHeart",1,true)~=nil local ascHasSkill=pityOwnedMap.FallenImmortalAscendant and pityOwnedMap.FallenImmortalAscendant.HeartDemonHarvest==true
  local ascPity=pityMap.FallenImmortalAscendant and tonumber(pityMap.FallenImmortalAscendant.FallenSovereignHeart)or 0
@@ -298,9 +301,13 @@ mkLbl(pg,nxt(),"Smart Shops & Endgame Events:",20,nil,Color3.fromRGB(228,200,255
  local bGm=mkBtn(pg,nxt(),demOn and "Ghost Market: Essentials + Demonic (No Traps/Jade)"or "Ghost Market: Safe Essentials Only (Rep 0)",22,demOn and Color3.fromRGB(142,74,52)or Color3.fromRGB(54,96,126),nil,10)bGm.Activated:Connect(function()state.ghostMarketAllowDemonic=not demOn
 state.lastGhostMarketCheck=0
 saveUserSettings();buildUpdate1Tab(false)end)end
-addU1Toggle("Auto Winter Fortune 2026","autoWinterFortune",function()state.lastWinterCheck=0 end)addU1Toggle("Auto Sect Shop (Pillars/Pills)","autoSectShop",function()state.lastSectShopCheck=0 end)addU1Toggle("Auto Fallen Rift (Tier 6 Ore + Boss)","autoFallenRift",function()state.lastFallenRiftCheck=0 end)addU1Toggle("Auto Soul Cultivation (Stage 1->6)","autoSoulCultivation",function()state.lastSoulCultCheck=0 end)
-addU1Toggle("Auto VoidTear Portal Travel (24 Spots)","autoVoidTear")addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)","autoRelics",function()state._lastRelicSwapAt=0 end)addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)","autoEvolveBloodlines")local rPre=mkRow(pg,nxt(),24)for idxP,pName in ipairs({"Balanced","Cultivation","Combat"})do local sel=(state.forgeRunePreset or "Balanced")==pName local pb=mkBtn(rPre,idxP,(sel and "▶ "or "")..pName,24,
-sel and Color3.fromRGB(52,120,150)or Color3.fromRGB(52,52,64),nil,10)pb.Size=UDim2.new(0.333,-3,1,0)pb.Activated:Connect(function()state.forgeRunePreset=pName
+addU1Toggle("Auto Winter Fortune 2026","autoWinterFortune",function()state.lastWinterCheck=0 end)addU1Toggle("Auto Sect Shop (Pillars/Pills)","autoSectShop",function()state.lastSectShopCheck=0 end)addU1Toggle("Auto Fallen Rift (Tier 6 Ore + Boss)","autoFallenRift",function()state.lastFallenRiftCheck=0 end)do local stayOn=state.fallenRiftStayAfterBoss~=false
+ local bRiftStayU1=mkBtn(pg,nxt(),stayOn and "Fallen Rift After Boss: Stay & Farm (Ore/Mobs)"or "Fallen Rift After Boss: Leave & Farm Outside",22,stayOn and Color3.fromRGB(48,126,108)or Color3.fromRGB(148,102,46),nil,10)bRiftStayU1.Activated:Connect(function()state.fallenRiftStayAfterBoss=not stayOn
+if state.fallenRiftStayAfterBoss then state._fallenRiftClearedOpensAt=nil end
+state.lastFallenRiftCheck=0
+saveUserSettings();buildUpdate1Tab(false)end)end
+addU1Toggle("Auto Soul Cultivation (Stage 1->6)","autoSoulCultivation",function()state.lastSoulCultCheck=0 end)addU1Toggle("Auto VoidTear Portal Travel (24 Spots)","autoVoidTear")addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)","autoRelics",function()state._lastRelicSwapAt=0 end)addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)","autoEvolveBloodlines")local rPre=mkRow(pg,nxt(),24)for idxP,pName in ipairs({"Balanced","Cultivation","Combat"})do
+ local sel=(state.forgeRunePreset or "Balanced")==pName local pb=mkBtn(rPre,idxP,(sel and "▶ "or "")..pName,24,sel and Color3.fromRGB(52,120,150)or Color3.fromRGB(52,52,64),nil,10)pb.Size=UDim2.new(0.333,-3,1,0)pb.Activated:Connect(function()state.forgeRunePreset=pName
 saveUserSettings();buildUpdate1Tab(false)end)end local function runManualU1(fn)if state._manualU1Task then return end
 task.spawn(function()state._manualU1Task=true local prevAQ=state.autoQuest
 state.autoQuest=true

@@ -1,48 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local R,SECT_HALL_LAND,SMITHY_DOOR_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight,ensurePathWeaponReady=E.R,E.SECT_HALL_LAND,E.SMITHY_DOOR_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensurePathWeaponReady
-local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,hasFlightClearance=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.hasFlightClearance
-local hasReadyOpBossHunt,isActivelyTraining,isCavePos,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isYellowSpringsPos,leaveStation=E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isYellowSpringsPos,E.leaveStation
-local lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
-local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function stepSoulProjection()if not state.autoSoulProj or not R.SoulRequest or lp:GetAttribute("SoulProjectionUnlocked")~=true then return false end
-if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("IsFloatingMeditation")==true then return false end local training=isActivelyTraining()if not training then return false end local now=os.clock()if now-(state.lastSoulProjCheck or 0)<15 then return false end
-state.lastSoulProjCheck=now local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
-if workspace:GetServerTimeNow()<readyAt then return false end local okP,pRes=unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Project"))if not okP then return false end local wtP=os.clock()while os.clock()-wtP<2.0 and lp:GetAttribute("SoulProjected")~=true and state.running do
-task.wait(0.05)end local _,_,sHrp=getChar()local anchorPos=sHrp and sHrp.Position local bodies=workspace:FindFirstChild("SoulBodies")if bodies then
-for _,sb in ipairs(bodies:GetChildren())do
-if tonumber(sb:GetAttribute("OwnerUserId"))==lp.UserId then local sp=sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position
-if sp then anchorPos=sp;break end
-end
-end
-end
-if anchorPos then local targetMobId=nil local bestD=220 local _,myH=getChar()local myHp=myH and myH.MaxHealth or 1e12 local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if am then
-for _,m in ipairs(am:GetChildren())do
-if m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true then local rk=tostring(m:GetAttribute("MobRank")or "")local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)if rk~="SuperBoss"and mh and mh.Health>0 and mh.MaxHealth<=myHp*0.35 and mp then local d=(mp-anchorPos).Magnitude
-if d<bestD then
-bestD=d
-targetMobId=m:GetAttribute("MobId")end
-end
-end
-end
-end
-if targetMobId then
-state.statusText="Soul Projection: Harvesting near body..."local deadline=os.clock()+16
-fightMobs({mob=targetMobId,inCave=isCavePos(anchorPos),targetPosition=anchorPos,text="Soul Hunting..."},function()local _,_,curH=getChar()if os.clock()>=deadline or not state.running or not state.autoSoulProj or lp:GetAttribute("SoulProjected")~=true then return true end
-return curH~=nil and(curH.Position-anchorPos).Magnitude>210
-end,nil)else
-task.wait(1.0)end
-travelTo(anchorPos,function()return lp:GetAttribute("SoulProjected")~=true or not state.running
-end)local _,rHum=getChar()if rHum and lp:GetAttribute("SoulProjected")==true then local rt0=os.clock()while os.clock()-rt0<1.5 and lp:GetAttribute("SoulProjected")==true and state.running do
-rHum:MoveTo(anchorPos)task.wait(0.1)end
-end
-if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
-unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Return"))task.wait(0.25)end
-end
-return true
-end
-local isFallenRiftOpenNow
-local isSoulNightWorkReady
+local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findSmithyPrompt,gatherSpiritWood,getBiSProgressSummary,getChar,getMobPos,hasFlightClearance,hasReadyOpBossHunt=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findSmithyPrompt,E.gatherSpiritWood,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.hasFlightClearance,E.hasReadyOpBossHunt
+local isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos=E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos
+local leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state=E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
+local stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
 if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
@@ -331,10 +293,6 @@ end
 end
 end
 end local isOpen=(phase=="Open")return{phase=phase~=""and phase or "Closed",open=isOpen,opensIn=(not isOpen and opensAt>srvNow)and math.max(0,math.floor(opensAt-srvNow))or 0,closesIn=(isOpen and closesAt>srvNow)and math.max(0,math.floor(closesAt-srvNow))or 0,}end
-isFallenRiftOpenNow=function()if lp:GetAttribute("FallenRiftEligible")~=true then return false end
-if isInFallenRiftNow()then return true end
-return getFallenRiftClockInfo().open==true
-end
 local function hasLiveFallenRiftBoss()local w1=workspace:FindFirstChild("World1")local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return false,nil end local bestPri,bestId=0,nil
 for _,m in ipairs(am:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=(mid=="AscendantBoundHeart"and 3)or(mid=="FallenImmortalAscendant"and 2)or(mid=="FallenImmortalGeneral"and 1)or 0
 if pri>bestPri then local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)if mh and mh.Health>0 and mp and mp.X>14000 then
@@ -345,6 +303,47 @@ end
 end
 return bestPri>0,bestId
 end
+local function isFallenRiftAllBossesDead()if hasLiveFallenRiftBoss()then return false end
+return tostring(workspace:GetAttribute("FallenRiftAscendant")or "")=="Fallen"end
+isFallenRiftOpenNow=function()if lp:GetAttribute("FallenRiftEligible")~=true then return false end
+if isInFallenRiftNow()then return true end
+if getFallenRiftClockInfo().open~=true then return false end
+if not state.fallenRiftStayAfterBoss then
+if isFallenRiftAllBossesDead()then return false end local curOpens=tonumber(workspace:GetAttribute("FallenRiftOpensAt"))or 0
+if curOpens>0 and state._fallenRiftClearedOpensAt==curOpens then return false end
+end
+return true
+end
+local function leaveFallenRiftNow(allowWhenPaused)if not isInFallenRiftNow()then return true end
+leaveStation()if(os.clock()-(state.lastHurtAt or 0)<4.5)or lp:GetAttribute("DangerKind")=="Mob"then
+state.statusText="Fallen Rift: Clearing hurt-lock to leave..."local hlW=os.clock()while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()-hlW<4.8
+and((os.clock()-(state.lastHurtAt or 0)<4.3)or lp:GetAttribute("DangerKind")=="Mob")do
+touchLoopBeat()task.wait(0.2)end
+end local req=R.FallenRiftRequest or(ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request"))if req then
+pcall(safeInvoke,req,4.0,"Leave")local wtR=os.clock()while os.clock()-wtR<1.2 and isInFallenRiftNow()and state.running do
+touchLoopBeat()task.wait(0.1)end
+if not isInFallenRiftNow()then return true end
+end local exitCf=workspace:GetAttribute("FallenRiftExitCFrame")local w1=workspace:FindFirstChild("World1")local wFr=w1 and w1:FindFirstChild("FallenRift")local exitPr=wFr and wFr:FindFirstChild("LeaveRift",true)if not(exitPr and exitPr:IsA("ProximityPrompt"))and wFr then local markers=wFr:FindFirstChild("Markers")local exObj=markers and markers:FindFirstChild("Exit")exitPr=exObj and exObj:FindFirstChildWhichIsA("ProximityPrompt",true)end
+ local exitPos=nil
+if exitPr and exitPr.Parent then local par=exitPr.Parent
+exitPos=par:IsA("Attachment")and par.WorldPosition or(par:IsA("BasePart")and par.Position or(par:IsA("Model")and par:GetPivot().Position or nil))end
+if not exitPos and typeof(exitCf)=="CFrame"then
+exitPos=exitCf.Position
+end
+if exitPos then
+state.statusText="Fallen Rift: Bosses dead, leaving Rift..."for attempt =1,3 do
+if not state.running or not isInFallenRiftNow()then break end
+travelTo(exitPos+Vector3.new(0,1.5,0),function()return not state.running or not isInFallenRiftNow()end,true,true)if not isInFallenRiftNow()then break end
+if not(exitPr and exitPr.Parent)and wFr then
+exitPr=wFr:FindFirstChild("LeaveRift",true)end
+if exitPr and exitPr:IsA("ProximityPrompt")then
+triggerPrompt(exitPr,function()return not isInFallenRiftNow()end)end local wtL=os.clock()while os.clock()-wtL<3.0 and isInFallenRiftNow()and state.running do
+touchLoopBeat()task.wait(0.15)end
+if not isInFallenRiftNow()then break end
+if(os.clock()-(state.lastHurtAt or 0)<4.5)then task.wait(2.2)end
+end
+end
+return not isInFallenRiftNow()end
 local function runFallenRiftCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoFallenRift)or isInTrialOrBreakthrough()then return false end
 if not isFallenRiftOpenNow()then return false end
 leaveStation()if isFlyingNow()then pcall(ensureFlight,false)end
@@ -367,9 +366,23 @@ if gD then pcall(gD,"COMBAT","RIFT_ENTER_FAIL",{status=tostring(state.statusText
 return false
 end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then pcall(gD,"COMBAT","RIFT_ENTER",{ok=true})end
-end local didWork=false local riftDeadline=os.clock()+1200 local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
+end local didWork=false local riftDeadline=os.clock()+1200 local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs local ascSeenAliveAt=0
 while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<riftDeadline do
-touchLoopBeat()local bossUp,bossId=hasLiveFallenRiftBoss()if bossUp and fightFn then
+touchLoopBeat()local bossUp,bossId=hasLiveFallenRiftBoss()if bossUp and(bossId=="FallenImmortalAscendant"or bossId=="AscendantBoundHeart")then
+ascSeenAliveAt=os.clock()end
+if not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead()then
+if ascSeenAliveAt>0 and(os.clock()-ascSeenAliveAt)<9.0 then
+state.statusText="Fallen Rift: Waiting Ascendant harvest drop..."local hEnd=ascSeenAliveAt+9.0
+while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<hEnd do
+touchLoopBeat()task.wait(0.25)end
+end local curOpens=tonumber(workspace:GetAttribute("FallenRiftOpensAt"))or 0
+if curOpens>0 then state._fallenRiftClearedOpensAt=curOpens end
+if leaveFallenRiftNow(allowWhenPaused)then
+didWork=true
+break
+end
+end
+if bossUp and fightFn then
 equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)local sliceEnd=os.clock()+45
 fightFn({mobs={"AscendantBoundHeart","FallenImmortalAscendant","FallenImmortalGeneral"},inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift Boss: "..tostring(bossId or "Fallen Immortal"),scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
 if mid=="AscendantBoundHeart"then return dist-20000 end
@@ -388,7 +401,7 @@ end
 end
 end
 if bestV then
-state.statusText="Fallen Rift: Mining Primordial Chaos Ore..."if travelTo(bestV.pos+Vector3.new(0,1.5,-2.5),function()return not isInFallenRiftNow()or hasLiveFallenRiftBoss()end,true,true)and not hasLiveFallenRiftBoss()then
+state.statusText="Fallen Rift: Mining Primordial Chaos Ore..."if travelTo(bestV.pos+Vector3.new(0,1.5,-2.5),function()return not isInFallenRiftNow()or hasLiveFallenRiftBoss()or(not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead())end,true,true)and not hasLiveFallenRiftBoss()and(state.fallenRiftStayAfterBoss or not isFallenRiftAllBossesDead())then
 state._mineSession=nil
 triggerPrompt(bestV.prompt)local wtM=os.clock()while os.clock()-wtM<3.0 and not state._mineSession and state.running and not hasLiveFallenRiftBoss()do task.wait(0.05)end local ms=state._mineSession
 if ms and ms.session then
@@ -412,7 +425,7 @@ if mid=="FallenImmortalGeneral"then return dist-8000 end
 if mid=="FallenImmortalCommander"then return dist-5000 end
 if mid=="FallenImmortalWarden"then return dist-3000 end
 return dist-1000
-end,},function()return not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=fightEnd or hasLiveFallenRiftBoss()end,nil)didWork=true
+end,},function()return not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=fightEnd or hasLiveFallenRiftBoss()or(not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead())end,nil)didWork=true
 else
 task.wait(0.5)end
 end
@@ -871,5 +884,5 @@ return true
 end
 return false
 end
-E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isBossReplayReady,E.isFallenRiftOpenNow,E.isSoulNightNow,E.isSoulNightWorkReady=getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isBossReplayReady,isFallenRiftOpenNow,isSoulNightNow,isSoulNightWorkReady
-E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer,E.runSingleBossReplay,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.stepSoulProjection=runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer,runSingleBossReplay,runSoulCultivationCycle,runWinterFortuneCycle,stepSoulProjection
+E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isBossReplayReady,E.isSoulNightNow,E.runFallenRiftCycle,E.runForgeMatGatherCycle=getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isBossReplayReady,isSoulNightNow,runFallenRiftCycle,runForgeMatGatherCycle
+E.runGhostMarketBuyer,E.runSingleBossReplay,E.runSoulCultivationCycle,E.runWinterFortuneCycle=runGhostMarketBuyer,runSingleBossReplay,runSoulCultivationCycle,runWinterFortuneCycle

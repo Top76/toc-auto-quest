@@ -1,8 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,ensureCaveState,ensureSmithyState,fightMobs,findSmithyPrompt=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.ensureCaveState,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt
-local getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isGateCleared,isInCaveNow,isInTrialOrBreakthrough,lp=E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isGateCleared,E.isInCaveNow,E.isInTrialOrBreakthrough,E.lp
-local pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isGateCleared,isInCaveNow,isInTrialOrBreakthrough=E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isGateCleared,E.isInCaveNow,E.isInTrialOrBreakthrough
+local lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function autoUpgradePathsAndLaws(force)if not state.autoPathLaw or isInTrialOrBreakthrough()then return false end local now=os.clock()if not force and now-(state.lastPathCheck or 0)<12 then return false end
 state.lastPathCheck=now
 if not R.PathRequest then return false end local okD,depthTbl=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"GetDepth"))
@@ -858,5 +858,43 @@ unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",owned.uid))task.wait(0.2)pc
 end
 ensureSmithyState(false)getUpdate1Snapshot(true)return owned~=nil and lp:GetAttribute("WeaponKind")==kind
 end
-E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.gatherSpiritWood,E.getBiSProgressSummary,E.grindPathAndLaw,E.refreshForgeSnap=autoUpgradePathsAndLaws,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,gatherSpiritWood,getBiSProgressSummary,grindPathAndLaw,refreshForgeSnap
-E.runAutoMining,E.runForgeUpgradeCycle,E.tryUseBossSummonTickets=runAutoMining,runForgeUpgradeCycle,tryUseBossSummonTickets
+local function stepSoulProjection()if not state.autoSoulProj or not R.SoulRequest or lp:GetAttribute("SoulProjectionUnlocked")~=true then return false end
+if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("IsFloatingMeditation")==true then return false end local training=isActivelyTraining()if not training then return false end local now=os.clock()if now-(state.lastSoulProjCheck or 0)<15 then return false end
+state.lastSoulProjCheck=now local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
+if workspace:GetServerTimeNow()<readyAt then return false end local okP,pRes=unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Project"))if not okP then return false end local wtP=os.clock()while os.clock()-wtP<2.0 and lp:GetAttribute("SoulProjected")~=true and state.running do
+task.wait(0.05)end local _,_,sHrp=getChar()local anchorPos=sHrp and sHrp.Position local bodies=workspace:FindFirstChild("SoulBodies")if bodies then
+for _,sb in ipairs(bodies:GetChildren())do
+if tonumber(sb:GetAttribute("OwnerUserId"))==lp.UserId then local sp=sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position
+if sp then anchorPos=sp;break end
+end
+end
+end
+if anchorPos then local targetMobId=nil local bestD=220 local _,myH=getChar()local myHp=myH and myH.MaxHealth or 1e12 local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if am then
+for _,m in ipairs(am:GetChildren())do
+if m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true then local rk=tostring(m:GetAttribute("MobRank")or "")local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)if rk~="SuperBoss"and mh and mh.Health>0 and mh.MaxHealth<=myHp*0.35 and mp then local d=(mp-anchorPos).Magnitude
+if d<bestD then
+bestD=d
+targetMobId=m:GetAttribute("MobId")end
+end
+end
+end
+end
+if targetMobId then
+state.statusText="Soul Projection: Harvesting near body..."local deadline=os.clock()+16
+fightMobs({mob=targetMobId,inCave=isCavePos(anchorPos),targetPosition=anchorPos,text="Soul Hunting..."},function()local _,_,curH=getChar()if os.clock()>=deadline or not state.running or not state.autoSoulProj or lp:GetAttribute("SoulProjected")~=true then return true end
+return curH~=nil and(curH.Position-anchorPos).Magnitude>210
+end,nil)else
+task.wait(1.0)end
+travelTo(anchorPos,function()return lp:GetAttribute("SoulProjected")~=true or not state.running
+end)local _,rHum=getChar()if rHum and lp:GetAttribute("SoulProjected")==true then local rt0=os.clock()while os.clock()-rt0<1.5 and lp:GetAttribute("SoulProjected")==true and state.running do
+rHum:MoveTo(anchorPos)task.wait(0.1)end
+end
+if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
+unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Return"))task.wait(0.25)end
+end
+return true
+end
+local isFallenRiftOpenNow
+local isSoulNightWorkReady
+E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.gatherSpiritWood,E.getBiSProgressSummary,E.grindPathAndLaw,E.isFallenRiftOpenNow=autoUpgradePathsAndLaws,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,gatherSpiritWood,getBiSProgressSummary,grindPathAndLaw,isFallenRiftOpenNow
+E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets

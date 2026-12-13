@@ -15,7 +15,7 @@ markers = [
     "\ntrainWithTool = function(",
     "\nlocal function ensureBossFilterDefaults(",
     "\nlocal function autoUpgradePathsAndLaws(",
-    "\nlocal function stepSoulProjection(",
+    "\nlocal function hasUrgentUpdate1Work(",
     "\nlocal function runBossReplays(",
 ]
 idx = [src.find(m) for m in markers]

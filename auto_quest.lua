@@ -183,6 +183,7 @@ local state = {
     autoWinterFortune = not (_prevSt and _prevSt.autoWinterFortune == false),
     autoSectShop = not (_prevSt and _prevSt.autoSectShop == false),
     autoFallenRift = (_prevSt == nil) and true or (_prevSt.autoFallenRift == true),
+    fallenRiftStayAfterBoss = (_prevSt == nil) and true or (_prevSt.fallenRiftStayAfterBoss ~= false),
     autoDiagLog = (_prevSt == nil) and true or (_prevSt.autoDiagLog ~= false),
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
     autoVoidTear = not (_prevSt and _prevSt.autoVoidTear == false),
@@ -13081,7 +13082,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "autoSoulCultivation", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
 }
 
@@ -16944,12 +16945,6 @@ local function getFallenRiftClockInfo()
     }
 end
 
-isFallenRiftOpenNow = function()
-    if lp:GetAttribute("FallenRiftEligible") ~= true then return false end
-    if isInFallenRiftNow() then return true end
-    return getFallenRiftClockInfo().open == true
-end
-
 local function hasLiveFallenRiftBoss()
     local w1 = workspace:FindFirstChild("World1")
     local am = w1 and w1:FindFirstChild("MobSpawns") and w1.MobSpawns:FindFirstChild("ActiveMobs")
@@ -16970,6 +16965,88 @@ local function hasLiveFallenRiftBoss()
         end
     end
     return bestPri > 0, bestId
+end
+
+local function isFallenRiftAllBossesDead()
+    if hasLiveFallenRiftBoss() then return false end
+    return tostring(workspace:GetAttribute("FallenRiftAscendant") or "") == "Fallen"
+end
+
+isFallenRiftOpenNow = function()
+    if lp:GetAttribute("FallenRiftEligible") ~= true then return false end
+    if isInFallenRiftNow() then return true end
+    if getFallenRiftClockInfo().open ~= true then return false end
+    if not state.fallenRiftStayAfterBoss then
+        if isFallenRiftAllBossesDead() then return false end
+        local curOpens = tonumber(workspace:GetAttribute("FallenRiftOpensAt")) or 0
+        if curOpens > 0 and state._fallenRiftClearedOpensAt == curOpens then return false end
+    end
+    return true
+end
+
+local function leaveFallenRiftNow(allowWhenPaused)
+    if not isInFallenRiftNow() then return true end
+    leaveStation()
+    if (os.clock() - (state.lastHurtAt or 0) < 4.5) or lp:GetAttribute("DangerKind") == "Mob" then
+        state.statusText = "Fallen Rift: Clearing hurt-lock to leave..."
+        local hlW = os.clock()
+        while state.running and (allowWhenPaused or state.autoQuest) and isInFallenRiftNow() and os.clock() - hlW < 4.8
+            and ((os.clock() - (state.lastHurtAt or 0) < 4.3) or lp:GetAttribute("DangerKind") == "Mob") do
+            touchLoopBeat()
+            task.wait(0.2)
+        end
+    end
+    local req = R.FallenRiftRequest or (ReplicatedStorage:FindFirstChild("FallenRift") and ReplicatedStorage.FallenRift:FindFirstChild("Request"))
+    if req then
+        pcall(safeInvoke, req, 4.0, "Leave")
+        local wtR = os.clock()
+        while os.clock() - wtR < 1.2 and isInFallenRiftNow() and state.running do
+            touchLoopBeat()
+            task.wait(0.1)
+        end
+        if not isInFallenRiftNow() then return true end
+    end
+    local exitCf = workspace:GetAttribute("FallenRiftExitCFrame")
+    local w1 = workspace:FindFirstChild("World1")
+    local wFr = w1 and w1:FindFirstChild("FallenRift")
+    local exitPr = wFr and wFr:FindFirstChild("LeaveRift", true)
+    if not (exitPr and exitPr:IsA("ProximityPrompt")) and wFr then
+        local markers = wFr:FindFirstChild("Markers")
+        local exObj = markers and markers:FindFirstChild("Exit")
+        exitPr = exObj and exObj:FindFirstChildWhichIsA("ProximityPrompt", true)
+    end
+    local exitPos = nil
+    if exitPr and exitPr.Parent then
+        local par = exitPr.Parent
+        exitPos = par:IsA("Attachment") and par.WorldPosition or (par:IsA("BasePart") and par.Position or (par:IsA("Model") and par:GetPivot().Position or nil))
+    end
+    if not exitPos and typeof(exitCf) == "CFrame" then
+        exitPos = exitCf.Position
+    end
+    if exitPos then
+        state.statusText = "Fallen Rift: Bosses dead, leaving Rift..."
+        for attempt = 1, 3 do
+            if not state.running or not isInFallenRiftNow() then break end
+            travelTo(exitPos + Vector3.new(0, 1.5, 0), function()
+                return not state.running or not isInFallenRiftNow()
+            end, true, true)
+            if not isInFallenRiftNow() then break end
+            if not (exitPr and exitPr.Parent) and wFr then
+                exitPr = wFr:FindFirstChild("LeaveRift", true)
+            end
+            if exitPr and exitPr:IsA("ProximityPrompt") then
+                triggerPrompt(exitPr, function() return not isInFallenRiftNow() end)
+            end
+            local wtL = os.clock()
+            while os.clock() - wtL < 3.0 and isInFallenRiftNow() and state.running do
+                touchLoopBeat()
+                task.wait(0.15)
+            end
+            if not isInFallenRiftNow() then break end
+            if (os.clock() - (state.lastHurtAt or 0) < 4.5) then task.wait(2.2) end
+        end
+    end
+    return not isInFallenRiftNow()
 end
 
 local function runFallenRiftCycle(allowWhenPaused)
@@ -17022,14 +17099,36 @@ local function runFallenRiftCycle(allowWhenPaused)
     end
 
     local didWork = false
-    -- Stay for entire Rift window (900s) + Ascendant hold (240s) + afterFall (25s) until server returns us
+    -- Stay for entire Rift window (900s) + Ascendant hold (240s) + afterFall (25s) until server returns us (or leave right after bosses if toggle OFF)
     local riftDeadline = os.clock() + 1200
     local gEnv = getgenv and getgenv().__TocEnv
     local fightFn = gEnv and gEnv.fightMobs
+    local ascSeenAliveAt = 0
 
     while state.running and (allowWhenPaused or state.autoQuest) and isInFallenRiftNow() and os.clock() < riftDeadline do
         touchLoopBeat()
         local bossUp, bossId = hasLiveFallenRiftBoss()
+        if bossUp and (bossId == "FallenImmortalAscendant" or bossId == "AscendantBoundHeart") then
+            ascSeenAliveAt = os.clock()
+        end
+
+        -- If user chose "Leave After Bosses" and Ascendant + all Rift bosses are dead, wait for harvestDrop (8s) then leave cleanly!
+        if not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead() then
+            if ascSeenAliveAt > 0 and (os.clock() - ascSeenAliveAt) < 9.0 then
+                state.statusText = "Fallen Rift: Waiting Ascendant harvest drop..."
+                local hEnd = ascSeenAliveAt + 9.0
+                while state.running and (allowWhenPaused or state.autoQuest) and isInFallenRiftNow() and os.clock() < hEnd do
+                    touchLoopBeat()
+                    task.wait(0.25)
+                end
+            end
+            local curOpens = tonumber(workspace:GetAttribute("FallenRiftOpensAt")) or 0
+            if curOpens > 0 then state._fallenRiftClearedOpensAt = curOpens end
+            if leaveFallenRiftNow(allowWhenPaused) then
+                didWork = true
+                break
+            end
+        end
 
         -- Priority 1: ALWAYS fight AscendantBoundHeart > FallenImmortalAscendant > FallenImmortalGeneral immediately!
         if bossUp and fightFn then
@@ -17083,8 +17182,8 @@ local function runFallenRiftCycle(allowWhenPaused)
                 if bestV then
                     state.statusText = "Fallen Rift: Mining Primordial Chaos Ore..."
                     if travelTo(bestV.pos + Vector3.new(0, 1.5, -2.5), function()
-                        return not isInFallenRiftNow() or hasLiveFallenRiftBoss()
-                    end, true, true) and not hasLiveFallenRiftBoss() then
+                        return not isInFallenRiftNow() or hasLiveFallenRiftBoss() or (not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead())
+                    end, true, true) and not hasLiveFallenRiftBoss() and (state.fallenRiftStayAfterBoss or not isFallenRiftAllBossesDead()) then
                         state._mineSession = nil
                         triggerPrompt(bestV.prompt)
                         local wtM = os.clock()
@@ -17131,6 +17230,7 @@ local function runFallenRiftCycle(allowWhenPaused)
                     }, function()
                         return not state.running or (not allowWhenPaused and not state.autoQuest)
                             or not isInFallenRiftNow() or os.clock() >= fightEnd or hasLiveFallenRiftBoss()
+                            or (not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead())
                     end, nil)
                     didWork = true
                 else
@@ -18701,6 +18801,17 @@ local function createGui()
                 pcall(buildBossesTab)
             end)
         end)
+        do
+            local stayOn = state.fallenRiftStayAfterBoss ~= false
+            local bRiftStay = mkBtn(pg, nxt(), stayOn and "After Rift Bosses: Stay & Farm (Ore/Mobs)" or "After Rift Bosses: Leave & Farm Outside", 22,
+                stayOn and Color3.fromRGB(48, 126, 108) or Color3.fromRGB(148, 102, 46), nil, 10)
+            bRiftStay.Activated:Connect(function()
+                state.fallenRiftStayAfterBoss = not stayOn
+                if state.fallenRiftStayAfterBoss then state._fallenRiftClearedOpensAt = nil end
+                state.lastFallenRiftCheck = 0
+                saveUserSettings(); buildBossesTab()
+            end)
+        end
         local pityMap, pityOwnedMap = {}, {}
         local bpRawUI = lp:GetAttribute("BossPity")
         if type(bpRawUI) == "string" and bpRawUI ~= "" then
@@ -19046,6 +19157,17 @@ local function createGui()
         addU1Toggle("Auto Winter Fortune 2026", "autoWinterFortune", function() state.lastWinterCheck = 0 end)
         addU1Toggle("Auto Sect Shop (Pillars/Pills)", "autoSectShop", function() state.lastSectShopCheck = 0 end)
         addU1Toggle("Auto Fallen Rift (Tier 6 Ore + Boss)", "autoFallenRift", function() state.lastFallenRiftCheck = 0 end)
+        do
+            local stayOn = state.fallenRiftStayAfterBoss ~= false
+            local bRiftStayU1 = mkBtn(pg, nxt(), stayOn and "Fallen Rift After Boss: Stay & Farm (Ore/Mobs)" or "Fallen Rift After Boss: Leave & Farm Outside", 22,
+                stayOn and Color3.fromRGB(48, 126, 108) or Color3.fromRGB(148, 102, 46), nil, 10)
+            bRiftStayU1.Activated:Connect(function()
+                state.fallenRiftStayAfterBoss = not stayOn
+                if state.fallenRiftStayAfterBoss then state._fallenRiftClearedOpensAt = nil end
+                state.lastFallenRiftCheck = 0
+                saveUserSettings(); buildUpdate1Tab(false)
+            end)
+        end
         addU1Toggle("Auto Soul Cultivation (Stage 1->6)", "autoSoulCultivation", function() state.lastSoulCultCheck = 0 end)
         addU1Toggle("Auto VoidTear Portal Travel (24 Spots)", "autoVoidTear")
         addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)", "autoRelics", function() state._lastRelicSwapAt = 0 end)
