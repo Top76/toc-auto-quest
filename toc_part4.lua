@@ -413,6 +413,8 @@ if prevFlyingFrame and not flying then
 if flyCtx.dismountPending or flyCtx.landingMode then
 flyCtx.landedOnce=true
 flyCtx.landedAt=now
+elseif inCave then
+flyCtx.caveFlapUntil=now+8.0
 end
 if not inCave and not hasCaveRoute then
 if(destInSect or roofedDest)and(flyCtx.landedOnce or(cur-landDest).Magnitude<=90)then
@@ -500,9 +502,9 @@ end
 end
 end
 end
-end local blockRoofFly=(not trappedOnRoof)and(landedForRoof or(hasRoofWaypoints and waypoints and wpIdx<#waypoints)or((destInSect and not inSectInit)and cur.Y<=landDest.Y+26 and(cur-landDest).Magnitude<=140))local postLandLock=(not trappedOnRoof)and flyCtx.landedOnce and not forceAirMount and((flatDist<=(inCave and 45 or 85)and(dest.Y-cur.Y)<=18)or(now-(flyCtx.landedAt or 0)<3.5 and flatDist<=110))
- local allowFlightNow=state.autoFlight and(not inCave or state.autoCaveFlight)and not useCFrame and not isInTrialOrBreakthrough()and not blockRoofFly and not postLandLock local airClimbHb=forceAirMount or(dest.Y-cur.Y>12)local mountDist=inCave and 28 or(airClimbHb and 22 or(flyWasActive and 115 or 58))local flatMountDist=inCave and 24 or(airClimbHb and 18 or(flyWasActive and 110 or 54))
- local verticalDropOnly=(not trappedOnRoof)and(not inCave)and(not airClimbHb)and flatDist<=65 and cur.Y>=landDest.Y-12
+end local blockRoofFly=(not trappedOnRoof)and(landedForRoof or(hasRoofWaypoints and waypoints and wpIdx<#waypoints)or((destInSect and not inSectInit)and cur.Y<=landDest.Y+26 and(cur-landDest).Magnitude<=140))local postLandLock=(not trappedOnRoof)and flyCtx.landedOnce and not forceAirMount and((flatDist<=(inCave and 45 or 85)and(dest.Y-cur.Y)<=18)or(now-(flyCtx.landedAt or 0)<3.5 and flatDist<=110))local caveLowPocket=inCave and(
+(now<(flyCtx.caveFlapUntil or 0))or(cur.X<-24640 and cur.Z>1080)or(rayCeiling(cur+Vector3.new(0,2,0),16,groundExclude)~=nil))local allowFlightNow=state.autoFlight and(not inCave or(state.autoCaveFlight and not caveLowPocket))and not useCFrame and not isInTrialOrBreakthrough()and not blockRoofFly and not postLandLock local airClimbHb=forceAirMount or(dest.Y-cur.Y>12)
+ local mountDist=inCave and 62 or(airClimbHb and 22 or(flyWasActive and 115 or 58))local flatMountDist=inCave and 56 or(airClimbHb and 18 or(flyWasActive and 110 or 54))local verticalDropOnly=(not trappedOnRoof)and(not inCave)and(not airClimbHb)and flatDist<=65 and cur.Y>=landDest.Y-12
 if allowFlightNow
 and(not verticalDropOnly)and(fullDist>mountDist or flatDist>flatMountDist or airClimbHb or trappedOnRoof)and not mountPending and now-flyCtx.lastFlightToggle>1.4
 and hasFlightClearance(cur,wallExclude,inCave,groundExclude)then
@@ -581,8 +583,8 @@ end local onWater=(cur.Y<SEA_Y+1.5 and lp:GetAttribute("Skill_WaterRunning_Activ
 if activeTarget.Y>cur.Y+3.5 then
 needHop=true
 end
-if hm.FloorMaterial==Enum.Material.Air and airJumps<4 and now-lastAirJump>=0.45
-and(activeTarget.Y>cur.Y+4 or stuckStage>=1)then
+if hm.FloorMaterial==Enum.Material.Air and airJumps<2 and now-lastAirJump>=0.55
+and now>=(state._airJumpBlockedUntil or 0)and not isFlyingNow()and not isFlightBusyOrResidual(hm,root)and(activeTarget.Y>cur.Y+4 or stuckStage>=1)then
 lastAirJump=now
 airJumps=airJumps+1
 task.spawn(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)task.wait(0.05)VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)end
@@ -949,7 +951,7 @@ end
 return nil
 end
 local ensureCaveState
-local function ensureYellowSpringsState(wantInYS,stopCond)local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled then
+local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled then
 return true
 end local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
 if not isInCaveNow()then
@@ -987,7 +989,8 @@ end
 end
 state._portalDangerBypass=nil local _,_,hrpF=getChar()return hrpF~=nil and not isYellowSpringsPos(hrpF.Position)end
 end
-ensureCaveState=function(wantInCave,stopCond)local _,_,hrpChk=getChar()if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position)then local surfGoal=SHRINE_FALLBACK_POS.SectIsle
+ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position)then
+ local surfGoal=SHRINE_FALLBACK_POS.SectIsle
 if tryShrineFastTravel(surfGoal,stopCond)or trySmartRespawnReturn(surfGoal,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)and not isYellowSpringsPos(hOut.Position)then
 return true
 end

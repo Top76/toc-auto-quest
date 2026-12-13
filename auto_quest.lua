@@ -488,10 +488,16 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
             if gDR then pcall(gDR, sk, msg) end
             local lm = msg:lower()
             if lm:find("cooldown", 1, true) then
-                state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, os.clock())
+                local nowR = os.clock()
+                state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, nowR)
+                state._skillCdUntil = state._skillCdUntil or {}
+                local extraCd = (sk == "FloatingSword" and 3.5) or (sk == "QiBlast" and 2.8) or 1.8
+                state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, nowR + extraCd)
                 if sk == "Flight" or sk == "SwordFlight" then
-                    state._flightCdUntil = math.max(state._flightCdUntil or 0, os.clock() + 1.4)
+                    state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 1.4)
                 end
+            elseif sk == "AirJump" then
+                state._airJumpBlockedUntil = math.max(state._airJumpBlockedUntil or 0, os.clock() + 10.0)
             elseif sk == "Block" and (lm:find("guard", 1, true) or lm:find("tired", 1, true)) then
                 state.guardBrokenUntil = math.max(state.guardBrokenUntil or 0, os.clock() + 1.2)
                 state.combatBlocking = false
@@ -4519,7 +4525,7 @@ local function tryShrineFastTravel(dest, stopCond)
         or ((toDist + 180 < curDist) and (
             (wantCombo == toShrine.id)
             or (fromDist <= 40 and (curDist - toDist) >= 500)
-            or (fromDist <= 420 and curDist >= 900 and (curDist - (fromDist + toDist)) >= 500)
+            or (fromDist <= 180 and curDist >= 900 and (curDist - (fromDist + toDist)) >= 700)
         ))
     if not okGain then return false end
     for _, dg in ipairs(getDangerMobs(nil)) do
@@ -5601,6 +5607,9 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
             if flyCtx.dismountPending or flyCtx.landingMode then
                 flyCtx.landedOnce = true
                 flyCtx.landedAt = now
+            elseif inCave then
+                -- Cave ceiling / server forced flight off: stay on foot for 8s to stop NineBendsGrotto FLIGHT_FLAP & Flight [cd] spam
+                flyCtx.caveFlapUntil = now + 8.0
             end
             if not inCave and not hasCaveRoute then
                 if (destInSect or roofedDest) and (flyCtx.landedOnce or (cur - landDest).Magnitude <= 90) then
@@ -5731,10 +5740,15 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                 (flatDist <= (inCave and 45 or 85) and (dest.Y - cur.Y) <= 18)
                 or (now - (flyCtx.landedAt or 0) < 3.5 and flatDist <= 110)
             )
-            local allowFlightNow = state.autoFlight and (not inCave or state.autoCaveFlight) and not useCFrame and not isInTrialOrBreakthrough() and not blockRoofFly and not postLandLock
+            local caveLowPocket = inCave and (
+                (now < (flyCtx.caveFlapUntil or 0))
+                or (cur.X < -24640 and cur.Z > 1080)
+                or (rayCeiling(cur + Vector3.new(0, 2, 0), 16, groundExclude) ~= nil)
+            )
+            local allowFlightNow = state.autoFlight and (not inCave or (state.autoCaveFlight and not caveLowPocket)) and not useCFrame and not isInTrialOrBreakthrough() and not blockRoofFly and not postLandLock
             local airClimbHb = forceAirMount or (dest.Y - cur.Y > 12)
-            local mountDist = inCave and 28 or (airClimbHb and 22 or (flyWasActive and 115 or 58))
-            local flatMountDist = inCave and 24 or (airClimbHb and 18 or (flyWasActive and 110 or 54))
+            local mountDist = inCave and 62 or (airClimbHb and 22 or (flyWasActive and 115 or 58))
+            local flatMountDist = inCave and 56 or (airClimbHb and 18 or (flyWasActive and 110 or 54))
             local verticalDropOnly = (not trappedOnRoof) and (not inCave) and (not airClimbHb) and flatDist <= 65 and cur.Y >= landDest.Y - 12
             if allowFlightNow
                 and (not verticalDropOnly)
@@ -5856,7 +5870,9 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                     if activeTarget.Y > cur.Y + 3.5 then
                         needHop = true
                     end
-                    if hm.FloorMaterial == Enum.Material.Air and airJumps < 4 and now - lastAirJump >= 0.45
+                    if hm.FloorMaterial == Enum.Material.Air and airJumps < 2 and now - lastAirJump >= 0.55
+                        and now >= (state._airJumpBlockedUntil or 0)
+                        and not isFlyingNow() and not isFlightBusyOrResidual(hm, root)
                         and (activeTarget.Y > cur.Y + 4 or stuckStage >= 1) then
                         lastAirJump = now
                         airJumps = airJumps + 1
@@ -6515,6 +6531,7 @@ end
 
 local ensureCaveState
 local function ensureYellowSpringsState(wantInYS, stopCond)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrp0 = getChar()
     if not hrp0 then return false end
     local curYS = isYellowSpringsPos(hrp0.Position)
@@ -6606,6 +6623,7 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
 end
 
 ensureCaveState = function(wantInCave, stopCond)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrpChk = getChar()
     if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position) then
         -- Fast path: Warp directly from YellowSprings Shrine back to Surface in 1s!
@@ -11882,8 +11900,19 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
     local info = meta and meta.byId and meta.byId[skillId]
     if not info or not info.owned or info.replaced == true then return false end
     local baseCd = tonumber(info.cooldown) or 0
+    if skillId == "QiBlast" then
+        baseCd = math.max(baseCd, 4.8)
+    elseif skillId == "FloatingSword" then
+        baseCd = math.max(baseCd, 6.5)
+    elseif baseCd > 0 then
+        baseCd = baseCd + 0.15
+    end
+    local nowSk = os.clock()
+    if state._skillCdUntil and nowSk < (state._skillCdUntil[skillId] or 0) then
+        return false
+    end
     local lastUse = state.lastSkillUse[skillId]
-    if baseCd > 0 and lastUse and (os.clock() - lastUse) < baseCd then
+    if baseCd > 0 and lastUse and (nowSk - lastUse) < baseCd then
         return false
     end
 
@@ -12051,10 +12080,10 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
             fireSkillRemote("AbsoluteZeroDomain", "Toggle")
         end
-        if swordFocus and inCombat then
+        if swordFocus and inCombat and not state._manaGuardActive then
             local metaS = refreshSkillMeta(false)
             if metaS and metaS.owned and metaS.owned.FloatingSword and lp:GetAttribute("Skill_FloatingSword_Active") ~= true
-                and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
+                and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 6.5 then
                 castSkillFast("FloatingSword", hrp.Position)
             end
         end
@@ -12117,11 +12146,11 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
     if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() then
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
-    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and (not state._manaGuardActive or bossFight) then
+    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive then
         local wantOrigFS = (preferOrigSword == true) or ((not bossFight) and targetRatio < 0.65)
         ensureFloatingSwordForm(wantOrigFS)
         local fsInfo = meta.byId and meta.byId.FloatingSword
-        local fsCd = math.max(4.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.25)
+        local fsCd = math.max(6.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.25)
         if lp:GetAttribute("Skill_FloatingSword_Active") ~= true and lp:GetAttribute("SwordManifest") ~= true
             and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > fsCd then
             castSkillFast("FloatingSword", hrp.Position)
@@ -12751,6 +12780,7 @@ local function resolveMobFallback(obj, wantCave)
 end
 
 local function huntOpBossDrops(allowCave, highTierOnly)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     state._bossSpawnDirty = false
     local gEnv = getgenv and getgenv().__TocEnv
     local fightFn = gEnv and gEnv.fightMobs
@@ -13599,7 +13629,7 @@ local function fightMobs(obj, stopCond, questId)
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "SoulReap", cd = 8.2, range = 120, trashOnly = true},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = 4.2, range = 98},
+                                {id = "QiBlast", cd = 5.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
@@ -14438,6 +14468,7 @@ local function findSmithyPrompt(kind)
 end
 
 local function ensureSmithyState(wantInside)
+    if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrp = getChar()
     if not hrp then return false end
     local currentlyInside = isInSmithyNow()
@@ -16575,7 +16606,7 @@ local function farmBeastHide(targetCount, maxDurationSec, allowWhenPaused)
 end
 
 local function runForgeMatGatherCycle(allowWhenPaused)
-    if (not allowWhenPaused and not state.autoGatherForgeMats) or not R.ForgeRequest or isInTrialOrBreakthrough() then
+    if (not allowWhenPaused and not state.autoGatherForgeMats) or not R.ForgeRequest or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then
         return false
     end
     if not allowWhenPaused and hasUrgentUpdate1Work() then return false end
@@ -17572,15 +17603,16 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 if openHrp then
                     local nearWestHouses = (openHrp.Position - SMITHY_DOOR_POS).Magnitude <= 75
                     local nearSectTowers = (openHrp.Position - SECT_HALL_LAND).Magnitude <= 145
+                    local nearBanditOutpost = (openHrp.Position - Vector3.new(-30, 115, -110)).Magnitude <= 155
                     local tightWalls = 0
                     for _, dir4 in ipairs({ Vector3.new(9, 0, 0), Vector3.new(-9, 0, 0), Vector3.new(0, 0, 9), Vector3.new(0, 0, -9) }) do
                         if sphereCollidable(openHrp.Position + Vector3.new(0, 2.2, 0), dir4, 1.1, navExChk) then
                             tightWalls += 1
                         end
                     end
-                    if nearWestHouses or nearSectTowers or tightWalls >= 2 or not hasFlightClearance(openHrp.Position, navExChk) then
-                        state.statusText = "Soul Cultivation: Moving to open ground..."
-                        travelTo(Vector3.new(-10, 160, 0), function()
+                    if nearWestHouses or nearSectTowers or nearBanditOutpost or tightWalls >= 2 or not hasFlightClearance(openHrp.Position, navExChk) then
+                        state.statusText = "Soul Cultivation: Moving to open meadow..."
+                        travelTo(Vector3.new(-200, 154, 100), function()
                             return not state.running or (not allowWhenPaused and not state.autoQuest) or isInTrialOrBreakthrough()
                         end)
                     end
@@ -17661,21 +17693,25 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local soulEscPt = nil
             local soulEscCycle = 0
 
-            local function moveSoulToward(goalPos, allowBoost, phaseTag)
+            local function moveSoulToward(goalPos, allowBoost, phaseTag, anchorPos)
                 local _, hum, hrp = getChar()
                 if not hum or not hrp or not goalPos then return 999 end
                 local safeGoal = clampToTether(goalPos)
                 local dv = safeGoal - hrp.Position
                 local dist3D = dv.Magnitude
+                local flatDv = Vector3.new(dv.X, 0, dv.Z)
+                local distFlat = flatDv.Magnitude
                 local vGap = math.abs(dv.Y)
                 local nowS = os.clock()
-                if (hrp.Position - soulLastPos).Magnitude >= 2.2 then
+                local isGuiding = (phaseTag == "guide")
+                local preferGround = (phaseTag == "guide" or phaseTag == "wraith" or phaseTag == "regroup")
+                if (hrp.Position - soulLastPos).Magnitude >= 2.2 or (isGuiding and anchorPos and (hrp.Position - anchorPos).Magnitude <= 22) then
                     soulLastPos = hrp.Position
                     soulStillAt = nowS
                 end
-                local stuckSec = dist3D > 6 and (nowS - soulStillAt) or 0
-                local stuck = stuckSec >= 0.65
-                local blocked = dist3D > 4.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 36), 1.35, soulNavEx)
+                local stuckSec = (dist3D > 6 and not (isGuiding and anchorPos and (hrp.Position - anchorPos).Magnitude <= 22)) and (nowS - soulStillAt) or 0
+                local stuck = stuckSec >= 0.85
+                local blocked = dist3D > 5.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 30), 1.3, soulNavEx)
                 if stuck then
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                     if gD then
@@ -17688,13 +17724,25 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         })
                     end
                 end
-                local wantFly = state.autoFlight and (dist3D > 12 or vGap > 3.5 or blocked or stuck or isFlyingNow())
-                if wantFly then
+                -- Ground-first for guide/wraith/regroup so we never sky-climb above the Lost Soul or miss Wraith TouchRange (6 studs)!
+                local needFly = false
+                if state.autoFlight then
+                    if preferGround then
+                        needFly = dist3D > 35 or vGap > 10 or (blocked ~= nil and stuckSec >= 1.5)
+                        if isFlyingNow() and not needFly and distFlat <= 20 and vGap <= 10 and not blocked then
+                            setCombatAirAim(nil)
+                            ensureFlight(false)
+                        end
+                    else
+                        needFly = dist3D > 16 or vGap > 5 or (blocked ~= nil) or stuck or isFlyingNow()
+                    end
+                end
+                if needFly or (isFlyingNow() and not preferGround) then
                     if not isFlyingNow() then
                         ensureFlight(true)
                     end
                     if isFlyingNow() then
-                        local steerPt = safeGoal + Vector3.new(0, 1.6, 0)
+                        local steerPt = safeGoal + Vector3.new(0, dist3D <= 12 and 0.4 or 1.4, 0)
                         local ceilHit = (blocked or stuck) and sphereCollidable(hrp.Position + Vector3.new(0, 1.6, 0), Vector3.new(0, 18, 0), 1.15, soulNavEx) or nil
                         if soulEscPt and nowS < soulEscUntil then
                             if (hrp.Position - soulEscPt).Magnitude <= 4.5 or (not ceilHit and not blocked) then
@@ -17705,11 +17753,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             end
                         end
                         if (not soulEscPt or nowS >= soulEscUntil) and (blocked or stuck) then
-                            local fwd = Vector3.new(dv.X, 0, dv.Z)
-                            fwd = fwd.Magnitude > 0.05 and fwd.Unit or Vector3.new(1, 0, 0)
+                            local fwd = flatDv.Magnitude > 0.05 and flatDv.Unit or Vector3.new(1, 0, 0)
                             local rt = Vector3.new(-fwd.Z, 0, fwd.X)
-                            if ceilHit or stuckSec >= 1.1 then
-                                -- Wedged under roof overhang / eaves (e.g. DrumTower BottomRoof): pull laterally/back OUT before climbing!
+                            if ceilHit or stuckSec >= 1.25 then
                                 soulEscCycle += 1
                                 local cands = {
                                     (-fwd + rt).Unit,
@@ -17736,25 +17782,24 @@ local function runSoulCultivationCycle(allowWhenPaused)
                                         bestDist = math.max(10, math.min(20, clrD))
                                     end
                                 end
-                                local escY = hrp.Position.Y + (ceilHit and -2.2 or 1.0)
+                                local escY = hrp.Position.Y + (ceilHit and -2.2 or 0.8)
                                 local flEsc = rayFloor(hrp.Position + bestDir * bestDist + Vector3.new(0, 6, 0), -20, soulNavEx)
-                                if flEsc and escY < flEsc.Position.Y + 3.2 then escY = flEsc.Position.Y + 3.2 end
+                                if flEsc and escY < flEsc.Position.Y + 3.0 then escY = flEsc.Position.Y + 3.0 end
                                 soulEscPt = clampToTether(Vector3.new(hrp.Position.X + bestDir.X * bestDist, escY, hrp.Position.Z + bestDir.Z * bestDist))
                                 soulEscUntil = nowS + (ceilHit and 1.15 or 0.90)
                                 steerPt = soulEscPt
                             else
-                                local climbY = math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 28 or 16)
+                                local climbY = math.min(math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 16 or 12), safeGoal.Y + 22)
                                 local stepF = (blocked and blocked.Distance <= 8) and -5 or 6
                                 steerPt = Vector3.new(hrp.Position.X + fwd.X * stepF, climbY, hrp.Position.Z + fwd.Z * stepF)
                             end
-                        elseif (not soulEscPt or nowS >= soulEscUntil) and dist3D > 9 then
-                            -- Maintain terrain clearance over hills/slopes so projected soul doesn't scrape Workspace.Terrain
+                        elseif (not soulEscPt or nowS >= soulEscUntil) and dist3D > 14 then
                             local flHere = rayFloor(hrp.Position + Vector3.new(0, 6, 0), -24, soulNavEx)
                             local aheadPt = hrp.Position + dv.Unit * math.min(dist3D, 12)
                             local flAhead = rayFloor(aheadPt + Vector3.new(0, 8, 0), -26, soulNavEx)
                             local maxFloor = math.max(flHere and flHere.Position.Y or -1e9, flAhead and flAhead.Position.Y or -1e9)
-                            if maxFloor > -1e8 and steerPt.Y < maxFloor + 4.8 then
-                                steerPt = Vector3.new(steerPt.X, maxFloor + 4.8, steerPt.Z)
+                            if maxFloor > -1e8 and steerPt.Y < maxFloor + 4.5 then
+                                steerPt = Vector3.new(steerPt.X, maxFloor + 4.5, steerPt.Z)
                             end
                         end
                         local toS = steerPt - hrp.Position
@@ -17764,7 +17809,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     end
                 end
                 setCombatAirAim(nil)
-                hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
+                hum.WalkSpeed = math.max(hum.WalkSpeed, isGuiding and 34 or 44)
                 hum:MoveTo(safeGoal)
                 if blocked or stuck then hum.Jump = true end
                 return dist3D
@@ -17793,7 +17838,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         end
                     elseif ferry.phase == "guide" and typeof(ferry.gate) == "Vector3" then
                         -- Banish any Wraith closing in on the Lost Soul (TouchRange = 6 vs ReachRange = 3.5)!
-                        local nearWraithPos, nearWDist = nil, 30
+                        local nearWraithPos, nearWDist = nil, 36
                         for _, wr in pairs(ferry.wraiths or {}) do
                             local wp = type(wr) == "table" and wr.pos or wr
                             if typeof(wp) == "Vector3" then
@@ -17805,16 +17850,16 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             end
                         end
                         if nearWraithPos then
-                            state.statusText = "Soul Ferrying: Flying to Banish Wraith..."
-                            moveSoulToward(nearWraithPos, true, "wraith")
-                        elseif (hrp.Position - ferry.pos).Magnitude > 24 then
-                            state.statusText = "Soul Ferrying: Flying back to Lost Soul..."
-                            moveSoulToward(ferry.pos, true, "regroup")
+                            state.statusText = "Soul Ferrying: Banishing Wraith..."
+                            moveSoulToward(nearWraithPos, true, "wraith", ferry.pos)
+                        elseif (hrp.Position - ferry.pos).Magnitude > 22 then
+                            state.statusText = "Soul Ferrying: Regrouping to Lost Soul..."
+                            moveSoulToward(ferry.pos, true, "regroup", ferry.pos)
                         else
                             state.statusText = "Soul Ferrying: Guiding Lost Soul to Gate (+120)..."
                             local toGate = ferry.gate - ferry.pos
-                            local leadPt = toGate.Magnitude > 11 and (ferry.pos + toGate.Unit * 13) or ferry.gate
-                            moveSoulToward(leadPt, false, "guide")
+                            local leadPt = toGate.Magnitude > 11 and (ferry.pos + toGate.Unit * 12) or ferry.gate
+                            moveSoulToward(leadPt, false, "guide", ferry.pos)
                         end
                     elseif ferry.phase == "devour" then
                         state.statusText = "Soul Ferrying: Chasing Lost Soul..."

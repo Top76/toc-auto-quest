@@ -131,10 +131,11 @@ end))end
 local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillResEv:IsA("RemoteEvent")then
 table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
 if ok==false and type(msg)=="string"then local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillReject
-if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then
-state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,os.clock())if sk=="Flight"or sk=="SwordFlight"then
-state._flightCdUntil=math.max(state._flightCdUntil or 0,os.clock()+1.4)end
-elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
+if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 3.5)or(sk=="QiBlast"and 2.8)or 1.8
+state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+extraCd)if sk=="Flight"or sk=="SwordFlight"then
+state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+1.4)end
+elseif sk=="AirJump"then
+state._airJumpBlockedUntil=math.max(state._airJumpBlockedUntil or 0,os.clock()+10.0)elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
 state.guardBrokenUntil=math.max(state.guardBrokenUntil or 0,os.clock()+1.2)state.combatBlocking=false
 pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("finish what",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
 state.lastSkillUse[sk]=math.max(0,os.clock()-math.max(0,baseCd-0.9))if sk=="Flight"or sk=="SwordFlight"then

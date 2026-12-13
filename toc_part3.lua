@@ -501,7 +501,7 @@ end
 end
 if not toShrine then return false end local curDist=(hrp.Position-dest).Magnitude
  local okGain=crossRealm
-or((toDist+180<curDist)and((wantCombo==toShrine.id)or(fromDist<=40 and(curDist-toDist)>=500)or(fromDist<=420 and curDist>=900 and(curDist-(fromDist+toDist))>=500)))if not okGain then return false end
+or((toDist+180<curDist)and((wantCombo==toShrine.id)or(fromDist<=40 and(curDist-toDist)>=500)or(fromDist<=180 and curDist>=900 and(curDist-(fromDist+toDist))>=700)))if not okGain then return false end
 for _,dg in ipairs(getDangerMobs(nil))do
 if dg.rank=="SuperBoss"and(dg.pos-fromShrine.pos).Magnitude<=180 then
 return false
