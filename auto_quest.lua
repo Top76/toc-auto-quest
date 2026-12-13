@@ -38,6 +38,7 @@ local R = {
     TrainingStationAction = Remotes:WaitForChild("TrainingStationAction"),
     LeaveTrainingStation = Remotes:WaitForChild("LeaveTrainingStation"),
     BasicCombatAttack = Remotes:WaitForChild("BasicCombatAttack"),
+    SwordManifest = Remotes:FindFirstChild("SwordManifest"),
     RequestSkill = Remotes:WaitForChild("RequestSkill"),
     GetSkillState = Remotes:WaitForChild("GetSkillState"),
     GetBreakthroughInfo = Remotes:WaitForChild("GetBreakthroughInfo"),
@@ -1541,7 +1542,11 @@ local function ensureFlight(wantActive)
 end
 
 local function castCollidable(origin, vec, baseExclude, radius)
-    if vec.Magnitude < 0.05 then return nil end
+    local mag = vec.Magnitude
+    if mag < 0.05 then return nil end
+    if radius and mag > 1000 then
+        vec = vec.Unit * 1000
+    end
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
     rp.IgnoreWater = true
@@ -11243,7 +11248,8 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus)
     if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() then
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
-    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and lp:GetAttribute("Skill_FloatingSword_Active") ~= true
+    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword
+        and lp:GetAttribute("Skill_FloatingSword_Active") ~= true and lp:GetAttribute("SwordManifest") ~= true
         and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
         castSkillFast("FloatingSword", hrp.Position)
     end
@@ -11316,7 +11322,7 @@ local SMART_SKILL_SPEC = {
     RedPlumSnow = { range = 70, pwr = 1.5, dType = "Qi", proj = true, aoe = 10, burst = true },
     WhiteDeerTreadsSnow = { range = 56, pwr = 1.3, dType = "Qi", proj = false, aoe = 8, gap = true },
     DragonVeinRush = { range = 22, pwr = 1.0, dType = "Physique", proj = false, aoe = 4 },
-    HeavenlyThunder = { range = 108, pwr = 1.4, dType = "Qi", proj = false, aoe = 16 },
+    HeavenlyThunder = { range = 108, pwr = 2.4, dType = "Qi", proj = false, aoe = 16, burst = true },
     QiBlast = { range = 98, pwr = 1.0, dType = "Qi", proj = true, aoe = 5, filler = true },
     QiBallBarrage = { range = 58, pwr = 0.9, dType = "Physique", proj = true, aoe = 4, filler = true },
     SoulReap = { range = 120, pwr = 1.2, dType = "Direct", proj = false, aoe = 0 },
@@ -11340,6 +11346,30 @@ end
 
 local WEAPON_KIND_TO_PATH = { Sword = "Sword", Dagger = "Dagger", Spear = "Spear", Greatsword = "Saber" }
 
+local function fireSwordManifestVolley(now, mHrp, st)
+    if not mHrp or not mHrp.Parent then return false end
+    if lp:GetAttribute("SwordManifest") ~= true then return false end
+    local sm = R.SwordManifest or Remotes:FindFirstChild("SwordManifest")
+    if sm then
+        if now - (st.lastSwordAim or 0) >= 0.24 then
+            st.lastSwordAim = now
+            pcall(function() sm:FireServer("Aim", mHrp.Position, mHrp) end)
+        end
+        if now - (st.lastVolley or 0) >= 0.39 then
+            st.lastVolley = now
+            pcall(function() sm:FireServer("Volley", mHrp.Position, mHrp) end)
+            return true
+        end
+        return false
+    end
+    if now - (st.lastVolley or 0) >= 0.39 then
+        st.lastVolley = now
+        lp:SetAttribute("SwordVolleyRequest", (tonumber(lp:GetAttribute("SwordVolleyRequest")) or 0) + 1)
+        return true
+    end
+    return false
+end
+
 local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, combatSkills, st, bossFight, pathFocus)
     local wantKind = pathFocus and PATH_TO_WEP_KIND[pathFocus] or nil
     local wepReady = false
@@ -11360,11 +11390,8 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
     local swordFocus = (pathFocus == "Sword")
     local weaveHeavy = (pathFocus == "Fist") or (wantKind ~= nil and wepReady)
     local swordUnarmed = swordFocus and not wepReady
-    -- Fire Awakened FloatingSword (Ten Thousand Sword Manifestation) volleys in ALL combat whenever active!
-    if lp:GetAttribute("SwordManifest") == true and now - (st.lastVolley or 0) >= 0.38 then
-        st.lastVolley = now
-        lp:SetAttribute("SwordVolleyRequest", (tonumber(lp:GetAttribute("SwordVolleyRequest")) or 0) + 1)
-    end
+    -- Fire Awakened FloatingSword (Ten Thousand Sword Manifestation) laser-aimed volleys in ALL combat whenever active!
+    fireSwordManifestVolley(now, mHrp, st)
     if bossBlocking and now - st.lastLauncher >= 4.2 then
         st.lastLauncher = now
         st.lastAttack = now
@@ -12448,7 +12475,7 @@ local function fightMobs(obj, stopCond, questId)
         {id = "HeartDemonHarvest", cd = 16.2},
         {id = "RedPlumSnow", cd = 9.2},
         {id = "WhiteDeerTreadsSnow", cd = 12.2},
-        {id = "HeavenlyThunder", cd = 8.2},
+        {id = "HeavenlyThunder", cd = 5.0},
         {id = "PineFellingFist", cd = 6.2},
         {id = "DragonVeinRush", cd = 5.2},
         {id = "QiBallBarrage", cd = 8.2},
@@ -12475,7 +12502,7 @@ local function fightMobs(obj, stopCond, questId)
         COMBAT_SKILLS = (lawNow < 9) and {{id = "HeavenlyThunder", cd = 8.2}} or {}
     elseif state._needLawThunder or state.autoPathTurbo then
         COMBAT_SKILLS = {
-            {id = "HeavenlyThunder", cd = 8.2},
+            {id = "HeavenlyThunder", cd = 5.0},
             {id = "DragonVeinRush", cd = 5.2},
             {id = "PineFellingFist", cd = 6.2},
             {id = "QiBallBarrage", cd = 8.2},
@@ -12546,14 +12573,26 @@ local function fightMobs(obj, stopCond, questId)
                 local mobRad = extOk and extSize and math.clamp(math.max(extSize.X, extSize.Z) * 0.42, 2.5, 8.5) or 3.5
                 local meleeDist = mobRad + (bossFight and 3.8 or 2.8)
                 local canHoverFlight = state.autoFlight and not wantCave and (getFlightSkillId(false) == "Flight")
+                local mobIdStr = tostring(mob:GetAttribute("MobId") or "")
+                local hasSwordManifestKit = (lp:GetAttribute("Awakened_FloatingSword") == true)
+                    or (lp:GetAttribute("SwordManifest") == true)
+                    or (state.skillMeta and state.skillMeta.owned and state.skillMeta.owned.FloatingSword == true)
+                local isAerialKiteTarget = (obj.aerialKite == true)
+                    or (mobIdStr == "FallenImmortalAscendant" or mobIdStr == "AscendantBoundHeart" or mobIdStr == "FallenImmortalGeneral" or mobIdStr == "HeartDemon")
+                local aerialKite = canHoverFlight and (pathFocus == nil) and hasSwordManifestKit and isAerialKiteTarget
                 local attemptBaseHp, attemptMultiplier = baseCombatHealth(readyHum)
                 local initEx = getCombatGroundExclude(getChar(), mob)
-                local mobIsDragon = mob:GetAttribute("MobCombatStyle") == "Dragon" or mob:GetAttribute("MobId") == "AzureDragon"
-                local initAir = mobIsDragon or (mHrp ~= nil and isMobAirborne(mHrp, initEx, mob))
+                local mobIsDragon = mob:GetAttribute("MobCombatStyle") == "Dragon" or mobIdStr == "AzureDragon"
+                local initAir = mobIsDragon or aerialKite or (mHrp ~= nil and isMobAirborne(mHrp, initEx, mob))
                 local keepFlyInit = initAir and canHoverFlight
                 local approachPos
                 if mobIsDragon then
                     approachPos = mPosInit
+                elseif aerialKite then
+                    local _, _, curR = getChar()
+                    local awayF = curR and Vector3.new(curR.Position.X - mPosInit.X, 0, curR.Position.Z - mPosInit.Z) or Vector3.new(1, 0, 0)
+                    local awayU = awayF.Magnitude > 1 and awayF.Unit or Vector3.new(1, 0, 0)
+                    approachPos = mPosInit + awayU * 44 + Vector3.new(0, 28, 0)
                 elseif mHrp then
                     local navWallEx, navGroundEx = buildNavExcludes()
                     approachPos = pickClearApproachPos(mHrp.Position, meleeDist, navWallEx, navGroundEx, -mHrp.CFrame.LookVector)
@@ -12623,14 +12662,14 @@ local function fightMobs(obj, stopCond, questId)
                     return false
                 end
                 local postChar, _, postHrp = getChar()
-                local postAir = mobIsDragon or isMobAirborne(mHrp, getCombatGroundExclude(postChar, mob), mob)
+                local postAir = mobIsDragon or aerialKite or isMobAirborne(mHrp, getCombatGroundExclude(postChar, mob), mob)
                 if not (postAir and canHoverFlight) and isFlyingNow() then
                     ensureFlight(false)
                 elseif postAir and canHoverFlight and not isFlyingNow() and postHrp then
                     ensureFlight(true)
                 end
                 ensureCombatBuffs(true, mHum, true, pathFocus)
-                local airLocked = mobIsDragon or postAir or initAir
+                local airLocked = mobIsDragon or aerialKite or postAir or initAir
                 local lastAirSeenAt = os.clock()
                 local lastLoopAirHover = false
 
@@ -12643,12 +12682,12 @@ local function fightMobs(obj, stopCond, questId)
                     or ((pathFocus == "Sword") and {{id = "RiftSlash", cd = 10.2, range = 260}, {id = "AzureSword", cd = 9.2, range = 70}, {id = "HeavenlyThunder", cd = 8.2, range = 108}}
                         or ((pathFocus == "Dagger" or pathFocus == "Spear" or pathFocus == "Saber") and ((tonumber(lp:GetAttribute("LawLevel_Thunder")) or 0) < 9 and {{id = "HeavenlyThunder", cd = 8.2, range = 108}} or {})
                             or {
+                                {id = "HeavenlyThunder", cd = 5.0, range = 108},
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
                                 {id = "WhiteDeerTreadsSnow", cd = 12.2, range = 56},
-                                {id = "HeavenlyThunder", cd = 8.2, range = 108},
                                 {id = "QiBallBarrage", cd = 8.2, range = 58},
                                 {id = "QiBlast", cd = 2.2, range = 98},
                             }))
@@ -12706,13 +12745,13 @@ local function fightMobs(obj, stopCond, questId)
                         lastBossDamageAt = os.clock()
                     end
                     local stalled = bossFight and engaged and (os.clock() - lastBossDamageAt >= 25)
-                    local lowHpThresh = bossFight and 0.42 or 0.30
+                    local lowHpThresh = bossFight and (aerialKite and 0.28 or 0.42) or 0.30
                     local burstThresh = bossFight and 0.38 or 0.50
                     if hum.Health < hum.MaxHealth * lowHpThresh
-                        or (burst >= hum.MaxHealth * burstThresh and hum.Health < hum.MaxHealth * 0.68)
+                        or (not aerialKite and burst >= hum.MaxHealth * burstThresh and hum.Health < hum.MaxHealth * 0.68)
                         or stalled then
                         setCombatAirAim(nil)
-                        if isFlyingNow() then ensureFlight(false) end
+                        if not aerialKite and isFlyingNow() then ensureFlight(false) end
                         setCombatBlock(false)
                         if not stalled then tryGoldenBell(hum, 1.0, os.clock()) end
                         state.statusText = stalled and "Boss took no damage (25s) - resetting" or "Low HP - kiting & poking..."
@@ -12811,7 +12850,7 @@ local function fightMobs(obj, stopCond, questId)
                     elseif not mobIsDragon and now - lastAirSeenAt > 2.5 then
                         airLocked = false
                     end
-                    local airHover = (mobIsDragon or airLocked or mobAirNow) and canHoverFlight
+                    local airHover = (mobIsDragon or aerialKite or airLocked or mobAirNow) and canHoverFlight
                     lastLoopAirHover = airHover
 
                     if dangerous and not parryActive and not airHover then
@@ -12860,12 +12899,21 @@ local function fightMobs(obj, stopCond, questId)
                                 castSkillFast("SpiritualPressure", hrp.Position)
                             end
                         end
-                        local desired = mobIsDragon and mHrp.Position or (mHrp.CFrame * CFrame.new(0, 0, meleeDist)).Position
+                        local desired
+                        if aerialKite then
+                            local orbitAng = now * 0.65
+                            local hoverRad = (mobIdStr == "AscendantBoundHeart") and 34 or 46
+                            desired = mHrp.Position + Vector3.new(math.cos(orbitAng) * hoverRad, 28, math.sin(orbitAng) * hoverRad)
+                        elseif mobIsDragon then
+                            desired = mHrp.Position
+                        else
+                            desired = (mHrp.CFrame * CFrame.new(0, 0, meleeDist)).Position
+                        end
                         if not airHover and not mobIsDragon and sphereCollidable(mHrp.Position + Vector3.new(0, 1.5, 0), desired - mHrp.Position, 0.85, gEx) then
                             desired = pickClearApproachPos(mHrp.Position, meleeDist, nil, nil, -mHrp.CFrame.LookVector)
                         end
                         local fl = (not airHover) and rayFloor(Vector3.new(desired.X, math.max(mHrp.Position.Y, hrp.Position.Y) + 8, desired.Z), -28, gEx) or nil
-                        local targetY = airHover and mHrp.Position.Y or (fl and math.max(mHrp.Position.Y, fl.Position.Y + 3) or mHrp.Position.Y)
+                        local targetY = aerialKite and desired.Y or (airHover and mHrp.Position.Y or (fl and math.max(mHrp.Position.Y, fl.Position.Y + 3) or mHrp.Position.Y))
                         local pos = Vector3.new(desired.X, targetY, desired.Z)
                         local distToBoss = Vector2.new(mHrp.Position.X - hrp.Position.X, mHrp.Position.Z - hrp.Position.Z).Magnitude
                         local distToPos = (hrp.Position - pos).Magnitude
@@ -12898,13 +12946,29 @@ local function fightMobs(obj, stopCond, questId)
                                     return false
                                 end
                             elseif isFlyingNow() then
-                                setCombatAirAim(distToMob3D > 0.5 and aimV.Unit or nil)
-                                stepCombatAirSteer(hrp, hum, pos, meleeDist, gEx)
-                                if lp:GetAttribute("IsFlightBoosting") ~= true then
+                                local toPosV = pos - hrp.Position
+                                local steerAim = (aerialKite and toPosV.Magnitude > 9.0) and toPosV.Unit or (distToMob3D > 0.5 and aimV.Unit or nil)
+                                setCombatAirAim(steerAim)
+                                stepCombatAirSteer(hrp, hum, pos, aerialKite and 14 or meleeDist, gEx)
+                                if aerialKite then
+                                    -- Hover-kite meta (0-damage aerial melt): laser-aimed Awakened FloatingSword volleys + HeavenlyThunder & ranged skills from +28 studs above!
+                                    if distToMob3D <= 105 then
+                                        engaged = true
+                                        if lp:GetAttribute("SwordManifest") ~= true and lp:GetAttribute("Skill_FloatingSword_Active") ~= true
+                                            and now - (state.lastSkillUse["FloatingSword"] or 0) > 1.5 then
+                                            castSkillFast("FloatingSword", mHrp.Position, mHrp)
+                                        end
+                                        fireSwordManifestVolley(now, mHrp, atkSt)
+                                        if not bossBlocking then
+                                            tryRangedPoke(hrp, mHrp, now, 0.35, true)
+                                        end
+                                    end
+                                elseif lp:GetAttribute("IsFlightBoosting") ~= true then
                                     if distToMob3D <= meleeDist + 14 and vertGap <= 16 then
                                         engaged = true
                                         stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, COMBAT_SKILLS, atkSt, bossFight, pathFocus)
                                     elseif distToMob3D <= 95 and not bossBlocking then
+                                        fireSwordManifestVolley(now, mHrp, atkSt)
                                         tryRangedPoke(hrp, mHrp, now, 0.45, true)
                                     end
                                 end

@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards=E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards
-local classifyChest,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findChestModelNear,findQiAreaPart,finishDialogue,getChar=E.classifyChest,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findChestModelNear,E.findQiAreaPart,E.finishDialogue,E.getChar
-local getDangerMobs,getMobPos,getReadyMapChests,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isCavePos,isChestAllowed=E.getDangerMobs,E.getMobPos,E.getReadyMapChests,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isCavePos,E.isChestAllowed
-local isChestUnavailable,isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation=E.isChestUnavailable,E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation
-local lp,needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,shouldFarmStonesForManual,state=E.lp,E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.shouldFarmStonesForManual,E.state
-local syncAutoPausePills,touchLoopBeat,travelTo,triggerPrompt=E.syncAutoPausePills,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local R,Remotes,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians=E.R,E.Remotes,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians
+local claimAllRewards,classifyChest,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findChestModelNear,findQiAreaPart,finishDialogue=E.claimAllRewards,E.classifyChest,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findChestModelNear,E.findQiAreaPart,E.finishDialogue
+local getChar,getDangerMobs,getMobPos,getReadyMapChests,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isCavePos=E.getChar,E.getDangerMobs,E.getMobPos,E.getReadyMapChests,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isCavePos
+local isChestAllowed,isChestUnavailable,isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos=E.isChestAllowed,E.isChestUnavailable,E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos
+local leaveStation,lp,needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,shouldFarmStonesForManual=E.leaveStation,E.lp,E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.shouldFarmStonesForManual
+local state,syncAutoPausePills,touchLoopBeat,travelTo,triggerPrompt=E.state,E.syncAutoPausePills,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function talkToNpc(npcName)finishDialogue(0.1)state.statusText="Talking to "..tostring(npcName)local npc=workspace.World1.NPCs:FindFirstChild(npcName)if not npc and workspace.World1:FindFirstChild("TribulationNPCs")then
 npc=workspace.World1.TribulationNPCs:FindFirstChild(npcName)end
 if not npc and isInCaveNow()then
@@ -684,7 +684,8 @@ if not owned then return end local qiEnObj=lp:FindFirstChild("Stats")and lp.Stat
  local maxQiEnObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local hasQiEn=not qiEnObj or not maxQiEnObj or maxQiEnObj.Value<=0 or qiEnObj.Value>=maxQiEnObj.Value*0.15
 if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
-if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and lp:GetAttribute("Skill_FloatingSword_Active")~=true
+if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword
+and lp:GetAttribute("Skill_FloatingSword_Active")~=true and lp:GetAttribute("SwordManifest")~=true
 and os.clock()-(state.lastSkillUse["FloatingSword"]or 0)>1.5 then
 castSkillFast("FloatingSword",hrp.Position)end
 if not groundedOk then return end
@@ -717,7 +718,7 @@ state.combatBlockAt=0
 pcall(function()R.RequestSkill:FireServer("Block","Stop")end)end
 end
 local SMART_SKILL_SPEC={RiftSlash={range=260,pwr=3.0,dType="Hybrid",proj=false,aoe=16,burst=true},BonePatriarchPalm={range=88,pwr=2.8,dType="Qi",proj=false,aoe=12,burst=true},AzureSword={range=70,pwr=2.2,dType="Qi",proj=true,aoe=9,burst=true},QiankunSack={range=16,pwr=1.7,dType="Qi",proj=false,aoe=24,burst=true,groundOnly=true},HeartDemonHarvest={range=38,pwr=1.6,dType="Qi",proj=false,aoe=40,heal=true,burst=true},
-PineFellingFist={range=15,pwr=1.6,dType="Physique",proj=false,aoe=4},RedPlumSnow={range=70,pwr=1.5,dType="Qi",proj=true,aoe=10,burst=true},WhiteDeerTreadsSnow={range=56,pwr=1.3,dType="Qi",proj=false,aoe=8,gap=true},DragonVeinRush={range=22,pwr=1.0,dType="Physique",proj=false,aoe=4},HeavenlyThunder={range=108,pwr=1.4,dType="Qi",proj=false,aoe=16},QiBlast={range=98,pwr=1.0,dType="Qi",proj=true,aoe=5,filler=true},
+PineFellingFist={range=15,pwr=1.6,dType="Physique",proj=false,aoe=4},RedPlumSnow={range=70,pwr=1.5,dType="Qi",proj=true,aoe=10,burst=true},WhiteDeerTreadsSnow={range=56,pwr=1.3,dType="Qi",proj=false,aoe=8,gap=true},DragonVeinRush={range=22,pwr=1.0,dType="Physique",proj=false,aoe=4},HeavenlyThunder={range=108,pwr=2.4,dType="Qi",proj=false,aoe=16,burst=true},QiBlast={range=98,pwr=1.0,dType="Qi",proj=true,aoe=5,filler=true},
 QiBallBarrage={range=58,pwr=0.9,dType="Physique",proj=true,aoe=4,filler=true},SoulReap={range=120,pwr=1.2,dType="Direct",proj=false,aoe=0},}
 local function countNearbyHostiles(centerPos,rad)local w1=workspace:FindFirstChild("World1")local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local f=am or(w1 and w1:FindFirstChild("Mobs"))if not f or not centerPos then return 1 end local cnt=0
 for _,m in ipairs(f:GetChildren())do local mh=m:FindFirstChildOfClass("Humanoid")local mr=m:FindFirstChild("HumanoidRootPart")if mh and mh.Health>0 and mr and(mr.Position-centerPos).Magnitude<=rad then
@@ -726,6 +727,23 @@ end
 end
 return math.max(1,cnt)end
 local WEAPON_KIND_TO_PATH={Sword="Sword",Dagger="Dagger",Spear="Spear",Greatsword="Saber"}
+local function fireSwordManifestVolley(now,mHrp,st)if not mHrp or not mHrp.Parent then return false end
+if lp:GetAttribute("SwordManifest")~=true then return false end local sm=R.SwordManifest or Remotes:FindFirstChild("SwordManifest")if sm then
+if now-(st.lastSwordAim or 0)>=0.24 then
+st.lastSwordAim=now
+pcall(function()sm:FireServer("Aim",mHrp.Position,mHrp)end)end
+if now-(st.lastVolley or 0)>=0.39 then
+st.lastVolley=now
+pcall(function()sm:FireServer("Volley",mHrp.Position,mHrp)end)return true
+end
+return false
+end
+if now-(st.lastVolley or 0)>=0.39 then
+st.lastVolley=now
+lp:SetAttribute("SwordVolleyRequest",(tonumber(lp:GetAttribute("SwordVolleyRequest"))or 0)+1)return true
+end
+return false
+end
 local function stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,combatSkills,st,bossFight,pathFocus)local wantKind=pathFocus and PATH_TO_WEP_KIND[pathFocus]or nil local wepReady=false
 if pathFocus~=nil then
 wepReady=ensureWeaponDrawnState(wantKind)else local eqKind=lp:GetAttribute("WeaponKind")local eqPath=eqKind and WEAPON_KIND_TO_PATH[eqKind]or nil local fistStg=tonumber(lp:GetAttribute("PathStage_Fist"))or 0 local eqStg=eqPath and(tonumber(lp:GetAttribute("PathStage_"..eqPath))or 0)or-1
@@ -733,10 +751,7 @@ if eqPath and eqStg>=fistStg then
 wepReady=ensureWeaponDrawnState(eqKind)else
 ensureWeaponDrawnState(nil)end
 end local swordFocus=(pathFocus=="Sword")local weaveHeavy=(pathFocus=="Fist")or(wantKind~=nil and wepReady)local swordUnarmed=swordFocus and not wepReady
-if lp:GetAttribute("SwordManifest")==true and now-(st.lastVolley or 0)>=0.38 then
-st.lastVolley=now
-lp:SetAttribute("SwordVolleyRequest",(tonumber(lp:GetAttribute("SwordVolleyRequest"))or 0)+1)end
-if bossBlocking and now-st.lastLauncher>=4.2 then
+fireSwordManifestVolley(now,mHrp,st)if bossBlocking and now-st.lastLauncher>=4.2 then
 st.lastLauncher=now
 st.lastAttack=now
 state.swingId+=1
@@ -824,5 +839,5 @@ castSkillFast(bestSk.id,mHrp.Position,tInst)end
 end
 end
 end
-E.castSkill,E.castSkillFast,E.collectMapChests,E.ensureCombatBuffs,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.setCombatBlock,E.stepCombatMeleeAndSkills=castSkill,castSkillFast,collectMapChests,ensureCombatBuffs,maybeSaveTrainShrine,periodicTrainMaint,setCombatBlock,stepCombatMeleeAndSkills
-E.talkToNpc,E.trainAtStation,E.trainWithTool=talkToNpc,trainAtStation,trainWithTool
+E.castSkill,E.castSkillFast,E.collectMapChests,E.ensureCombatBuffs,E.fireSwordManifestVolley,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.setCombatBlock=castSkill,castSkillFast,collectMapChests,ensureCombatBuffs,fireSwordManifestVolley,maybeSaveTrainShrine,periodicTrainMaint,setCombatBlock
+E.stepCombatMeleeAndSkills,E.talkToNpc,E.trainAtStation,E.trainWithTool=stepCombatMeleeAndSkills,talkToNpc,trainAtStation,trainWithTool
