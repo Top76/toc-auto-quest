@@ -170,6 +170,7 @@ local state = {
     autoMining = (_prevSt and _prevSt.autoMining == true) or false,
     autoBuyJadePick = (_prevSt and _prevSt.autoBuyJadePick == true) or false,
     autoForge = (_prevSt and _prevSt.autoForge == true) or false,
+    autoForgeMinigame = not (_prevSt and _prevSt.autoForgeMinigame == false),
     autoBiSForge = (_prevSt and _prevSt.autoBiSForge == true) or false,
     autoGatherForgeMats = (_prevSt and _prevSt.autoGatherForgeMats == true) or false,
     autoSwapGearSet = not (_prevSt and _prevSt.autoSwapGearSet == false),
@@ -12652,7 +12653,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoJumpTravel", "autoNoclip", "autoBossHunt", "bossIncludeCave", "autoChests", "autoBlockParry",
     "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
     "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
-    "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge",
+    "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
     "autoFallenRift", "autoSoulCultivation", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
@@ -15318,6 +15319,203 @@ local function gatherSpiritWood(needCount, maxDurationSec)
     return curWood >= needCount
 end
 
+-- ===== Live 3D Forge Minigame Auto-Player (Heat -> Shape -> Fold -> Hone -> Quench) =====
+do
+    local afgPadHeld = false
+    local afgStruck = false
+    local afgFoldedAt = 0
+    local afgQuenched = false
+    local afgSceneHooked = false
+
+    local function afgSetPad(pad, want)
+        if want == afgPadHeld then return end
+        afgPadHeld = want
+        if type(firesignal) == "function" and pad then
+            pcall(firesignal, want and pad.MouseButton1Down or pad.MouseButton1Up)
+        else
+            pcall(function() VirtualInputManager:SendKeyEvent(want, Enum.KeyCode.Space, false, game) end)
+        end
+    end
+
+    local function afgReadDialVal(dial)
+        local np = dial and dial:FindFirstChild("NeedlePivot")
+        if not np then return nil end
+        return math.clamp((np.Rotation + 90) / 180, 0, 1)
+    end
+
+    local function afgReadDialBand(dial, fallbackBand)
+        if type(fallbackBand) == "table" and tonumber(fallbackBand[1]) and tonumber(fallbackBand[2]) then
+            local lo, hi = tonumber(fallbackBand[1]), tonumber(fallbackBand[2])
+            return 0.5 * (lo + hi), lo, hi
+        end
+        if not dial then return nil, nil, nil end
+        local lo, hi = nil, nil
+        for i = 1, 30 do
+            local seg = dial:FindFirstChild("Seg" .. i)
+            if seg and seg.BackgroundTransparency < 0.35 then
+                local v = (i - 0.5) / 30
+                if not lo then lo = v end
+                hi = v
+            end
+        end
+        if lo and hi then return 0.5 * (lo + hi), lo, hi end
+        return nil, nil, nil
+    end
+
+    local function afgReadHoneCenter(dial)
+        local arc = dial and dial:FindFirstChild("HoneArc")
+        if not arc or not arc.Visible then return nil end
+        local okP, pts = pcall(function() return arc:GetControlPoints() end)
+        if not okP or type(pts) ~= "table" or #pts < 2 then return nil end
+        local function ptToVal(cp)
+            local px, py = cp.Position.X.Scale, cp.Position.Y.Scale
+            local cosA = math.clamp((px - 0.5) / 0.335, -1, 1)
+            local sinA = math.clamp((0.8406 - py) / (0.335 * 1.6), -1, 1)
+            local ang = math.atan2(sinA, cosA)
+            if ang < 0 then ang = 0 end
+            return math.clamp(1 - (ang / math.pi), 0, 1)
+        end
+        local v1, v2 = ptToVal(pts[1]), ptToVal(pts[#pts])
+        return 0.5 * (v1 + v2)
+    end
+
+    local function tryHookForgeSceneStart()
+        if afgSceneHooked then return end
+        local pg = lp:FindFirstChild("PlayerGui")
+        local fg = pg and pg:FindFirstChild("Forge")
+        local ss = fg and fg:FindFirstChild("SceneStart")
+        if ss and ss:IsA("BindableEvent") then
+            afgSceneHooked = true
+            table.insert(state.conns, ss.Event:Connect(function(workTbl)
+                if type(workTbl) == "table" then
+                    state._manualForgeWork = workTbl
+                    afgStruck = false
+                    afgQuenched = false
+                    afgFoldedAt = 0
+                end
+            end))
+        end
+    end
+
+    tryHookForgeSceneStart()
+
+    table.insert(state.conns, RunService.RenderStepped:Connect(function()
+        if not state.running then
+            if afgPadHeld then afgSetPad(nil, false) end
+            return
+        end
+        if not afgSceneHooked then tryHookForgeSceneStart() end
+        local pg = lp:FindFirstChild("PlayerGui")
+        local hud = pg and pg:FindFirstChild("AnvilSceneHud")
+        local pad = hud and hud:FindFirstChild("Pad")
+        if not state.autoForgeMinigame or not hud or not hud.Enabled then
+            if afgPadHeld then afgSetPad(pad, false) end
+            afgStruck = false
+            afgQuenched = false
+            return
+        end
+
+        local work = state._manualForgeWork
+        local foldBtn = hud:FindFirstChild("Fold")
+        local target = hud:FindFirstChild("Target")
+        local dial = hud:FindFirstChild("Dial")
+        local heatHeld = hud:FindFirstChild("HeatHeld")
+        local honeTime = hud:FindFirstChild("HoneTime")
+
+        -- 1. Fold choice: pick Fold to enter Hone stage for maximum Flawless quality
+        if foldBtn and foldBtn.Visible then
+            afgSetPad(pad, false)
+            if os.clock() - afgFoldedAt >= 0.8 then
+                afgFoldedAt = os.clock()
+                if type(firesignal) == "function" then
+                    pcall(firesignal, foldBtn.Activated)
+                else
+                    pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game) end)
+                    task.delay(0.05, function() pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game) end) end)
+                end
+            end
+            return
+        end
+
+        -- 2. Shape (+ Qi Rune / Fold strike): click Target.Aim when Closer.Size.X.Scale hits 1.00
+        if target and target.Visible then
+            afgSetPad(pad, false)
+            local closer = target:FindFirstChild("Closer")
+            local aim = target:FindFirstChild("Aim")
+            local sc = closer and closer.Size.X.Scale or 9
+            if sc > 1.35 then
+                afgStruck = false
+            elseif not afgStruck and sc <= 1.035 and sc >= 0.45 and aim then
+                afgStruck = true
+                if type(firesignal) == "function" then
+                    pcall(firesignal, aim.MouseButton1Down)
+                    task.delay(0.03, function() pcall(firesignal, aim.MouseButton1Up) end)
+                else
+                    local cPos = aim.AbsolutePosition + aim.AbsoluteSize * 0.5
+                    pcall(function()
+                        VirtualInputManager:SendMouseButtonEvent(cPos.X, cPos.Y, 0, true, game, 1)
+                        task.delay(0.03, function() VirtualInputManager:SendMouseButtonEvent(cPos.X, cPos.Y, 0, false, game, 1) end)
+                    end)
+                end
+            end
+            return
+        end
+
+        -- 3. Heat stage: hold/release bellows to hold needle centered in heat band
+        if dial and dial.Visible and heatHeld and heatHeld.Visible then
+            afgQuenched = false
+            afgStruck = false
+            local val = afgReadDialVal(dial)
+            local mid = afgReadDialBand(dial, work and work.band) or 0.73
+            if val then
+                if val < mid - 0.015 then
+                    afgSetPad(pad, true)
+                elseif val > mid + 0.015 then
+                    afgSetPad(pad, false)
+                end
+            end
+            return
+        end
+
+        -- 4. Hone stage: track moving gold HoneArc center
+        if dial and dial.Visible and honeTime and honeTime.Visible then
+            afgQuenched = false
+            local val = afgReadDialVal(dial)
+            local ctr = afgReadHoneCenter(dial) or 0.5
+            if val then
+                if val < ctr - 0.012 then
+                    afgSetPad(pad, true)
+                elseif val > ctr + 0.012 then
+                    afgSetPad(pad, false)
+                end
+            end
+            return
+        end
+
+        -- 5. Quench stage: tap right when cooling needle reaches green quench band center
+        local capLbl = dial and dial:FindFirstChild("Caption")
+        if dial and dial.Visible and capLbl and capLbl.Text == "Color" then
+            local val = afgReadDialVal(dial)
+            local qMid, qLo = afgReadDialBand(dial, work and work.quench and work.quench.band)
+            if not afgQuenched and val and qMid and val <= qMid + 0.015 and val >= (qLo or 0.08) - 0.08 then
+                afgQuenched = true
+                if type(firesignal) == "function" and pad then
+                    pcall(firesignal, pad.MouseButton1Down)
+                    task.delay(0.05, function() pcall(firesignal, pad.MouseButton1Up) end)
+                else
+                    pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game) end)
+                    task.delay(0.05, function() pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game) end) end)
+                end
+            else
+                afgSetPad(pad, false)
+            end
+            return
+        end
+
+        afgSetPad(pad, false)
+    end))
+end
+
 local function ensurePathWeaponReady(pathId)
     local kindMap = { Dagger = "Dagger", Spear = "Spear", Saber = "Greatsword", Sword = "Sword" }
     local kind = kindMap[pathId]
@@ -17837,6 +18035,7 @@ local function createGui()
         addU1Toggle("Auto Mine Cave Ore (Perfect)", "autoMining", function() state.lastMiningCheck = 0 end)
         addU1Toggle("Buy Jade Dragon Pick (150 Jade)", "autoBuyJadePick")
         addU1Toggle("Auto Smelt, Forge & Equip Gear", "autoForge", function() state.lastForgeCheck = 0 end)
+        addU1Toggle("Auto Forge Minigame (3D Perfect)", "autoForgeMinigame")
         addU1Toggle("Auto Mend Worn Weapon", "autoMendWeapon")
         addU1Toggle("Auto Use Boss Summon Tickets", "autoBossTickets", function() state.lastTicketCheck = 0 end)
         addU1Toggle("Auto Soul Projection (Near Body)", "autoSoulProj")

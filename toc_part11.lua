@@ -1,5 +1,5 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,checkAndMendGear,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState
 local equipBestGearSet,fightMobs,findSmithyPrompt,getBiSProgressSummary,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos=E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos
 local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining
@@ -35,6 +35,93 @@ if curWood>=needCount then return true end
 end
 return curWood>=needCount
 end
+do local afgPadHeld=false local afgStruck=false local afgFoldedAt=0 local afgQuenched=false local afgSceneHooked=false local function afgSetPad(pad,want)if want==afgPadHeld then return end
+afgPadHeld=want
+if type(firesignal)=="function"and pad then
+pcall(firesignal,want and pad.MouseButton1Down or pad.MouseButton1Up)else
+pcall(function()VirtualInputManager:SendKeyEvent(want,Enum.KeyCode.Space,false,game)end)end
+end local function afgReadDialVal(dial)local np=dial and dial:FindFirstChild("NeedlePivot")if not np then return nil end
+return math.clamp((np.Rotation+90)/180,0,1)end local function afgReadDialBand(dial,fallbackBand)if type(fallbackBand)=="table"and tonumber(fallbackBand[1])and tonumber(fallbackBand[2])then
+ local lo,hi=tonumber(fallbackBand[1]),tonumber(fallbackBand[2])return 0.5*(lo+hi),lo,hi
+end
+if not dial then return nil,nil,nil end local lo,hi=nil,nil
+for i =1,30 do local seg=dial:FindFirstChild("Seg"..i)if seg and seg.BackgroundTransparency<0.35 then local v=(i-0.5)/30
+if not lo then lo=v end
+hi=v
+end
+end
+if lo and hi then return 0.5*(lo+hi),lo,hi end
+return nil,nil,nil
+end local function afgReadHoneCenter(dial)local arc=dial and dial:FindFirstChild("HoneArc")if not arc or not arc.Visible then return nil end local okP,pts=pcall(function()return arc:GetControlPoints()end)if not okP or type(pts)~="table"or #pts<2 then return nil end local function ptToVal(cp)
+ local px,py=cp.Position.X.Scale,cp.Position.Y.Scale local cosA=math.clamp((px-0.5)/0.335,-1,1)local sinA=math.clamp((0.8406-py)/(0.335*1.6),-1,1)local ang=math.atan2(sinA,cosA)if ang<0 then ang=0 end
+return math.clamp(1-(ang/math.pi),0,1)end local v1,v2=ptToVal(pts[1]),ptToVal(pts[#pts])return 0.5*(v1+v2)end local function tryHookForgeSceneStart()if afgSceneHooked then return end local pg=lp:FindFirstChild("PlayerGui")
+ local fg=pg and pg:FindFirstChild("Forge")local ss=fg and fg:FindFirstChild("SceneStart")if ss and ss:IsA("BindableEvent")then
+afgSceneHooked=true
+table.insert(state.conns,ss.Event:Connect(function(workTbl)if type(workTbl)=="table"then
+state._manualForgeWork=workTbl
+afgStruck=false
+afgQuenched=false
+afgFoldedAt=0
+end
+end))end
+end
+tryHookForgeSceneStart()table.insert(state.conns,RunService.RenderStepped:Connect(function()if not state.running then
+if afgPadHeld then afgSetPad(nil,false)end
+return
+end
+if not afgSceneHooked then tryHookForgeSceneStart()end local pg=lp:FindFirstChild("PlayerGui")local hud=pg and pg:FindFirstChild("AnvilSceneHud")local pad=hud and hud:FindFirstChild("Pad")if not state.autoForgeMinigame or not hud or not hud.Enabled then
+if afgPadHeld then afgSetPad(pad,false)end
+afgStruck=false
+afgQuenched=false
+return
+end local work=state._manualForgeWork local foldBtn=hud:FindFirstChild("Fold")local target=hud:FindFirstChild("Target")local dial=hud:FindFirstChild("Dial")local heatHeld=hud:FindFirstChild("HeatHeld")local honeTime=hud:FindFirstChild("HoneTime")if foldBtn and foldBtn.Visible then
+afgSetPad(pad,false)if os.clock()-afgFoldedAt>=0.8 then
+afgFoldedAt=os.clock()if type(firesignal)=="function"then
+pcall(firesignal,foldBtn.Activated)else
+pcall(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.F,false,game)end)task.delay(0.05,function()pcall(function()VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.F,false,game)end)end)end
+end
+return
+end
+if target and target.Visible then
+afgSetPad(pad,false)local closer=target:FindFirstChild("Closer")local aim=target:FindFirstChild("Aim")local sc=closer and closer.Size.X.Scale or 9
+if sc>1.35 then
+afgStruck=false
+elseif not afgStruck and sc<=1.035 and sc>=0.45 and aim then
+afgStruck=true
+if type(firesignal)=="function"then
+pcall(firesignal,aim.MouseButton1Down)task.delay(0.03,function()pcall(firesignal,aim.MouseButton1Up)end)else local cPos=aim.AbsolutePosition+aim.AbsoluteSize*0.5
+pcall(function()VirtualInputManager:SendMouseButtonEvent(cPos.X,cPos.Y,0,true,game,1)task.delay(0.03,function()VirtualInputManager:SendMouseButtonEvent(cPos.X,cPos.Y,0,false,game,1)end)end)end
+end
+return
+end
+if dial and dial.Visible and heatHeld and heatHeld.Visible then
+afgQuenched=false
+afgStruck=false local val=afgReadDialVal(dial)local mid=afgReadDialBand(dial,work and work.band)or 0.73
+if val then
+if val<mid-0.015 then
+afgSetPad(pad,true)elseif val>mid+0.015 then
+afgSetPad(pad,false)end
+end
+return
+end
+if dial and dial.Visible and honeTime and honeTime.Visible then
+afgQuenched=false local val=afgReadDialVal(dial)local ctr=afgReadHoneCenter(dial)or 0.5
+if val then
+if val<ctr-0.012 then
+afgSetPad(pad,true)elseif val>ctr+0.012 then
+afgSetPad(pad,false)end
+end
+return
+end local capLbl=dial and dial:FindFirstChild("Caption")if dial and dial.Visible and capLbl and capLbl.Text=="Color"then local val=afgReadDialVal(dial)local qMid,qLo=afgReadDialBand(dial,work and work.quench and work.quench.band)if not afgQuenched and val and qMid and val<=qMid+0.015 and val>=(qLo or 0.08)-0.08 then
+afgQuenched=true
+if type(firesignal)=="function"and pad then
+pcall(firesignal,pad.MouseButton1Down)task.delay(0.05,function()pcall(firesignal,pad.MouseButton1Up)end)else
+pcall(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)end)task.delay(0.05,function()pcall(function()VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)end)end
+else
+afgSetPad(pad,false)end
+return
+end
+afgSetPad(pad,false)end))end
 local function ensurePathWeaponReady(pathId)local kindMap={Dagger="Dagger",Spear="Spear",Saber="Greatsword",Sword="Sword"}local kind=kindMap[pathId]if not kind then return true end
 if not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()if not snap then return false end local function isWepDamaged(it)if type(it)~="table"then return true end local ed=type(it.edge)=="table"and it.edge or nil
 return it.broken==true or(ed~=nil and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0))end local function findOwned()
@@ -854,17 +941,6 @@ return true
 end
 return false
 end
-local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if isBossReplayReady("Yanluo",ignoreMaster)then
-return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
-return runSingleBossReplay("HeartDemon",ignoreMaster)end
-return false
-end
-local function fmtMult(m)m=tonumber(m)or 1
-if m>=1000000 then
-return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
-return(string.format("%.1fK",m/1000):gsub("%.0K$","K"))end
-return tostring(m)end
-E.ensurePathWeaponReady,E.fmtMult,E.gatherSpiritWood,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow=ensurePathWeaponReady,fmtMult,gatherSpiritWood,getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isFallenRiftOpenNow
-E.isSoulNightNow,E.isSoulNightWorkReady,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle=isSoulNightNow,isSoulNightWorkReady,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle
+E.ensurePathWeaponReady,E.gatherSpiritWood,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getReplayCount,E.hasUrgentUpdate1Work,E.isBossReplayReady,E.isFallenRiftOpenNow=ensurePathWeaponReady,gatherSpiritWood,getFallenRiftClockInfo,getForgeMatDeficits,getReplayCount,hasUrgentUpdate1Work,isBossReplayReady,isFallenRiftOpenNow
+E.isSoulNightNow,E.isSoulNightWorkReady,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer,E.runSingleBossReplay,E.runSoulCultivationCycle,E.runWinterFortuneCycle=isSoulNightNow,isSoulNightWorkReady,runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer,runSingleBossReplay,runSoulCultivationCycle,runWinterFortuneCycle
 E.stepSoulProjection=stepSoulProjection

@@ -16,7 +16,7 @@ markers = [
     "\nlocal function gatherHerbs(",
     "\nlocal function isObjComplete(",
     "\nlocal function gatherSpiritWood(",
-    "\nlocal function createGui(",
+    "\nlocal function runBossReplays(",
 ]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"
