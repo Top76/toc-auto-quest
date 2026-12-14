@@ -8516,18 +8516,20 @@ end
 local GHOST_MARKET_SAFE_ESSENTIALS={SummoningTalisman=105,SecretFragment=100,SealedMap=92,}
 local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,FateStealingDice=82,StolenRootEssence=78,}
 local GHOST_MARKET_BLOCKED={BloodBurningPill=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
-local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")if not amE then return false end local bestBm,bestBp,bestPri=nil,nil,0
+local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")if not amE then return false end local bestMob,bestHum,bestBm,bestBp,bestPri=nil,nil,nil,nil,0
 for _,m in ipairs(amE:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=(mid=="AzureDragon"and 4)or(mid=="BanditBossZheng"and 3)or(mid=="SwordMasterBao"and 2)or(mid=="SwordPatriarch"and 1)or 0
 if pri>bestPri then local mh=m:FindFirstChildOfClass("Humanoid")local mp=m:FindFirstChild("HumanoidRootPart")and m.HumanoidRootPart.Position
 if mh and mh.Health>0 and mp and mp.X<14000 and not isCavePos(mp)and m:GetAttribute("RootedInWard")~=true then
-bestPri=pri;bestBm=mid;bestBp=mp
+bestPri=pri;bestMob=m;bestHum=mh;bestBm=mid;bestBp=mp
 end
 end
 end local gF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
-if not(bestBm and bestBp and gF)then return false end
-state.statusText="Soul-Only (Stage 2+): Hunting "..bestBm.." for Echo..."local bEnd=os.clock()+45 local okF,killed=pcall(gF,{mobs={bestBm},inCave=false,targetPosition=bestBp,gearSet="Combat",text="Soul Echo Boss: "..bestBm,},function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or os.clock()>=bEnd
-end,nil)if okF and killed then
-state._pendingBossEchoPos={pos=bestBp,exp=os.clock()+540}state.lastSoulCultCheck=0
+if not(bestMob and bestHum and bestBm and bestBp and gF)then return false end
+state.statusText="Soul-Only (Stage 2+): Hunting "..bestBm.." for Echo..."local bEnd=os.clock()+45
+pcall(gF,{mobs={bestBm},inCave=false,targetPosition=bestBp,gearSet="Combat",text="Soul Echo Boss: "..bestBm,},function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
+or not bestMob.Parent or bestHum.Health<=0 or os.clock()>=bEnd
+end,nil)if not bestMob.Parent or bestHum.Health<=0 then local lastP=(bestMob.Parent and bestMob:FindFirstChild("HumanoidRootPart")and bestMob.HumanoidRootPart.Position)or bestBp
+state._pendingBossEchoPos={pos=lastP,exp=os.clock()+540}state.lastSoulCultCheck=0
 return true
 end
 return false
