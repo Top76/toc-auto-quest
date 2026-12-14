@@ -1577,7 +1577,7 @@ end)()
 -- ===== part 3: toc_part3.lua =====
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local HttpService,Players,ReplicatedStorage=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage")
+local HttpService,Players,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local R,Remotes,SEA_Y,SHRINE_FALLBACK_POS,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos=E.R,E.Remotes,E.SEA_Y,E.SHRINE_FALLBACK_POS,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos
 local isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
 local isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,setCombatAirAim,sphereCollidable=E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable
@@ -1722,14 +1722,14 @@ state.statusText=prevStatus local okRespawn=newChar~=nil and newHrp~=nil and new
 state.comboShrineTargetId=okRespawn and comboTargetId or nil
 return okRespawn
 end
-local function getSectGateVeils()local now=os.clock()if state._sectGateCache and(now-(state._sectGateCacheAt or 0))<3.0 then
+local function getSectGateVeils()local now=os.clock()if state._sectGateCache and(now-(state._sectGateCacheAt or 0))<2.0 then
 return state._sectGateCache
 end local veils={}local sw=workspace:FindFirstChild("SectWorld")if sw then
 for _,ch in ipairs(sw:GetChildren())do
-if ch.Name:sub(1,13)=="MountainGate_"then local v=ch:FindFirstChild("Veil",true)local pos=nil
+if ch.Name:sub(1,9)~="SectBase_"then local v=ch:FindFirstChild("Veil",true)local pos=nil
 if v and v:IsA("BasePart")then
 pos=v.Position
-elseif ch:IsA("Model")then local okP,pv=pcall(function()return ch:GetPivot().Position end)if okP and typeof(pv)=="Vector3"then pos=pv+Vector3.new(0,6,0)end
+elseif ch.Name:sub(1,13)=="MountainGate_"and ch:IsA("Model")then local okP,pv=pcall(function()return ch:GetPivot().Position end)if okP and typeof(pv)=="Vector3"then pos=pv+Vector3.new(0,6,0)end
 end
 if typeof(pos)=="Vector3"and not isSectBasePos(pos)then
 table.insert(veils,pos)end
@@ -1740,6 +1740,51 @@ state._sectGateCache=veils
 state._sectGateCacheAt=now
 return veils
 end
+do local lockedConns={}local function isSectToolObj(t)return t and t:IsA("Tool")and(t:GetAttribute("SectTool")==true or t.Name=="Sect Token"or t.Name=="Gate Seal")end local function syncSectToolsLock(shouldLock)
+ local ch=lp.Character local bp=lp:FindFirstChildOfClass("Backpack")local hum=ch and ch:FindFirstChildOfClass("Humanoid")for _,box in ipairs({ch,bp})do
+if box then
+for _,t in ipairs(box:GetChildren())do
+if isSectToolObj(t)then
+if shouldLock then
+if t.Enabled~=false then pcall(function()t.Enabled=false end)end
+if t.ManualActivationOnly~=true then pcall(function()t.ManualActivationOnly=true end)end
+if type(getconnections)=="function"then
+pcall(function()for _,cn in ipairs(getconnections(t.Activated))do
+if cn.Enabled then
+cn:Disable()lockedConns[cn]=true
+end
+end
+end)end
+if box==ch and hum then
+pcall(function()hum:UnequipTools()end)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SYS","SECT_TOKEN_BLOCKED",{status="Unequipped "..tostring(t.Name).." while autoQuest active"})end
+end
+else
+if t.Enabled~=true then pcall(function()t.Enabled=true end)end
+if t.ManualActivationOnly~=false then pcall(function()t.ManualActivationOnly=false end)end
+end
+end
+end
+end
+end
+if not shouldLock then
+for cn in pairs(lockedConns)do
+pcall(function()cn:Enable()end)lockedConns[cn]=nil
+end
+end
+end local lastLockState=nil local lastLockScan=0
+table.insert(state.conns,RunService.Heartbeat:Connect(function()local wantLock=(state.running==true and state.autoQuest==true)local nowL=os.clock()local ch=lp.Character local holdingSect=false
+if wantLock and ch then
+for _,t in ipairs(ch:GetChildren())do
+if isSectToolObj(t)then holdingSect=true;break end
+end
+end
+if wantLock~=lastLockState or holdingSect or(wantLock and nowL-lastLockScan>=2.0)then
+lastLockState=wantLock
+lastLockScan=nowL
+syncSectToolsLock(wantLock)end
+end))end
 local function adjustTargetAvoidSectGates(curPos,goalPos,isFlying)if typeof(curPos)~="Vector3"or typeof(goalPos)~="Vector3"then return goalPos,false end
 if isSectBasePos(curPos)or isFallenRiftPos(curPos)or isCavePos(curPos)then return goalPos,false end local veils=getSectGateVeils()if #veils==0 then return goalPos,false end local segXZ=Vector2.new(goalPos.X-curPos.X,goalPos.Z-curPos.Z)
  local segLen2=segXZ.X*segXZ.X+segXZ.Y*segXZ.Y

@@ -3686,19 +3686,19 @@ end
 
 local function getSectGateVeils()
     local now = os.clock()
-    if state._sectGateCache and (now - (state._sectGateCacheAt or 0)) < 3.0 then
+    if state._sectGateCache and (now - (state._sectGateCacheAt or 0)) < 2.0 then
         return state._sectGateCache
     end
     local veils = {}
     local sw = workspace:FindFirstChild("SectWorld")
     if sw then
         for _, ch in ipairs(sw:GetChildren()) do
-            if ch.Name:sub(1, 13) == "MountainGate_" then
+            if ch.Name:sub(1, 9) ~= "SectBase_" then
                 local v = ch:FindFirstChild("Veil", true)
                 local pos = nil
                 if v and v:IsA("BasePart") then
                     pos = v.Position
-                elseif ch:IsA("Model") then
+                elseif ch.Name:sub(1, 13) == "MountainGate_" and ch:IsA("Model") then
                     local okP, pv = pcall(function() return ch:GetPivot().Position end)
                     if okP and typeof(pv) == "Vector3" then pos = pv + Vector3.new(0, 6, 0) end
                 end
@@ -3711,6 +3711,75 @@ local function getSectGateVeils()
     state._sectGateCache = veils
     state._sectGateCacheAt = now
     return veils
+end
+
+-- Lock Sect Token & Gate Seal while Auto Quest is active so clicks/hotkeys never accidentally invoke SectRequest("token"/"gate")
+do
+    local lockedConns = {}
+    local function isSectToolObj(t)
+        return t and t:IsA("Tool") and (t:GetAttribute("SectTool") == true or t.Name == "Sect Token" or t.Name == "Gate Seal")
+    end
+    local function syncSectToolsLock(shouldLock)
+        local ch = lp.Character
+        local bp = lp:FindFirstChildOfClass("Backpack")
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        for _, box in ipairs({ ch, bp }) do
+            if box then
+                for _, t in ipairs(box:GetChildren()) do
+                    if isSectToolObj(t) then
+                        if shouldLock then
+                            if t.Enabled ~= false then pcall(function() t.Enabled = false end) end
+                            if t.ManualActivationOnly ~= true then pcall(function() t.ManualActivationOnly = true end) end
+                            if type(getconnections) == "function" then
+                                pcall(function()
+                                    for _, cn in ipairs(getconnections(t.Activated)) do
+                                        if cn.Enabled then
+                                            cn:Disable()
+                                            lockedConns[cn] = true
+                                        end
+                                    end
+                                end)
+                            end
+                            if box == ch and hum then
+                                pcall(function() hum:UnequipTools() end)
+                                local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                                if gD then
+                                    pcall(gD, "SYS", "SECT_TOKEN_BLOCKED", { status = "Unequipped " .. tostring(t.Name) .. " while autoQuest active" })
+                                end
+                            end
+                        else
+                            if t.Enabled ~= true then pcall(function() t.Enabled = true end) end
+                            if t.ManualActivationOnly ~= false then pcall(function() t.ManualActivationOnly = false end) end
+                        end
+                    end
+                end
+            end
+        end
+        if not shouldLock then
+            for cn in pairs(lockedConns) do
+                pcall(function() cn:Enable() end)
+                lockedConns[cn] = nil
+            end
+        end
+    end
+    local lastLockState = nil
+    local lastLockScan = 0
+    table.insert(state.conns, RunService.Heartbeat:Connect(function()
+        local wantLock = (state.running == true and state.autoQuest == true)
+        local nowL = os.clock()
+        local ch = lp.Character
+        local holdingSect = false
+        if wantLock and ch then
+            for _, t in ipairs(ch:GetChildren()) do
+                if isSectToolObj(t) then holdingSect = true; break end
+            end
+        end
+        if wantLock ~= lastLockState or holdingSect or (wantLock and nowL - lastLockScan >= 2.0) then
+            lastLockState = wantLock
+            lastLockScan = nowL
+            syncSectToolsLock(wantLock)
+        end
+    end))
 end
 
 local function adjustTargetAvoidSectGates(curPos, goalPos, isFlying)
