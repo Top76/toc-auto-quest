@@ -9048,7 +9048,17 @@ if dv.Magnitude>tether then
 return bodyPos+dv.Unit*tether
 end
 return pt
-end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=clampToTether(goalPos)
+end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local function avoidBodyTouch(curPos,destPos)if not bodyPos or not curPos or not destPos then return destPos end local dToDest=(destPos-bodyPos).Magnitude
+if dToDest<13 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)end
+if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
+return Vector3.new(bodyPos.X+outV.Unit.X*15,destPos.Y,bodyPos.Z+outV.Unit.Z*15)end local seg=destPos-curPos
+ local segLen=seg.Magnitude
+if segLen>2 then local t=math.clamp((bodyPos-curPos):Dot(seg)/(segLen*segLen),0,1)local closest=curPos+seg*t local bodyGap=(closest-bodyPos).Magnitude
+if bodyGap<11.5 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
+return Vector3.new(bodyPos.X+side.X*18,destPos.Y,bodyPos.Z+side.Z*18)end
+end
+return destPos
+end local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=avoidBodyTouch(hrp.Position,clampToTether(goalPos))
  local dv=safeGoal-hrp.Position local dist3D=dv.Magnitude local flatDv=Vector3.new(dv.X,0,dv.Z)local distFlat=flatDv.Magnitude local vGap=math.abs(dv.Y)local nowS=os.clock()local isGuiding=(phaseTag=="guide")local isDevouring=(phaseTag=="devour")local isWaiting=(phaseTag=="waiting")local preferGround=(isGuiding or isDevouring or isWaiting or phaseTag=="wraith"or phaseTag=="regroup")
 if(hrp.Position-soulLastPos).Magnitude>=2.2 or(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22)then
 soulLastPos=hrp.Position
@@ -9094,6 +9104,12 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return dist3D
+end local function holdSafeRing(hrpNow)local maxRing=math.min(tether*0.55,110)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 30
+if bodyPos and(bDist>maxRing or bDist<20)then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
+moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*32,bodyPos.Y,bodyPos.Z+outV.Unit.Z*32),false,"regroup")return true
+end
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+return false
 end
 state.statusText="Soul Ferrying: Waiting for Lost Soul (Night)..."local lastFerryInvoke=0
 while not shouldStopFerry()do
@@ -9129,20 +9145,14 @@ end
 end
 if bestEc then
 activeStep=true
-state.statusText="Soul Echo: Flying to Boss Echo..."if moveSoulToward(bestEc.pos,true)<=10 then
+state.statusText="Soul Echo: Moving to Boss Echo..."if moveSoulToward(bestEc.pos,true,"waiting")<=10 then
 pcall(safeInvoke,R.SoulCultRequest,4.0,"Echo",bestEc.id)state._soulEchoMap[bestEc.id]=nil
 didAny=true
 end
-elseif bodyPos and(hrp.Position-bodyPos).Magnitude>30 then
-activeStep=true
-moveSoulToward(bodyPos+Vector3.new(0,6,0),true)else
-setCombatAirAim(nil)end
 else
-state.statusText=string.format("Soul Ferrying: Watching Night (%d/%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0,cap)if bodyPos and(hrp.Position-bodyPos).Magnitude>30 then
-activeStep=true
-moveSoulToward(bodyPos+Vector3.new(0,6,0),true)else
-setCombatAirAim(nil)end
-end
+activeStep=holdSafeRing(hrp)end
+else
+state.statusText=string.format("Soul Ferrying: Watching Night (%d/%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0,cap)activeStep=holdSafeRing(hrp)end
 task.wait(activeStep and 0.05 or 0.12)end
 setCombatAirAim(nil)state.statusText="Soul Cultivation: Returning Soul to Body..."returnSoulToBody(bodyPos)state._soulNightCooldownUntil=os.clock()+3
 end

@@ -17783,10 +17783,36 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local soulEscPt = nil
             local soulEscCycle = 0
 
+            local function avoidBodyTouch(curPos, destPos)
+                if not bodyPos or not curPos or not destPos then return destPos end
+                -- Prevent projected soul from accidentally touching bodyPos (<=11 studs auto-merges & triggers 5-min CD!)
+                local dToDest = (destPos - bodyPos).Magnitude
+                if dToDest < 13 then
+                    local outV = Vector3.new(destPos.X - bodyPos.X, 0, destPos.Z - bodyPos.Z)
+                    if outV.Magnitude < 0.2 then outV = Vector3.new(curPos.X - bodyPos.X, 0, curPos.Z - bodyPos.Z) end
+                    if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
+                    return Vector3.new(bodyPos.X + outV.Unit.X * 15, destPos.Y, bodyPos.Z + outV.Unit.Z * 15)
+                end
+                local seg = destPos - curPos
+                local segLen = seg.Magnitude
+                if segLen > 2 then
+                    local t = math.clamp((bodyPos - curPos):Dot(seg) / (segLen * segLen), 0, 1)
+                    local closest = curPos + seg * t
+                    local bodyGap = (closest - bodyPos).Magnitude
+                    if bodyGap < 11.5 then
+                        local flatSeg = Vector3.new(seg.X, 0, seg.Z)
+                        local side = flatSeg.Magnitude > 0.1 and Vector3.new(-flatSeg.Z, 0, flatSeg.X).Unit or Vector3.new(1, 0, 0)
+                        if (curPos - bodyPos):Dot(side) < 0 then side = -side end
+                        return Vector3.new(bodyPos.X + side.X * 18, destPos.Y, bodyPos.Z + side.Z * 18)
+                    end
+                end
+                return destPos
+            end
+
             local function moveSoulToward(goalPos, allowBoost, phaseTag, anchorPos)
                 local _, hum, hrp = getChar()
                 if not hum or not hrp or not goalPos then return 999 end
-                local safeGoal = clampToTether(goalPos)
+                local safeGoal = avoidBodyTouch(hrp.Position, clampToTether(goalPos))
                 local dv = safeGoal - hrp.Position
                 local dist3D = dv.Magnitude
                 local flatDv = Vector3.new(dv.X, 0, dv.Z)
@@ -17907,6 +17933,20 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 return dist3D
             end
 
+            local function holdSafeRing(hrpNow)
+                local maxRing = math.min(tether * 0.55, 110)
+                local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or 30
+                if bodyPos and (bDist > maxRing or bDist < 20) then
+                    local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
+                    if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
+                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * 32, bodyPos.Y, bodyPos.Z + outV.Unit.Z * 32), false, "regroup")
+                    return true
+                end
+                setCombatAirAim(nil)
+                if isFlyingNow() then pcall(ensureFlight, false) end
+                return false
+            end
+
             state.statusText = "Soul Ferrying: Waiting for Lost Soul (Night)..."
             local lastFerryInvoke = 0
             while not shouldStopFerry() do
@@ -17972,26 +18012,18 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     end
                     if bestEc then
                         activeStep = true
-                        state.statusText = "Soul Echo: Flying to Boss Echo..."
-                        if moveSoulToward(bestEc.pos, true) <= 10 then
+                        state.statusText = "Soul Echo: Moving to Boss Echo..."
+                        if moveSoulToward(bestEc.pos, true, "waiting") <= 10 then
                             pcall(safeInvoke, R.SoulCultRequest, 4.0, "Echo", bestEc.id)
                             state._soulEchoMap[bestEc.id] = nil
                             didAny = true
                         end
-                    elseif bodyPos and (hrp.Position - bodyPos).Magnitude > 30 then
-                        activeStep = true
-                        moveSoulToward(bodyPos + Vector3.new(0, 6, 0), true)
                     else
-                        setCombatAirAim(nil)
+                        activeStep = holdSafeRing(hrp)
                     end
                 else
                     state.statusText = string.format("Soul Ferrying: Watching Night (%d/%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0, cap)
-                    if bodyPos and (hrp.Position - bodyPos).Magnitude > 30 then
-                        activeStep = true
-                        moveSoulToward(bodyPos + Vector3.new(0, 6, 0), true)
-                    else
-                        setCombatAirAim(nil)
-                    end
+                    activeStep = holdSafeRing(hrp)
                 end
                 task.wait(activeStep and 0.05 or 0.12)
             end
