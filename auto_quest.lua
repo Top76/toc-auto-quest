@@ -17575,19 +17575,19 @@ isSoulNightWorkReady = function()
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
     local nowSrv = workspace:GetServerTimeNow()
-    if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3) then return true end
+    local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
+    local projReady = (lp:GetAttribute("SoulProjected") == true) or (nowSrv >= readyAt and os.clock() >= (state._soulNightCooldownUntil or 0))
+    if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3) then return projReady end
     if soulStage >= 5 and hasActiveSoulGaze() then return true end
-    if soulStage >= 3 and (soulStage < 6 or ess < cap) then
+    if soulStage >= 3 and (cap <= 0 or ess < cap) then
         local diveReadyAt = tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0
         if nowSrv >= diveReadyAt and os.clock() >= (state._nextSoulDiveAt or 0) then return true end
     end
-    local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
-    local projReady = (lp:GetAttribute("SoulProjected") == true) or (nowSrv >= readyAt and os.clock() >= (state._soulNightCooldownUntil or 0))
-    if soulStage >= 2 and (soulStage < 6 or ess < cap) and projReady and findNearestLiveSoulEcho() ~= nil then
+    if soulStage >= 2 and (cap <= 0 or ess < cap) and projReady and findNearestLiveSoulEcho() ~= nil then
         return true
     end
     if not isSoulNightNow() then return false end
-    if soulStage >= 6 and cap > 0 and ess >= cap then return false end
+    if cap > 0 and ess >= cap then return false end
     return projReady
 end
 
@@ -17654,10 +17654,11 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
     end
 
-    -- 1. Nighttime Soul Projection (Devour-first when Rep<=0) + Daytime Stage 2+ Boss Echo Harvesting!
-    local liveEcho = (soulStage >= 2 and (soulStage < 6 or ess < cap)) and findNearestLiveSoulEcho() or nil
-    local wantNightFerry = nightNow and (soulStage < 6 or ess < cap) and R.SoulRequest ~= nil
-    local wantDayEcho = (not nightNow) and (liveEcho ~= nil) and R.SoulRequest ~= nil
+    -- 1. Nighttime Soul Projection (Devour-first when Rep<=0) + Daytime Stage 2+ Boss Echo Harvesting (ONLY while ess < cap!)
+    local needMoreEss = (cap <= 0 or ess < cap)
+    local liveEcho = (soulStage >= 2 and needMoreEss) and findNearestLiveSoulEcho() or nil
+    local wantNightFerry = nightNow and needMoreEss and R.SoulRequest ~= nil
+    local wantDayEcho = (not nightNow) and needMoreEss and (liveEcho ~= nil) and R.SoulRequest ~= nil
     if (wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected") == true)
         and (allowWhenPaused or state.soulOnlyFocusMode or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
         local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
@@ -18116,6 +18117,11 @@ local function runSoulCultivationCycle(allowWhenPaused)
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
     if cap > 0 and ess >= cap and soulStage < 6 then
         if soulStage == 1 or soulStage == 3 then
+            local btReadyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
+            if lp:GetAttribute("SoulProjected") ~= true and workspace:GetServerTimeNow() < btReadyAt then
+                state.statusText = string.format("Soul Breakthrough: Settling (%ds)...", math.ceil(btReadyAt - workspace:GetServerTimeNow()))
+                return didAny
+            end
             if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
             state._activeSoulTrial = nil
             local bOk, bRes = safeInvoke(R.SoulCultRequest, 5.5, "Breakthrough")
