@@ -186,6 +186,7 @@ local state = {
     fallenRiftStayAfterBoss = (_prevSt == nil) and true or (_prevSt.fallenRiftStayAfterBoss ~= false),
     autoDiagLog = (_prevSt == nil) and true or (_prevSt.autoDiagLog ~= false),
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
+    soulOnlyFocusMode = (_prevSt and _prevSt.soulOnlyFocusMode == true) or false,
     autoVoidTear = not (_prevSt and _prevSt.autoVoidTear == false),
     autoRelics = not (_prevSt and _prevSt.autoRelics == false),
     autoEvolveBloodlines = (_prevSt and _prevSt.autoEvolveBloodlines == true) or false,
@@ -13112,7 +13113,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
 }
 
@@ -17571,7 +17572,7 @@ isSoulNightWorkReady = function()
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
     local nowSrv = workspace:GetServerTimeNow()
-    if cap > 0 and ess >= cap and soulStage < 6 then return true end
+    if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3) then return true end
     if soulStage >= 5 and hasActiveSoulGaze() then return true end
     if soulStage >= 3 and (soulStage < 6 or ess < cap) then
         local diveReadyAt = tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0
@@ -17626,7 +17627,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
     -- 0B. Stage 5+: Stand inside Xuanmu's Gaze circle (radius 40) for rapid Soul Essence!
     if soulStage >= 5 and hasActiveSoulGaze()
-        and (allowWhenPaused or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
+        and (allowWhenPaused or state.soulOnlyFocusMode or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
         local gz = state._activeSoulGaze
         if gz and typeof(gz.pos) == "Vector3" then
             equipBestGearSet("Soul", false)
@@ -17638,7 +17639,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 local gzDead = os.clock() + 125
                 while state.running and (allowWhenPaused or state.autoQuest) and hasActiveSoulGaze() and os.clock() < gzDead do
                     touchLoopBeat()
-                    if not allowWhenPaused and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then break end
+                    if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then break end
                     local _, _, gHrp = getChar()
                     if gHrp and (gHrp.Position - gz.pos).Magnitude > math.max(12, (gz.radius or 40) - 8) then
                         travelTo(gz.pos + Vector3.new(0, 1.5, 0), function() return not state.running or not hasActiveSoulGaze() end)
@@ -17655,7 +17656,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
     local wantNightFerry = nightNow and (soulStage < 6 or ess < cap) and R.SoulRequest ~= nil
     local wantDayEcho = (not nightNow) and (liveEcho ~= nil) and R.SoulRequest ~= nil
     if (wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected") == true)
-        and (allowWhenPaused or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
+        and (allowWhenPaused or state.soulOnlyFocusMode or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
         local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
         if lp:GetAttribute("SoulProjected") ~= true and workspace:GetServerTimeNow() >= readyAt then
             -- Body must meditate on flat open World1 plain (-1200, 106, 150) for Night Ferrying, or near Boss Echo for Daytime Echoes!
@@ -17754,7 +17755,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local function shouldStopFerry()
                 if not state.running or (not allowWhenPaused and not state.autoQuest) then return true end
                 if lp:GetAttribute("SoulProjected") ~= true or os.clock() >= ferryEnd then return true end
-                if not allowWhenPaused then
+                if not allowWhenPaused and not state.soulOnlyFocusMode then
                     -- Lock full 10-min night in Soul Projection so we NEVER burn the 5-min cooldown; only Fallen Rift preempts!
                     if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then return true end
                 end
@@ -18033,7 +18034,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local wt = os.clock()
             while os.clock() - wt < 44 and (state._soulDiveSession ~= nil or os.clock() - wt < 3.0) and state.running do
                 touchLoopBeat()
-                if not allowWhenPaused and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then break end
+                if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then break end
                 task.wait(0.25)
             end
         else
@@ -18041,31 +18042,42 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
     end
 
-    -- 4. Trigger Soul Breakthrough when Essence reaches Cap (auto-walks Stage 1->2 Severed Cord!)
+    -- 4. Safe Soul Breakthrough: Auto-solve Stage 1->2 (SeveredCord) & Stage 3->4 (SoulFurnace); pause safely on Stage 2->3 (MirrorOfMemories) etc.!
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
     if cap > 0 and ess >= cap and soulStage < 6 then
-        if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
-        state._activeSoulTrial = nil
-        local bOk, bRes = safeInvoke(R.SoulCultRequest, 5.5, "Breakthrough")
-        if bOk and (bRes == true or (type(bRes) == "table" and bRes.ok ~= false)) then
-            didAny = true
-            state.statusText = "Soul Breakthrough: Trial Started!"
-            local wtB = os.clock()
-            while os.clock() - wtB < 5 and not state._activeSoulTrial and state.running do
-                task.wait(0.15)
-            end
-            local tr = state._activeSoulTrial
-            if tr and tr.id == "SeveredCord" and typeof(tr.body) == "Vector3" then
-                state.statusText = "Soul Breakthrough: Walking Severed Cord back to body..."
-                local scEnd = os.clock() + 88
-                while state.running and state._activeSoulTrial and os.clock() < scEnd do
-                    touchLoopBeat()
-                    travelTo(tr.body, function()
-                        return not state.running or not state._activeSoulTrial or os.clock() >= scEnd
-                    end, true, true)
-                    task.wait(0.2)
+        if soulStage == 1 or soulStage == 3 then
+            if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
+            state._activeSoulTrial = nil
+            local bOk, bRes = safeInvoke(R.SoulCultRequest, 5.5, "Breakthrough")
+            if bOk and (bRes == true or (type(bRes) == "table" and bRes.ok ~= false)) then
+                didAny = true
+                state.statusText = "Soul Breakthrough: Trial Started!"
+                local wtB = os.clock()
+                while os.clock() - wtB < 5 and not state._activeSoulTrial and state.running do
+                    task.wait(0.15)
+                end
+                local tr = state._activeSoulTrial
+                if tr and tr.id == "SeveredCord" and typeof(tr.body) == "Vector3" then
+                    state.statusText = "Soul Breakthrough: Walking Severed Cord back to body..."
+                    local scEnd = os.clock() + 88
+                    while state.running and state._activeSoulTrial and os.clock() < scEnd do
+                        touchLoopBeat()
+                        travelTo(tr.body, function()
+                            return not state.running or not state._activeSoulTrial or os.clock() >= scEnd
+                        end, true, true)
+                        task.wait(0.2)
+                    end
+                elseif tr and tr.id == "SoulFurnace" then
+                    state.statusText = "Soul Breakthrough: Tempering in Soul Furnace..."
+                    local sfEnd = os.clock() + 65
+                    while state.running and state._activeSoulTrial and os.clock() < sfEnd do
+                        touchLoopBeat()
+                        task.wait(0.2)
+                    end
                 end
             end
+        else
+            state.statusText = string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!", soulStage, soulStage + 1)
         end
     end
     return didAny
@@ -18077,6 +18089,8 @@ do
         gEnv.isFallenRiftOpenNow = isFallenRiftOpenNow
         gEnv.getFallenRiftClockInfo = getFallenRiftClockInfo
         gEnv.isSoulNightNow = isSoulNightNow
+        gEnv.getSoulClockHour = getSoulClockHour
+        gEnv.SOUL_OPEN_PLAIN = SOUL_OPEN_PLAIN
         gEnv.isSoulNightWorkReady = isSoulNightWorkReady
         gEnv.runGhostMarketBuyer = runGhostMarketBuyer
         gEnv.runWinterFortuneCycle = runWinterFortuneCycle
@@ -19312,6 +19326,17 @@ local function createGui()
             end)
         end
         addU1Toggle("Auto Soul Cultivation (Stage 1->6)", "autoSoulCultivation", function() state.lastSoulCultCheck = 0 end)
+        do
+            local soOn = state.soulOnlyFocusMode == true
+            local bSoulOnly = mkBtn(pg, nxt(), soOn and "Soul-Only Focus Mode: ON (Pure Soul Farm)" or "Soul-Only Focus Mode: OFF (Normal All-In-One)", 22,
+                soOn and Color3.fromRGB(130, 68, 172) or Color3.fromRGB(58, 56, 70), nil, 10)
+            bSoulOnly.Activated:Connect(function()
+                state.soulOnlyFocusMode = not soOn
+                if state.soulOnlyFocusMode then state.autoSoulCultivation = true end
+                state.lastSoulCultCheck = 0
+                saveUserSettings(); buildUpdate1Tab(false)
+            end)
+        end
         addU1Toggle("Auto VoidTear Portal Travel (24 Spots)", "autoVoidTear")
         addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)", "autoRelics", function() state._lastRelicSwapAt = 0 end)
         addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)", "autoEvolveBloodlines")
@@ -19584,7 +19609,7 @@ local function startMainLoop()
             pcall(autoRefineMaxedManuals)
             pcall(autoUpgradePathsAndLaws, false)
         end
-        if state.autoQuest and lp:GetAttribute("InFallenRift") ~= true and not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()) then
+        if state.autoQuest and not state.soulOnlyFocusMode and lp:GetAttribute("InFallenRift") ~= true and not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()) then
             runLoopMaintenance(false)
         end
 
@@ -19595,6 +19620,61 @@ local function startMainLoop()
             elseif not state.autoQuest then
                 state.statusText = "Paused"
                 task.wait(0.4)
+            elseif state.soulOnlyFocusMode then
+                pcall(rescueIfUnderground, nil)
+                state.autoSoulCultivation = true
+                local gS = getgenv and getgenv().__TocEnv
+                local sStage = tonumber(lp:GetAttribute("SoulStage")) or 1
+                local sEss = tonumber(lp:GetAttribute("SoulEssence")) or 0
+                local sCap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
+                if lp:GetAttribute("InFallenRift") == true then
+                    state.statusText = "Soul-Only: Waiting to exit Fallen Rift..."
+                    task.wait(1.0)
+                elseif isSoulNightWorkReady and isSoulNightWorkReady() then
+                    pcall(runSoulCultivationCycle, false)
+                elseif sCap > 0 and sEss >= sCap and sStage ~= 1 and sStage ~= 3 and sStage < 6 then
+                    state.statusText = string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!", sStage, sStage + 1)
+                    task.wait(1.5)
+                else
+                    local clkNow = (gS and gS.getSoulClockHour and gS.getSoulClockHour()) or 12
+                    local didEchoBoss = false
+                    if sStage >= 2 and clkNow >= 5.0 and clkNow < 18.4 and (sStage < 6 or sEss < sCap) and not isInTrialOrBreakthrough() then
+                        if hasReadyOpBossHunt and hasReadyOpBossHunt(false, false) then
+                            state.statusText = "Soul-Only (Stage 2+): Hunting Surface Boss for Echo..."
+                            didEchoBoss = (pcall(huntOpBossDrops, false, false))
+                            state.lastSoulCultCheck = 0
+                        end
+                    end
+                    if not didEchoBoss then
+                        if isInSmithyNow() then pcall(ensureSmithyState, false) end
+                        local _, _, yHrp = getChar()
+                        if yHrp and isYellowSpringsPos(yHrp.Position) then pcall(ensureYellowSpringsState, false) end
+                        if isInCaveNow() then pcall(ensureCaveState, false) end
+                        local plainPos = (gS and gS.SOUL_OPEN_PLAIN) or Vector3.new(-1200, 106, 150)
+                        local _, hmS, hrpS = getChar()
+                        if hrpS and (hrpS.Position - plainPos).Magnitude > 35 then
+                            state.statusText = "Soul-Only: Moving to flat open plain for Night..."
+                            pcall(travelTo, plainPos, function()
+                                return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or (isSoulNightWorkReady and isSoulNightWorkReady())
+                            end)
+                        else
+                            if isFlyingNow() then pcall(ensureFlight, false) end
+                            pcall(equipBestGearSet, "Soul", false)
+                            if not isActivelyTraining() and hmS then
+                                local cS = lp.Character
+                                local toolS = cS and (cS:FindFirstChild("Qi Gathering") or lp.Backpack:FindFirstChild("Qi Gathering"))
+                                if toolS then
+                                    if toolS.Parent ~= cS then pcall(function() hmS:EquipTool(toolS) end) end
+                                    pcall(function() toolS:Activate() end)
+                                end
+                            end
+                            local hrsToNight = (clkNow >= 19 or clkNow < 5) and 0 or math.max(0, 19.0 - clkNow)
+                            state.statusText = string.format("Soul-Only: Meditating on Plain (%d/%d Ess | Night in %dm%02ds)",
+                                sEss, sCap, math.floor(hrsToNight), math.floor((hrsToNight % 1) * 60))
+                            task.wait(1.0)
+                        end
+                    end
+                end
             elseif state.bossRecovery then
                 local ok, err = pcall(recoverForBoss, state.bossRecovery)
                 if not ok then

@@ -1,39 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,PUPPET_HOLLOW_POS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState=E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.PUPPET_HOLLOW_POS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState
-local ensureFlight,ensureSmithyState,ensureYellowSpringsState,enterPuppetHollowFast,equipBestGearSet,findSmithyPrompt,gatherSpiritWood,getChar,getForgeMatDeficits,getMobPos=E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.enterPuppetHollowFast,E.equipBestGearSet,E.findSmithyPrompt,E.gatherSpiritWood,E.getChar,E.getForgeMatDeficits,E.getMobPos
-local hasFlightClearance,hasReadyOpBossHunt,hasUrgentUpdate1Work,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough=E.hasFlightClearance,E.hasReadyOpBossHunt,E.hasUrgentUpdate1Work,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough
-local isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke=E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke
-local setCombatAirAim,sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function farmSpiritSilk(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.SpiritSilk
-maxDurationSec=tonumber(maxDurationSec)or 105 local snap0=refreshForgeSnap()local startSilk=tonumber(snap0 and snap0.materials and snap0.materials.SpiritSilk)or 0
-if startSilk>=targetCount then return false end
-ensureSmithyState(false)local deadline=os.clock()+maxDurationSec local stopFn=function()if not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()or os.clock()>=deadline then
-return true
-end
-if not allowWhenPaused and(hasUrgentUpdate1Work()or(state.autoBossHunt and hasReadyOpBossHunt(true)))then
-return true
-end
-return false
-end
-if not enterPuppetHollowFast(stopFn)then return false end
-equipBestGearSet("Fortune",false)pcall(autoEquipBestRelics,"DropLuck",false)local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
-if not fightFn then return false end local curSilk=startSilk
- local lastCheck=os.clock()local didAny=false
-while not stopFn()and curSilk<targetCount do
-touchLoopBeat()local sliceEnd=math.min(deadline,os.clock()+18)fightFn({mobs={"PuppetMaster","CorpsePuppet"},inCave=true,gearSet="Fortune",preferOrigSword=true,targetPosition=PUPPET_HOLLOW_POS,scoreFn=function(m,d)local dist=tonumber(d)or 0 local mid=tostring(m:GetAttribute("MobId")or m.Name)if mid=="PuppetMaster"then return dist-500 end local mp=getMobPos(m)if mp and(mp-PUPPET_HOLLOW_POS).Magnitude<=150 then return dist-100 end
-return dist+200
-end,text=string.format("Farming SpiritSilk (%d/%d) [Fortune Set]",curSilk,targetCount),},function()return stopFn()or os.clock()>=sliceEnd
-end,nil)didAny=true
-if os.clock()-lastCheck>=10 or os.clock()>=sliceEnd then
-lastCheck=os.clock()local sn=refreshForgeSnap()curSilk=tonumber(sn and sn.materials and sn.materials.SpiritSilk)or curSilk
-if(state.autoBiSForge or state.autoForge)and(curSilk-startSilk)>=6 and curSilk>=6 then
-break
-end
-end
-end
-return didAny
-end
+local BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight=E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight
+local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmSpiritSilk,findSmithyPrompt,gatherSpiritWood,getChar,getForgeMatDeficits,getMobPos,hasFlightClearance=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmSpiritSilk,E.findSmithyPrompt,E.gatherSpiritWood,E.getChar,E.getForgeMatDeficits,E.getMobPos,E.hasFlightClearance
+local hasReadyOpBossHunt,hasUrgentUpdate1Work,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall=E.hasReadyOpBossHunt,E.hasUrgentUpdate1Work,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall
+local isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim=E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim
+local sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function farmBeastHide(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.BeastHide
 maxDurationSec=tonumber(maxDurationSec)or 90 local snap0=refreshForgeSnap()local startHide=tonumber(snap0 and snap0.materials and snap0.materials.BeastHide)or 0
 if startHide>=targetCount then return false end
@@ -518,7 +489,7 @@ return true
 end
 isSoulNightWorkReady=function()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
 if lp:GetAttribute("InFallenRift")==true then return false end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
- local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()if cap>0 and ess>=cap and soulStage<6 then return true end
+ local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()if cap>0 and ess>=cap and(soulStage==1 or soulStage==3)then return true end
 if soulStage>=5 and hasActiveSoulGaze()then return true end
 if soulStage>=3 and(soulStage<6 or ess<cap)then local diveReadyAt=tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0
 if nowSrv>=diveReadyAt and os.clock()>=(state._nextSoulDiveAt or 0)then return true end
@@ -544,19 +515,19 @@ task.wait(0.15)end
 end
 end
 end local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local ess=tonumber(lp:GetAttribute("SoulEssence"))or tonumber(snap.essence)or 0
-if soulStage>=5 and hasActiveSoulGaze()and(allowWhenPaused or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local gz=state._activeSoulGaze
+if soulStage>=5 and hasActiveSoulGaze()and(allowWhenPaused or state.soulOnlyFocusMode or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local gz=state._activeSoulGaze
 if gz and typeof(gz.pos)=="Vector3"then
 equipBestGearSet("Soul",false)leaveStation()state.statusText="Soul Cultivation: Standing in Xuanmu's Gaze..."if travelTo(gz.pos+Vector3.new(0,1.5,0),function()return not state.running or(not allowWhenPaused and not state.autoQuest)or not hasActiveSoulGaze()end)then
  local gzDead=os.clock()+125
 while state.running and(allowWhenPaused or state.autoQuest)and hasActiveSoulGaze()and os.clock()<gzDead do
-touchLoopBeat()if not allowWhenPaused and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end local _,_,gHrp=getChar()if gHrp and(gHrp.Position-gz.pos).Magnitude>math.max(12,(gz.radius or 40)-8)then
+touchLoopBeat()if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end local _,_,gHrp=getChar()if gHrp and(gHrp.Position-gz.pos).Magnitude>math.max(12,(gz.radius or 40)-8)then
 travelTo(gz.pos+Vector3.new(0,1.5,0),function()return not state.running or not hasActiveSoulGaze()end)end
 task.wait(0.4)end
 didAny=true
 end
 end
 end local liveEcho=(soulStage>=2 and(soulStage<6 or ess<cap))and findNearestLiveSoulEcho()or nil local wantNightFerry=nightNow and(soulStage<6 or ess<cap)and R.SoulRequest~=nil local wantDayEcho=(not nightNow)and(liveEcho~=nil)and R.SoulRequest~=nil
-if(wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected")==true)and(allowWhenPaused or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
+if(wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected")==true)and(allowWhenPaused or state.soulOnlyFocusMode or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
 if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=readyAt then
 equipBestGearSet("Soul",false)if isInSmithyNow()then
 ensureSmithyState(false)end local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
@@ -601,7 +572,7 @@ if gD then
 pcall(gD,"SOUL","SOUL_PROJECT",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or ess,body=bodyPos,})end
 end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local ferryEnd=os.clock()+(allowWhenPaused and 90 or(wantDayEcho and 55 or 620))local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
 if lp:GetAttribute("SoulProjected")~=true or os.clock()>=ferryEnd then return true end
-if not allowWhenPaused then
+if not allowWhenPaused and not state.soulOnlyFocusMode then
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
 end local eNow=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if cap>0 and eNow>=cap and soulStage<6 then return true end
@@ -728,7 +699,7 @@ state._soulDiveSession=nil local dOk,dRes=safeInvoke(R.SoulCultRequest,5.5,"Dive
 didAny=true
 state._nextSoulDiveAt=os.clock()+diveCd
 state.statusText="Soul Cultivation: Diving for Bright Thoughts (40s)..."local wt=os.clock()while os.clock()-wt<44 and(state._soulDiveSession~=nil or os.clock()-wt<3.0)and state.running do
-touchLoopBeat()if not allowWhenPaused and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end
+touchLoopBeat()if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end
 task.wait(0.25)end
 else
 state._nextSoulDiveAt=os.clock()+18
@@ -736,6 +707,7 @@ end
 end
 ess=tonumber(lp:GetAttribute("SoulEssence"))or ess
 if cap>0 and ess>=cap and soulStage<6 then
+if soulStage==1 or soulStage==3 then
 if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
 state._activeSoulTrial=nil local bOk,bRes=safeInvoke(R.SoulCultRequest,5.5,"Breakthrough")if bOk and(bRes==true or(type(bRes)=="table"and bRes.ok~=false))then
 didAny=true
@@ -746,8 +718,14 @@ state.statusText="Soul Breakthrough: Walking Severed Cord back to body..."local 
 while state.running and state._activeSoulTrial and os.clock()<scEnd do
 touchLoopBeat()travelTo(tr.body,function()return not state.running or not state._activeSoulTrial or os.clock()>=scEnd
 end,true,true)task.wait(0.2)end
+elseif tr and tr.id=="SoulFurnace"then
+state.statusText="Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+65
+while state.running and state._activeSoulTrial and os.clock()<sfEnd do
+touchLoopBeat()task.wait(0.2)end
 end
 end
+else
+state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",soulStage,soulStage+1)end
 end
 return didAny
 end
@@ -756,6 +734,8 @@ if gEnv then
 gEnv.isFallenRiftOpenNow=isFallenRiftOpenNow
 gEnv.getFallenRiftClockInfo=getFallenRiftClockInfo
 gEnv.isSoulNightNow=isSoulNightNow
+gEnv.getSoulClockHour=getSoulClockHour
+gEnv.SOUL_OPEN_PLAIN=SOUL_OPEN_PLAIN
 gEnv.isSoulNightWorkReady=isSoulNightWorkReady
 gEnv.runGhostMarketBuyer=runGhostMarketBuyer
 gEnv.runWinterFortuneCycle=runWinterFortuneCycle

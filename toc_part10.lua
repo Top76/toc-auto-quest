@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,autoUpgradePathsAndLaws,ensureCaveState,ensureSmithyState,ensureYellowSpringsState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.ensureCaveState,E.ensureSmithyState,E.ensureYellowSpringsState
-local fightMobs,findFastPathMobCluster,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining,isCavePos=E.fightMobs,E.findFastPathMobCluster,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos
-local isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo
-local triggerPrompt,unpackRemoteOk=E.triggerPrompt,E.unpackRemoteOk
+local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoEquipBestRelics,autoUpgradeMeridians,autoUpgradePathsAndLaws,ensureCaveState,ensureSmithyState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoEquipBestRelics,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.ensureCaveState,E.ensureSmithyState
+local ensureYellowSpringsState,fightMobs,findFastPathMobCluster,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining=E.ensureYellowSpringsState,E.fightMobs,E.findFastPathMobCluster,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining
+local isCavePos,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat=E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat
+local travelTo,triggerPrompt,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function grindPathAndLaw()if isInTrialOrBreakthrough()then return false end
 autoUpgradePathsAndLaws(state._needUndyingGate==nil)pcall(autoUpgradeMeridians)local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0 local swordLv=tonumber(lp:GetAttribute("PathLevel_Sword"))or 0
  local daggerLv=tonumber(lp:GetAttribute("PathLevel_Dagger"))or 0 local spearLv=tonumber(lp:GetAttribute("PathLevel_Spear"))or 0 local saberLv=tonumber(lp:GetAttribute("PathLevel_Saber"))or 0 local lawLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local wantGate=(state.autoPathLaw and((qR==10 and(lawLv<3 or fistLv<16 or state._needLooseGate))or(pR==10 and(fistLv<13 or state._needUndyingGate))))
@@ -899,6 +899,35 @@ end
 end
 end
 return ensureCaveState(true,stopCond)end
-E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.PUPPET_HOLLOW_POS,E.checkAndMendGear,E.ensurePathWeaponReady,E.enterPuppetHollowFast,E.equipBestGearSet,E.gatherSpiritWood=BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,PUPPET_HOLLOW_POS,checkAndMendGear,ensurePathWeaponReady,enterPuppetHollowFast,equipBestGearSet,gatherSpiritWood
-E.getBiSProgressSummary,E.getForgeMatDeficits,E.grindPathAndLaw,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining=getBiSProgressSummary,getForgeMatDeficits,grindPathAndLaw,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining
-E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets
+local function farmSpiritSilk(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.SpiritSilk
+maxDurationSec=tonumber(maxDurationSec)or 105 local snap0=refreshForgeSnap()local startSilk=tonumber(snap0 and snap0.materials and snap0.materials.SpiritSilk)or 0
+if startSilk>=targetCount then return false end
+ensureSmithyState(false)local deadline=os.clock()+maxDurationSec local stopFn=function()if not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()or os.clock()>=deadline then
+return true
+end
+if not allowWhenPaused and(hasUrgentUpdate1Work()or(state.autoBossHunt and hasReadyOpBossHunt(true)))then
+return true
+end
+return false
+end
+if not enterPuppetHollowFast(stopFn)then return false end
+equipBestGearSet("Fortune",false)pcall(autoEquipBestRelics,"DropLuck",false)local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
+if not fightFn then return false end local curSilk=startSilk
+ local lastCheck=os.clock()local didAny=false
+while not stopFn()and curSilk<targetCount do
+touchLoopBeat()local sliceEnd=math.min(deadline,os.clock()+18)fightFn({mobs={"PuppetMaster","CorpsePuppet"},inCave=true,gearSet="Fortune",preferOrigSword=true,targetPosition=PUPPET_HOLLOW_POS,scoreFn=function(m,d)local dist=tonumber(d)or 0 local mid=tostring(m:GetAttribute("MobId")or m.Name)if mid=="PuppetMaster"then return dist-500 end local mp=getMobPos(m)if mp and(mp-PUPPET_HOLLOW_POS).Magnitude<=150 then return dist-100 end
+return dist+200
+end,text=string.format("Farming SpiritSilk (%d/%d) [Fortune Set]",curSilk,targetCount),},function()return stopFn()or os.clock()>=sliceEnd
+end,nil)didAny=true
+if os.clock()-lastCheck>=10 or os.clock()>=sliceEnd then
+lastCheck=os.clock()local sn=refreshForgeSnap()curSilk=tonumber(sn and sn.materials and sn.materials.SpiritSilk)or curSilk
+if(state.autoBiSForge or state.autoForge)and(curSilk-startSilk)>=6 and curSilk>=6 then
+break
+end
+end
+end
+return didAny
+end
+E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.farmSpiritSilk,E.gatherSpiritWood,E.getBiSProgressSummary=BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,farmSpiritSilk,gatherSpiritWood,getBiSProgressSummary
+E.getForgeMatDeficits,E.grindPathAndLaw,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle=getForgeMatDeficits,grindPathAndLaw,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle
+E.stepSoulProjection,E.tryUseBossSummonTickets=stepSoulProjection,tryUseBossSummonTickets
