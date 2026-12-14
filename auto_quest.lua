@@ -17773,7 +17773,8 @@ local function returnSoulToBody(bodyPos)
                     stillAt = os.clock()
                 end
                 local stuck = d3 > 6 and (os.clock() - stillAt >= 0.7)
-                local blocked = d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
+                local ncRet = (state.soulNoclipSnap == true)
+                local blocked = (not ncRet) and d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
                 if stuck and os.clock() - lastRetStuckAt >= 2.5 then
                     lastRetStuckAt = os.clock()
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -17796,19 +17797,21 @@ local function returnSoulToBody(bodyPos)
                     if not isFlyingNow() then ensureFlight(true) end
                     if isFlyingNow() then
                         local steerPt = bPos + Vector3.new(0, 2.2, 0)
-                        if (bPos - SECT_HALL_LAND).Magnitude < 35 and hrp.Position.Z < -130 and hrp.Position.Y < 185 then
-                            -- Climb cleanly above SectHall roof (Y=180) before flying back to SECT_HALL_LAND!
-                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 10, 192, hrp.Position.Z + dv.Unit.Z * 10)
-                        elseif bPos.Y - hrp.Position.Y > 6 then
-                            -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
-                            steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
-                        elseif blocked or stuck then
-                            local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
-                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
+                        if not ncRet then
+                            if (bPos - SECT_HALL_LAND).Magnitude < 35 and hrp.Position.Z < -130 and hrp.Position.Y < 185 then
+                                -- Climb cleanly above SectHall roof (Y=180) before flying back to SECT_HALL_LAND!
+                                steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 10, 192, hrp.Position.Z + dv.Unit.Z * 10)
+                            elseif bPos.Y - hrp.Position.Y > 6 then
+                                -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
+                                steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
+                            elseif blocked or stuck then
+                                local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
+                                steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
+                            end
                         end
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
-                        stepCombatAirSteer(hrp, hum, steerPt, 4, gEx, 48)
+                        stepCombatAirSteer(hrp, hum, steerPt, 4, ncRet and nil or gEx, 48)
                     else
                         hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
                         hum:MoveTo(bPos)
@@ -18316,7 +18319,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     navGoal = (math.abs(pH.X - 1000) > 10) and Vector3.new(1000, 91.5, math.min(pH.Z, -148)) or Vector3.new(1000, 91.5, -118)
                 elseif not inTrueHall and goalInTrueHall and (pH.Z < -128 or math.abs(pH.X - 1000) > 18) then
                     navGoal = Vector3.new(1000, 91.5, -118)
-                elseif phaseTag == "echo" and not inTrueHall and not goalInTrueHall and (goalPos - pH).Magnitude > 45 and (goalPos.Y > pH.Y + 22 or (pH.Z > -135 and goalPos.Z < -145 and pH.X >= 930 and pH.X <= 1060)) and pH.Y < 182 then
+                elseif (not ncDirect) and phaseTag == "echo" and not inTrueHall and not goalInTrueHall and (goalPos - pH).Magnitude > 45 and (goalPos.Y > pH.Y + 22 or (pH.Z > -135 and goalPos.Z < -145 and pH.X >= 930 and pH.X <= 1060)) and pH.Y < 182 then
                     -- Climb cleanly above SectHall roof (Y=180) when flying from porch to SwordMasterBao / peak Echoes!
                     navGoal = Vector3.new(pH.X + (goalPos.X - pH.X) * 0.25, math.max(goalPos.Y, 190), pH.Z + (goalPos.Z - pH.Z) * 0.25)
                 end
@@ -18338,7 +18341,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 end
                 local stuckSec = (dist3D > 6 and not (isGuiding and anchorPos and (hrp.Position - anchorPos).Magnitude <= 22)) and (nowS - soulStillAt) or 0
                 local stuck = stuckSec >= 0.85
-                local blocked = dist3D > 5.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 30), 1.3, soulNavEx)
+                local blocked = (not ncDirect) and dist3D > 5.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 30), 1.3, soulNavEx)
                 if stuck and (nowS - lastStuckLogAt >= 2.5) then
                     lastStuckLogAt = nowS
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -18388,68 +18391,70 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     end
                     if isFlyingNow() then
                         local steerPt = safeGoal + Vector3.new(0, isDevouring and 0 or (dist3D <= 12 and 0.4 or 1.4), 0)
-                        local ceilHit = (blocked or stuck) and sphereCollidable(hrp.Position + Vector3.new(0, 1.6, 0), Vector3.new(0, 18, 0), 1.15, soulNavEx) or nil
-                        if soulEscPt and nowS < soulEscUntil then
-                            if (hrp.Position - soulEscPt).Magnitude <= 4.5 or (not ceilHit and not blocked) then
-                                soulEscPt = nil
-                                soulEscUntil = 0
-                            else
-                                steerPt = soulEscPt
-                            end
-                        end
-                        if (not soulEscPt or nowS >= soulEscUntil) and (blocked or stuck) then
-                            local fwd = flatDv.Magnitude > 0.05 and flatDv.Unit or Vector3.new(1, 0, 0)
-                            local rt = Vector3.new(-fwd.Z, 0, fwd.X)
-                            if ceilHit or stuckSec >= 1.25 then
-                                soulEscCycle += 1
-                                local cands = {
-                                    (-fwd + rt).Unit,
-                                    (-fwd - rt).Unit,
-                                    rt,
-                                    -rt,
-                                    -fwd,
-                                    (fwd + rt).Unit,
-                                    (fwd - rt).Unit,
-                                }
-                                local bestDir, bestScore, bestDist = -fwd, -1e9, 14
-                                local probeY = ceilHit and -0.8 or 1.4
-                                for idx = 0, #cands - 1 do
-                                    local ci = ((idx + soulEscCycle) % #cands) + 1
-                                    local cDir = cands[ci]
-                                    local h = sphereCollidable(hrp.Position + Vector3.new(0, probeY, 0), cDir * 20, 1.1, soulNavEx)
-                                    local clrD = h and math.max(0, h.Distance - 2.0) or 20
-                                    local endP = hrp.Position + cDir * math.max(8, math.min(18, clrD))
-                                    local skyOpen = not sphereCollidable(endP + Vector3.new(0, 1.6, 0), Vector3.new(0, 22, 0), 1.1, soulNavEx)
-                                    local sc = clrD + (skyOpen and 24 or 0) + (idx == 0 and 1.5 or 0)
-                                    if sc > bestScore then
-                                        bestScore = sc
-                                        bestDir = cDir
-                                        bestDist = math.max(10, math.min(20, clrD))
-                                    end
+                        if not ncDirect then
+                            local ceilHit = (blocked or stuck) and sphereCollidable(hrp.Position + Vector3.new(0, 1.6, 0), Vector3.new(0, 18, 0), 1.15, soulNavEx) or nil
+                            if soulEscPt and nowS < soulEscUntil then
+                                if (hrp.Position - soulEscPt).Magnitude <= 4.5 or (not ceilHit and not blocked) then
+                                    soulEscPt = nil
+                                    soulEscUntil = 0
+                                else
+                                    steerPt = soulEscPt
                                 end
-                                local escY = ceilHit and (hrp.Position.Y - 2.2) or math.max(hrp.Position.Y + 18, safeGoal.Y + 14)
-                                local flEsc = rayFloor(hrp.Position + bestDir * bestDist + Vector3.new(0, 12, 0), -30, soulNavEx)
-                                if flEsc and escY < flEsc.Position.Y + 4.0 then escY = flEsc.Position.Y + 4.0 end
-                                soulEscPt = clampToTether(Vector3.new(hrp.Position.X + bestDir.X * bestDist, escY, hrp.Position.Z + bestDir.Z * bestDist))
-                                soulEscUntil = nowS + (ceilHit and 1.15 or 1.25)
-                                steerPt = soulEscPt
-                            else
-                                local climbY = math.min(math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 16 or 12), safeGoal.Y + 22)
-                                local stepF = (blocked and blocked.Distance <= 8) and -5 or 6
-                                steerPt = Vector3.new(hrp.Position.X + fwd.X * stepF, climbY, hrp.Position.Z + fwd.Z * stepF)
                             end
-                        elseif (not soulEscPt or nowS >= soulEscUntil) and dist3D > 14 then
-                            local flHere = rayFloor(hrp.Position + Vector3.new(0, 6, 0), -24, soulNavEx)
-                            local aheadPt = hrp.Position + dv.Unit * math.min(dist3D, 12)
-                            local flAhead = rayFloor(aheadPt + Vector3.new(0, 8, 0), -26, soulNavEx)
-                            local maxFloor = math.max(flHere and flHere.Position.Y or -1e9, flAhead and flAhead.Position.Y or -1e9)
-                            if maxFloor > -1e8 and steerPt.Y < maxFloor + 4.5 then
-                                steerPt = Vector3.new(steerPt.X, maxFloor + 4.5, steerPt.Z)
+                            if (not soulEscPt or nowS >= soulEscUntil) and (blocked or stuck) then
+                                local fwd = flatDv.Magnitude > 0.05 and flatDv.Unit or Vector3.new(1, 0, 0)
+                                local rt = Vector3.new(-fwd.Z, 0, fwd.X)
+                                if ceilHit or stuckSec >= 1.25 then
+                                    soulEscCycle += 1
+                                    local cands = {
+                                        (-fwd + rt).Unit,
+                                        (-fwd - rt).Unit,
+                                        rt,
+                                        -rt,
+                                        -fwd,
+                                        (fwd + rt).Unit,
+                                        (fwd - rt).Unit,
+                                    }
+                                    local bestDir, bestScore, bestDist = -fwd, -1e9, 14
+                                    local probeY = ceilHit and -0.8 or 1.4
+                                    for idx = 0, #cands - 1 do
+                                        local ci = ((idx + soulEscCycle) % #cands) + 1
+                                        local cDir = cands[ci]
+                                        local h = sphereCollidable(hrp.Position + Vector3.new(0, probeY, 0), cDir * 20, 1.1, soulNavEx)
+                                        local clrD = h and math.max(0, h.Distance - 2.0) or 20
+                                        local endP = hrp.Position + cDir * math.max(8, math.min(18, clrD))
+                                        local skyOpen = not sphereCollidable(endP + Vector3.new(0, 1.6, 0), Vector3.new(0, 22, 0), 1.1, soulNavEx)
+                                        local sc = clrD + (skyOpen and 24 or 0) + (idx == 0 and 1.5 or 0)
+                                        if sc > bestScore then
+                                            bestScore = sc
+                                            bestDir = cDir
+                                            bestDist = math.max(10, math.min(20, clrD))
+                                        end
+                                    end
+                                    local escY = ceilHit and (hrp.Position.Y - 2.2) or math.max(hrp.Position.Y + 18, safeGoal.Y + 14)
+                                    local flEsc = rayFloor(hrp.Position + bestDir * bestDist + Vector3.new(0, 12, 0), -30, soulNavEx)
+                                    if flEsc and escY < flEsc.Position.Y + 4.0 then escY = flEsc.Position.Y + 4.0 end
+                                    soulEscPt = clampToTether(Vector3.new(hrp.Position.X + bestDir.X * bestDist, escY, hrp.Position.Z + bestDir.Z * bestDist))
+                                    soulEscUntil = nowS + (ceilHit and 1.15 or 1.25)
+                                    steerPt = soulEscPt
+                                else
+                                    local climbY = math.min(math.max(hrp.Position.Y, safeGoal.Y) + (stuck and 16 or 12), safeGoal.Y + 22)
+                                    local stepF = (blocked and blocked.Distance <= 8) and -5 or 6
+                                    steerPt = Vector3.new(hrp.Position.X + fwd.X * stepF, climbY, hrp.Position.Z + fwd.Z * stepF)
+                                end
+                            elseif (not soulEscPt or nowS >= soulEscUntil) and dist3D > 14 then
+                                local flHere = rayFloor(hrp.Position + Vector3.new(0, 6, 0), -24, soulNavEx)
+                                local aheadPt = hrp.Position + dv.Unit * math.min(dist3D, 12)
+                                local flAhead = rayFloor(aheadPt + Vector3.new(0, 8, 0), -26, soulNavEx)
+                                local maxFloor = math.max(flHere and flHere.Position.Y or -1e9, flAhead and flAhead.Position.Y or -1e9)
+                                if maxFloor > -1e8 and steerPt.Y < maxFloor + 4.5 then
+                                    steerPt = Vector3.new(steerPt.X, maxFloor + 4.5, steerPt.Z)
+                                end
                             end
                         end
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
-                        stepCombatAirSteer(hrp, hum, steerPt, 3.5, soulNavEx, allowBoost and 42 or 999)
+                        stepCombatAirSteer(hrp, hum, steerPt, 3.5, ncDirect and nil or soulNavEx, allowBoost and 42 or 999)
                         return trueDist
                     end
                 end
