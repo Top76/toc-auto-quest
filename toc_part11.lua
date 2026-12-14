@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local GHOST_MARKET_BLOCKED,GHOST_MARKET_DEMONIC_ESSENTIALS,GHOST_MARKET_SAFE_ESSENTIALS,R,SECT_HALL_LAND,autoEquipBestRelics,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState=E.GHOST_MARKET_BLOCKED,E.GHOST_MARKET_DEMONIC_ESSENTIALS,E.GHOST_MARKET_SAFE_ESSENTIALS,E.R,E.SECT_HALL_LAND,E.autoEquipBestRelics,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
-local ensureYellowSpringsState,equipBestGearSet,getChar,getMobPos,hasFlightClearance,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow=E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getMobPos,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow
-local isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,rayFloor,safeInvoke,setCombatAirAim=E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.safeInvoke,E.setCombatAirAim
-local sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local ensureYellowSpringsState,equipBestGearSet,getChar,getMobPos,getUnspentSoulTalentPoints,hasFlightClearance,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow=E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getMobPos,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow
+local isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,rayFloor,safeInvoke=E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.safeInvoke
+local setCombatAirAim,sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function runGhostMarketBuyer(allowWhenPaused)if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("InFallenRift")==true then return false end
 if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen")~=true then return false end
@@ -430,7 +430,7 @@ end
 isSoulNightWorkReady=function()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
 if lp:GetAttribute("InFallenRift")==true then return false end
 if lp:GetAttribute("SoulTrial")=="SeveredCord"or lp:GetAttribute("SoulTrial")=="SoulFurnace"then return true end
-if(tonumber(lp:GetAttribute("SoulTalentPoints"))or 0)>0 then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
+if getUnspentSoulTalentPoints()>0 then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
  local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local projReady=(lp:GetAttribute("SoulProjected")==true)or(nowSrv>=readyAt and os.clock()>=(state._soulNightCooldownUntil or 0))if cap>0 and ess>=cap and(soulStage==1 or soulStage==3)then return projReady end
 if soulStage>=5 and hasActiveSoulGaze()then return true end
 if soulStage>=3 and(cap<=0 or ess<cap)then local diveReadyAt=tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0
@@ -460,8 +460,7 @@ elseif activeTrialAttr~=""then
 return false
 end local nightNow=isSoulNightNow()local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1 local hasDayWork=(soulStage>=2 and findNearestLiveSoulEcho()~=nil)or(soulStage>=3 and workspace:GetServerTimeNow()>=(tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0)and os.clock()>=(state._nextSoulDiveAt or 0))or(soulStage>=5 and hasActiveSoulGaze())local minGap=(nightNow or lp:GetAttribute("SoulProjected")==true or hasDayWork)and 6 or 35
 if not allowWhenPaused and os.clock()-(state.lastSoulCultCheck or 0)<minGap then return false end
-state.lastSoulCultCheck=os.clock()local repAttr=tonumber(lp:GetAttribute("Reputation"))or 0 local snap={path=(repAttr<0 and "Demonic")or(repAttr>0 and "Righteous")or "Neutral"}local didAny=false local tPts=tonumber(lp:GetAttribute("SoulTalentPoints"))or 0
-if tPts>0 then local ownT=tostring(lp:GetAttribute("SoulTalents")or "")for _,tid in ipairs(SOUL_TALENT_PRIORITY)do
+state.lastSoulCultCheck=os.clock()local repAttr=tonumber(lp:GetAttribute("Reputation"))or 0 local snap={path=(repAttr<0 and "Demonic")or(repAttr>0 and "Righteous")or "Neutral"}local didAny=false local tPts=getUnspentSoulTalentPoints()if tPts>0 then local ownT=tostring(lp:GetAttribute("SoulTalents")or "")for _,tid in ipairs(SOUL_TALENT_PRIORITY)do
 if tPts<=0 then break end
 if not ownT:find(tid,1,true)then local tOk,tRes=safeInvoke(R.SoulCultRequest,4.5,"PickTalent",tid)if tOk and(tRes==true or(type(tRes)=="table"and tRes.ok~=false))then
 tPts-=1
@@ -607,11 +606,11 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return dist3D
-end local function holdSafeRing(hrpNow)local maxRing=math.min(tether*0.58,130)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
-if bodyPos and(bDist>maxRing or bDist<38)then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 68
-moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad),false,"regroup")return true
-end
+end local function holdSafeRing(hrpNow,humNow)local maxRing=math.min(tether*0.58,220)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+if bodyPos and(bDist>maxRing or bDist<38)and humNow then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 90
+humNow.WalkSpeed=math.max(humNow.WalkSpeed,40)humNow:MoveTo(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad))return true
+end
 return false
 end
 if bodyPos and not wantDayEcho then local _,hum0,hrp0=getChar()if hum0 and hrp0 and(hrp0.Position-bodyPos).Magnitude<45 then local out0=Vector3.new(hrp0.Position.X-bodyPos.X,0,hrp0.Position.Z-bodyPos.Z)if out0.Magnitude<0.4 then out0=Vector3.new(0,0,1)else out0=out0.Unit end local rt0=Vector3.new(-out0.Z,0,out0.X)local bestOut,bestCost=out0,1e9
@@ -662,9 +661,9 @@ pcall(safeInvoke,R.SoulCultRequest,4.0,"Echo",bestEc.id)state._soulEchoMap[bestE
 didAny=true
 end
 else
-activeStep=holdSafeRing(hrp)end
+activeStep=holdSafeRing(hrp,hum)end
 else
-state.statusText=string.format("Soul Ferrying: Watching Night (%d/%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0,cap)activeStep=holdSafeRing(hrp)end
+state.statusText=string.format("Soul Ferrying: Watching Night (%d/%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0,cap)activeStep=holdSafeRing(hrp,hum)end
 task.wait(activeStep and 0.05 or 0.12)end
 setCombatAirAim(nil)state.statusText="Soul Cultivation: Returning Soul to Body..."returnSoulToBody(bodyPos)state._soulNightCooldownUntil=os.clock()+3
 end

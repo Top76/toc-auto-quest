@@ -16742,6 +16742,17 @@ local function runSoulEchoBossHunt()
     return false
 end
 
+local function getUnspentSoulTalentPoints()
+    local total = tonumber(lp:GetAttribute("SoulTalentPoints")) or 0
+    if total <= 0 then return 0 end
+    local ownStr = tostring(lp:GetAttribute("SoulTalents") or "")
+    local spent = 0
+    for tok in ownStr:gmatch("[^,%s]+") do
+        if tok ~= "" then spent += 1 end
+    end
+    return math.max(0, total - spent)
+end
+
 local function runGhostMarketBuyer(allowWhenPaused)
     if (not allowWhenPaused and not state.autoGhostMarket) or not R.GhostMarketRequest or isInTrialOrBreakthrough() then return false end
     if lp:GetAttribute("SoulProjected") == true or lp:GetAttribute("InFallenRift") == true then return false end
@@ -17607,7 +17618,7 @@ isSoulNightWorkReady = function()
     if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked") ~= true then return false end
     if lp:GetAttribute("InFallenRift") == true then return false end
     if lp:GetAttribute("SoulTrial") == "SeveredCord" or lp:GetAttribute("SoulTrial") == "SoulFurnace" then return true end
-    if (tonumber(lp:GetAttribute("SoulTalentPoints")) or 0) > 0 then return true end
+    if getUnspentSoulTalentPoints() > 0 then return true end
     local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
@@ -17675,7 +17686,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
     local didAny = false
     -- 0. Auto-Pick Soul Talents (Ferryman -> KeenEars -> StillSea -> QuickReturn -> LongCord)
-    local tPts = tonumber(lp:GetAttribute("SoulTalentPoints")) or 0
+    local tPts = getUnspentSoulTalentPoints()
     if tPts > 0 then
         local ownT = tostring(lp:GetAttribute("SoulTalents") or "")
         for _, tid in ipairs(SOUL_TALENT_PRIORITY) do
@@ -18016,18 +18027,19 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 return dist3D
             end
 
-            local function holdSafeRing(hrpNow)
-                local maxRing = math.min(tether * 0.58, 130)
+            local function holdSafeRing(hrpNow, humNow)
+                local maxRing = math.min(tether * 0.58, 220)
                 local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or 60
-                if bodyPos and (bDist > maxRing or bDist < 38) then
-                    local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
-                    if outV.Magnitude < 0.4 then outV = Vector3.new(1, 0, 0) end
-                    local tgtRad = (bDist < 38) and 60 or 68
-                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * tgtRad, bodyPos.Y, bodyPos.Z + outV.Unit.Z * tgtRad), false, "regroup")
-                    return true
-                end
                 setCombatAirAim(nil)
                 if isFlyingNow() then pcall(ensureFlight, false) end
+                if bodyPos and (bDist > maxRing or bDist < 38) and humNow then
+                    local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
+                    if outV.Magnitude < 0.4 then outV = Vector3.new(1, 0, 0) end
+                    local tgtRad = (bDist < 38) and 60 or 90
+                    humNow.WalkSpeed = math.max(humNow.WalkSpeed, 40)
+                    humNow:MoveTo(Vector3.new(bodyPos.X + outV.Unit.X * tgtRad, bodyPos.Y, bodyPos.Z + outV.Unit.Z * tgtRad))
+                    return true
+                end
                 return false
             end
 
@@ -18133,11 +18145,11 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             didAny = true
                         end
                     else
-                        activeStep = holdSafeRing(hrp)
+                        activeStep = holdSafeRing(hrp, hum)
                     end
                 else
                     state.statusText = string.format("Soul Ferrying: Watching Night (%d/%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0, cap)
-                    activeStep = holdSafeRing(hrp)
+                    activeStep = holdSafeRing(hrp, hum)
                 end
                 task.wait(activeStep and 0.05 or 0.12)
             end

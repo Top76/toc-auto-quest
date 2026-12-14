@@ -917,6 +917,13 @@ return true
 end
 return false
 end
+local function getUnspentSoulTalentPoints()local total=tonumber(lp:GetAttribute("SoulTalentPoints"))or 0
+if total<=0 then return 0 end local ownStr=tostring(lp:GetAttribute("SoulTalents")or "")
+ local spent=0
+for tok in ownStr:gmatch("[^,%s]+")do
+if tok~=""then spent+=1 end
+end
+return math.max(0,total-spent)end
 E.GHOST_MARKET_BLOCKED,E.GHOST_MARKET_DEMONIC_ESSENTIALS,E.GHOST_MARKET_SAFE_ESSENTIALS,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.gatherSpiritWood,E.getBiSProgressSummary=GHOST_MARKET_BLOCKED,GHOST_MARKET_DEMONIC_ESSENTIALS,GHOST_MARKET_SAFE_ESSENTIALS,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,gatherSpiritWood,getBiSProgressSummary
-E.getForgeMatDeficits,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.runAutoMining,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runSoulEchoBossHunt=getForgeMatDeficits,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,runAutoMining,runForgeMatGatherCycle,runForgeUpgradeCycle,runSoulEchoBossHunt
-E.stepSoulProjection=stepSoulProjection
+E.getForgeMatDeficits,E.getUnspentSoulTalentPoints,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.runAutoMining,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle=getForgeMatDeficits,getUnspentSoulTalentPoints,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,runAutoMining,runForgeMatGatherCycle,runForgeUpgradeCycle
+E.runSoulEchoBossHunt,E.stepSoulProjection=runSoulEchoBossHunt,stepSoulProjection
