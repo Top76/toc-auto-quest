@@ -3806,7 +3806,7 @@ local function ensureSectBaseExit(stopCond)
             end
         end
         local exitPos = findSectBaseExitVeilPos()
-        local apronPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z - 42)
+        local centerPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z - 46)
         local throughPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z + 5)
         local backPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z - 4)
         local prevStatus = state.statusText
@@ -3814,34 +3814,60 @@ local function ensureSectBaseExit(stopCond)
         local t0 = os.clock()
         local lastP, stillAt = nil, t0
         local osc = 0
-        while state.running and isInSectBaseNow() and os.clock() - t0 < 28 do
+        local sideSign = 1
+        local detourPt, detourUntil = nil, 0
+        local rp = RaycastParams.new()
+        rp.FilterType = Enum.RaycastFilterType.Exclude
+        rp.IgnoreWater = true
+        while state.running and isInSectBaseNow() and os.clock() - t0 < 35 do
             if stopCond and stopCond() then break end
             touchLoopBeat()
-            local _, hum, hrp = getChar()
-            if not hum or not hrp or hum.Health <= 0 then
+            local ch, hum, hrp = getChar()
+            if not ch or not hum or not hrp or hum.Health <= 0 then
                 task.wait(0.25)
                 continue
             end
+            local nowS = os.clock()
             local cur = hrp.Position
-            if not lastP or (cur - lastP).Magnitude >= 2.0 then
+            if not lastP or (cur - lastP).Magnitude >= 2.2 then
                 lastP = cur
-                stillAt = os.clock()
+                stillAt = nowS
             end
-            local stalled = (os.clock() - stillAt >= 1.1)
+            local stalled = (nowS - stillAt >= 0.85)
             hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
-            local tgt = throughPos
-            if cur.Z < exitPos.Z - 48 or math.abs(cur.X - exitPos.X) > 26 then
-                tgt = apronPos
+            local goal = throughPos
+            if cur.Z < exitPos.Z - 52 and math.abs(cur.X - exitPos.X) > 16 then
+                goal = centerPos
             elseif (Vector2.new(cur.X - exitPos.X, cur.Z - exitPos.Z).Magnitude) <= 10 then
                 osc = osc + 1
-                tgt = (osc % 4 == 0) and backPos or throughPos
+                goal = (osc % 4 == 0) and backPos or throughPos
             end
-            hum:MoveTo(tgt)
-            if stalled then
-                hum.Jump = true
-                stillAt = os.clock()
+            local toG = Vector3.new(goal.X - cur.X, 0, goal.Z - cur.Z)
+            local fwd = toG.Magnitude > 0.2 and toG.Unit or Vector3.new(0, 0, 1)
+            rp.FilterDescendantsInstances = { ch }
+            local hitFwd = workspace:Raycast(cur + Vector3.new(0, 1.5, 0), fwd * 7.5, rp)
+            local blockedFwd = hitFwd ~= nil and hitFwd.Instance and hitFwd.Instance.CanCollide
+            if detourPt and (nowS >= detourUntil or (Vector2.new(cur.X - detourPt.X, cur.Z - detourPt.Z).Magnitude) < 3.5) then
+                detourPt = nil
             end
-            task.wait(0.18)
+            if not detourPt and (blockedFwd or stalled) then
+                local rt = Vector3.new(-fwd.Z, 0, fwd.X)
+                local hR = workspace:Raycast(cur + Vector3.new(0, 1.5, 0), rt * 14, rp)
+                local hL = workspace:Raycast(cur + Vector3.new(0, 1.5, 0), -rt * 14, rp)
+                local dR = (hR and hR.Instance and hR.Instance.CanCollide) and hR.Distance or 14
+                local dL = (hL and hL.Instance and hL.Instance.CanCollide) and hL.Distance or 14
+                if stalled then sideSign = -sideSign end
+                local pickDir = (dR > dL + 2) and rt or ((dL > dR + 2) and -rt or (rt * sideSign))
+                local backOff = (blockedFwd and hitFwd.Distance < 2.5) and (-fwd * 6) or Vector3.zero
+                detourPt = Vector3.new(cur.X + pickDir.X * 16 + backOff.X, cur.Y, cur.Z + pickDir.Z * 16 + backOff.Z)
+                detourUntil = nowS + 0.9
+                if stalled then
+                    hum.Jump = true
+                    stillAt = nowS
+                end
+            end
+            hum:MoveTo(detourPt or goal)
+            task.wait(0.15)
         end
         okExit = not isInSectBaseNow()
         if okExit then
