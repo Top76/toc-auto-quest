@@ -17658,6 +17658,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
     if (wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected") == true)
         and (allowWhenPaused or state.soulOnlyFocusMode or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
         local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
+        local preProjPos = nil
         if lp:GetAttribute("SoulProjected") ~= true and workspace:GetServerTimeNow() >= readyAt then
             -- Body must meditate on flat open World1 plain (-1200, 106, 150) for Night Ferrying, or near Boss Echo for Daytime Echoes!
             equipBestGearSet("Soul", false)
@@ -17723,6 +17724,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     end
                 end
             end
+            preProjPos = select(3, getChar()) and select(3, getChar()).Position or nil
             if isActivelyTraining() then
                 state.statusText = "Soul Cultivation: Projecting Soul (Night Ferry)..."
                 local pOk, pRes = unpackRemoteOk(safeInvoke(R.SoulRequest, 5.5, "Project"))
@@ -17732,6 +17734,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 end
                 if lp:GetAttribute("SoulProjected") ~= true then
                     state._soulNightCooldownUntil = os.clock() + 30
+                else
+                    -- Wait full SwapSeconds (1.2s) emergence animation cleanly before moving so soul never clips own body!
+                    task.wait(1.45)
                 end
             else
                 state._soulNightCooldownUntil = os.clock() + 20
@@ -17739,7 +17744,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
 
         if lp:GetAttribute("SoulProjected") == true then
-            local bodyPos = findMySoulBodyPos() or (select(3, getChar()) and select(3, getChar()).Position)
+            local bodyPos = findMySoulBodyPos() or preProjPos
             do
                 local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                 if gD then
@@ -17785,25 +17790,25 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
             local function avoidBodyTouch(curPos, destPos)
                 if not bodyPos or not curPos or not destPos then return destPos end
-                -- Prevent projected soul from accidentally touching bodyPos (<=11 studs auto-merges & triggers 5-min CD!)
+                -- Only deflect after leaving ArmDistance (5 studs) or if destination itself sits on top of bodyPos (ReturnRadius = 4)
                 local dToDest = (destPos - bodyPos).Magnitude
-                if dToDest < 13 then
+                if dToDest < 12 then
                     local outV = Vector3.new(destPos.X - bodyPos.X, 0, destPos.Z - bodyPos.Z)
                     if outV.Magnitude < 0.2 then outV = Vector3.new(curPos.X - bodyPos.X, 0, curPos.Z - bodyPos.Z) end
                     if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
                     return Vector3.new(bodyPos.X + outV.Unit.X * 15, destPos.Y, bodyPos.Z + outV.Unit.Z * 15)
                 end
+                if (curPos - bodyPos).Magnitude < 5.5 then return destPos end
                 local seg = destPos - curPos
                 local segLen = seg.Magnitude
                 if segLen > 2 then
                     local t = math.clamp((bodyPos - curPos):Dot(seg) / (segLen * segLen), 0, 1)
                     local closest = curPos + seg * t
-                    local bodyGap = (closest - bodyPos).Magnitude
-                    if bodyGap < 11.5 then
+                    if (closest - bodyPos).Magnitude < 10.5 then
                         local flatSeg = Vector3.new(seg.X, 0, seg.Z)
                         local side = flatSeg.Magnitude > 0.1 and Vector3.new(-flatSeg.Z, 0, flatSeg.X).Unit or Vector3.new(1, 0, 0)
                         if (curPos - bodyPos):Dot(side) < 0 then side = -side end
-                        return Vector3.new(bodyPos.X + side.X * 18, destPos.Y, bodyPos.Z + side.Z * 18)
+                        return Vector3.new(bodyPos.X + side.X * 16, destPos.Y, bodyPos.Z + side.Z * 16)
                     end
                 end
                 return destPos
@@ -17936,10 +17941,10 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local function holdSafeRing(hrpNow)
                 local maxRing = math.min(tether * 0.55, 110)
                 local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or 30
-                if bodyPos and (bDist > maxRing or bDist < 20) then
+                if bodyPos and bDist > maxRing then
                     local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
                     if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
-                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * 32, bodyPos.Y, bodyPos.Z + outV.Unit.Z * 32), false, "regroup")
+                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * 36, bodyPos.Y, bodyPos.Z + outV.Unit.Z * 36), false, "regroup")
                     return true
                 end
                 setCombatAirAim(nil)
