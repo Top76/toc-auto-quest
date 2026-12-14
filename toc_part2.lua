@@ -1,8 +1,60 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local CAVE_NOQ_CELL,R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getDangerMobs=E.CAVE_NOQ_CELL,E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getDangerMobs
-local getFlightSkillId,isCavePos,isCrawlZonePos,isFlyingNow,isGroundInstance,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling=E.getFlightSkillId,E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isGroundInstance,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling
-local rayCollidable,rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local RunService=game:GetService("RunService")
+local CAVE_NOQ_CELL,R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getFlightSkillId=E.CAVE_NOQ_CELL,E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getFlightSkillId
+local isCavePos,isCrawlZonePos,isFlyingNow,isGroundInstance,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling,rayCollidable=E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isGroundInstance,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling,E.rayCollidable
+local rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local function rescueIfUnderground(refPos)local c,hum,hrp=getChar()if not c or not hum or not hrp or hum.Health<=0 then return false end
+if isInCaveNow()or isInsideSectHall(hrp.Position)or isInTrialOrBreakthrough()or isFlyingNow()then
+return false
+end
+if hrp.Anchored or lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingType")=="RootAwakening"then
+return false
+end local pos=hrp.Position local _,groundEx=buildNavExcludes()local upHit=rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,180,0),groundEx)if not upHit then return false end
+if refPos~=nil and refPos.Y<upHit.Position.Y-2.0 then
+return false
+end local flHere=rayFloor(pos+Vector3.new(0,2,0),-12,groundEx)if refPos==nil and flHere and flHere.Material==Enum.Material.Water and(upHit.Position.Y-pos.Y)>=8 then
+return false
+end local skyHit=rayFloor(Vector3.new(pos.X,upHit.Position.Y+120,pos.Z),-145,groundEx)if not skyHit or skyHit.Position.Y<=pos.Y+2.5 then return false end
+if rayCeiling(skyHit.Position+Vector3.new(0,2,0),120,groundEx)~=nil then return false end local groundTrap=isGroundInstance(upHit.Instance)or isGroundInstance(skyHit.Instance)or(refPos~=nil and refPos.Y>=skyHit.Position.Y-6 and(upHit.Position.Y-pos.Y)<=65)if not groundTrap then return false end local saved={}for _,d in ipairs(c:GetDescendants())do
+if d:IsA("BasePart")then
+saved[d]=d.CanCollide
+d.CanCollide=false
+end
+end
+hrp.AssemblyLinearVelocity=Vector3.zero
+hrp.CFrame=CFrame.new(pos.X,skyHit.Position.Y+3.6,pos.Z)task.wait(0.06)for part,orig in pairs(saved)do
+if part and part.Parent then pcall(function()part.CanCollide=orig end)end
+end
+hrp.AssemblyLinearVelocity=Vector3.zero
+pcall(function()hum:ChangeState(Enum.HumanoidStateType.Landed)hum:MoveTo(hrp.Position)end)return true
+end
+local function isInWaterForDash(hum,hrp,groundEx)if not hum or not hrp then return true end
+if hum:GetState()==Enum.HumanoidStateType.Swimming or hum.FloorMaterial==Enum.Material.Water then
+return true
+end
+if lp:GetAttribute("InWater")==true or lp:GetAttribute("IsSwimming")==true then
+return true
+end
+if hrp.Position.Y<=SEA_Y+4.5 or hum.FloorMaterial==Enum.Material.Air then local fl=rayFloor(hrp.Position+Vector3.new(0,2,0),-12,groundEx)if fl and fl.Material==Enum.Material.Water and(hrp.Position.Y-fl.Position.Y)<=5.5 then
+return true
+end
+end
+return false
+end
+local function getDangerMobs(ignoredMob)if state._portalDangerBypass then return{}end local now=os.clock()
+ local cached=state._dangerCache
+if cached and cached.ignored==ignoredMob and now-cached.at<0.25 then
+return cached.list
+end local _,myHum=getChar()local myHp=myHum and myHum.MaxHealth or 100000 local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")local list={}if am then
+for _,m in ipairs(am:GetChildren())do
+if m~=ignoredMob and m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true then local mh=m:FindFirstChildOfClass("Humanoid")local mr=m:FindFirstChild("HumanoidRootPart")if mh and mh.Health>0 and mr then local rank=tostring(m:GetAttribute("MobRank")or "")local ratio=mh.MaxHealth/math.max(1,myHp)if(rank=="SuperBoss"and ratio>1.8)or ratio>3.5 then local inC=m:GetAttribute("MobInCombat")==true local isSup=rank=="SuperBoss"
+ local isIdleYanluo=isSup and not inC and m:GetAttribute("MobId")=="YanluoKing"table.insert(list,{mob=m,pos=mr.Position,rank=rank,ratio=ratio,inCombat=inC,avoidRad=isIdleYanluo and 135 or(isSup and(inC and 235 or 195)or(inC and 140 or 115)),criticalRad=isIdleYanluo and 110 or(isSup and(inC and 175 or 130)or 75),})end
+end
+end
+end
+end
+state._dangerCache={at=now,ignored=ignoredMob,list=list}return list
+end
 local function baseCombatHealth(hum)local multiplier=math.max(1,tonumber(lp:GetAttribute("ActiveSkillHealthMultiplier"))or 1)return hum.MaxHealth/multiplier,multiplier
 end
 local function combatResourcesReady(minFrac)local frac=minFrac or 0.25 local stats=lp:FindFirstChild("Stats")for _,pair in ipairs({{"CurrentStamina","MaxStamina"},{"CurrentQiEnergy","MaxQiEnergy"}})do local cur=stats and stats:FindFirstChild(pair[1])local max=stats and stats:FindFirstChild(pair[2])if cur and max and max.Value>0 and cur.Value<max.Value*frac then return false end
@@ -754,58 +806,6 @@ state.lastSkillUse["FloatingSword"]=os.clock()local dir=aimPos-curPos
 dir=dir.Magnitude>0.1 and dir.Unit or hrp.CFrame.LookVector
 pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=curPos,aimDirection=dir,targetPosition=aimPos,targetInstance=nil,})end)end
 local SHRINE_FALLBACK_POS={MortalOrigin=Vector3.new(-162,115,131),SpiritRoot=Vector3.new(-1135,152,632),SectIsle=Vector3.new(1269,78,-12),YellowSprings=Vector3.new(-25480,527,436),}
-local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
-pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
-if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
-pcall(function()closeAll:Fire("__CloseShrine__")end)end
-end local tw=os.clock()while sp.Parent and sp.Enabled and os.clock()-tw<0.45 do
-task.wait(0.05)end
-if sp.Parent and sp.Enabled then
-sp.Enabled=false local mainF=sp:FindFirstChild("Main")if mainF and mainF:IsA("GuiObject")then mainF.Visible=false end
-end local mb=game:GetService("Lighting"):FindFirstChild("MenuBlur")if mb and mb:GetAttribute("MenuOwner")=="ShrinePanel"then
-pcall(function()mb:SetAttribute("MenuOwner",nil)mb.Size=0
-mb.Enabled=false
-end)end
-end
-if lp:GetAttribute("ShrinePanelOpen")~=nil then local actR=R.ShrineAction or(ReplicatedStorage:FindFirstChild("Remotes")and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction"))if actR then
-pcall(function()actR:InvokeServer("Close")end)end
-pcall(function()lp:SetAttribute("ShrinePanelOpen",nil)end)end
-end
-local function getShrineCatalog()local okSc,sc=pcall(function()return require(ReplicatedStorage.Modules.ShrineConfig)end)
- local unlocked=okSc and type(sc)=="table"and type(sc.unlockedSet)=="function"and sc.unlockedSet(lp)or nil
-if not unlocked then
-unlocked={MortalOrigin=true}local attr=lp:GetAttribute("ShrinesUnlocked")if type(attr)=="string"then
-for id in string.gmatch(attr,"[^,]+")do
-unlocked[id]=true
-end
-end
-end local byId={}if okSc and type(sc)=="table"and type(sc.byId)=="table"then
-for id,info in pairs(sc.byId)do
-if typeof(info.position)=="Vector3"then
-byId[id]={id=id,pos=info.position,arrivalPos=info.position,unlocked=unlocked[id]==true}end
-end
-end
-for id,fbPos in pairs(SHRINE_FALLBACK_POS)do
-if not byId[id]then
-byId[id]={id=id,pos=fbPos,arrivalPos=fbPos,unlocked=unlocked[id]==true}end
-end local w1=workspace:FindFirstChild("World1")local folder=w1 and w1:FindFirstChild("SpawnShrines")if folder then
-for _,s in ipairs(folder:GetChildren())do local id=s:GetAttribute("ShrineId")or s.Name local pr=s:FindFirstChild("SetSpawnPrompt",true)or s:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=(pr and pr.Parent and(pr.Parent:IsA("Attachment")and pr.Parent.WorldPosition or(pr.Parent:IsA("BasePart")and pr.Parent.Position or pr.Parent:GetPivot().Position)))or(s:IsA("BasePart")and s.Position or s:GetPivot().Position)
- local arr=s:FindFirstChild("Arrival")local arrPos=(arr and arr:IsA("BasePart")and arr.Position)or pPos local item=byId[id]or{id=id,unlocked=unlocked[id]==true}if pPos then item.pos=pPos end
-if arrPos then item.arrivalPos=arrPos end
-item.shrine=s
-item.prompt=pr
-byId[id]=item
-end
-end local list={}for _,item in pairs(byId)do
-table.insert(list,item)end
-return list
-end
-local function getSpawnShrineInfo()local spawnId=lp:GetAttribute("SpawnShrine")or "MortalOrigin"for _,item in ipairs(getShrineCatalog())do
-if item.id==spawnId then
-return spawnId,item.arrivalPos or item.pos
-end
-end
-return spawnId,SHRINE_FALLBACK_POS[spawnId]end
-E.GROTTO_NODES,E.SHRINE_FALLBACK_POS,E.baseCombatHealth,E.classifyTitleTarget,E.closeShrinePanel,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath=GROTTO_NODES,SHRINE_FALLBACK_POS,baseCombatHealth,classifyTitleTarget,closeShrinePanel,combatResourcesReady,computeCaveWaypoints,computeGridPath
-E.getCombatGroundExclude,E.getShrineCatalog,E.getSpawnShrineInfo,E.isFlightSegmentClear,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry=getCombatGroundExclude,getShrineCatalog,getSpawnShrineInfo,isFlightSegmentClear,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry
-E.maybeAutoCaveFlightFloatingSword,E.recordStuckPocket,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=maybeAutoCaveFlightFloatingSword,recordStuckPocket,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl
+E.GROTTO_NODES,E.SHRINE_FALLBACK_POS,E.baseCombatHealth,E.classifyTitleTarget,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath,E.getCombatGroundExclude=GROTTO_NODES,SHRINE_FALLBACK_POS,baseCombatHealth,classifyTitleTarget,combatResourcesReady,computeCaveWaypoints,computeGridPath,getCombatGroundExclude
+E.getDangerMobs,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword=getDangerMobs,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,maybeAutoCaveFlightFloatingSword
+E.recordStuckPocket,E.rescueIfUnderground,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=recordStuckPocket,rescueIfUnderground,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl

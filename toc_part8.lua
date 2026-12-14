@@ -2,9 +2,9 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService=game:GetService("HttpService")
 local BOSS_DROP_DEFS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,Remotes,autoOptimizeAptitude,autoOptimizeRoots,autoUpgradeMeridians,baseCombatHealth=E.BOSS_DROP_DEFS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.Remotes,E.autoOptimizeAptitude,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.baseCombatHealth
 local canEntryBreakthrough,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,getBreakthroughInfoCached,getChar,getDangerMobs=E.canEntryBreakthrough,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
-local getMobPos,hasReadyMapChest,isBossSelected,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor=E.getMobPos,E.hasReadyMapChest,E.isBossSelected,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor
-local leaveStation,lp,pickFastestStatToFarm,resolvePath,safeInvoke,setCombatAirAim,state,toVec3,touchLoopBeat,trainAtStation=E.leaveStation,E.lp,E.pickFastestStatToFarm,E.resolvePath,E.safeInvoke,E.setCombatAirAim,E.state,E.toVec3,E.touchLoopBeat,E.trainAtStation
-local travelTo,tryBreakthrough=E.travelTo,E.tryBreakthrough
+local getMobPos,hasReadyMapChest,isBossSelected,isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough=E.getMobPos,E.hasReadyMapChest,E.isBossSelected,E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough
+local isInWaterForDash,isLegitAnchor,isSectBasePos,leaveStation,lp,pickFastestStatToFarm,resolvePath,safeInvoke,setCombatAirAim,state=E.isInWaterForDash,E.isLegitAnchor,E.isSectBasePos,E.leaveStation,E.lp,E.pickFastestStatToFarm,E.resolvePath,E.safeInvoke,E.setCombatAirAim,E.state
+local toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
 local function refreshSkillMeta(force)local now=os.clock()if not force and state.skillMeta and(now-(state.skillMeta.at or 0)<30)then
 return state.skillMeta
 end local ok,sState=safeInvoke(R.GetSkillState,5.5)if ok and type(sState)=="table"then local byId={}for _,s in ipairs(sState.skills or{})do
@@ -23,7 +23,7 @@ or lp:GetAttribute("IsGoldenBell")==true
 or lp:GetAttribute("IsSoulReaping")==true
 or lp:GetAttribute("Skill_QiankunSack_Active")==true
 or os.clock()<(state._channelBusyUntil or 0)end
-local function fireSkillRemote(...)local args=table.pack(...)return pcall(function()R.RequestSkill:FireServer(table.unpack(args,1,args.n))end)end
+local function fireSkillRemote(...)if isInSectBaseNow()then return false end local args=table.pack(...)return pcall(function()R.RequestSkill:FireServer(table.unpack(args,1,args.n))end)end
 local function isCharSkillReady(hm,hrp)return hm and hrp and hrp.Parent and hm.Health>0
 and hm:GetState()~=Enum.HumanoidStateType.Dead
 and lp:GetAttribute("RespawnCovered")~=true
@@ -355,8 +355,8 @@ if lp:GetAttribute("Skill_FloatingSword_Active")==true then local _,_,hrpStop=ge
 end
 local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
 local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end
-if lp:GetAttribute("InFallenRift")==true then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end
-if hrp.Position.X>14000 then return false end local now=os.clock()
+if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end
+if isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position)then return false end local now=os.clock()
  local travelChk=opts and opts.travelCheck local trainingChk=opts and opts.training local checkPos=(opts and opts.dest)or hrp.Position local gEnv=getgenv and getgenv().__TocEnv local p=hrp.Position local inSect=gEnv and gEnv.isInsideSectHall and gEnv.isInsideSectHall(p)local inSectZone=inSect or(p.X>=960 and p.X<=1040 and p.Z>=-142 and p.Z<=-60 and p.Y>=72 and p.Y<=120)local dangers=getDangerMobs(curMob or state.activeFightMob)
  local dangerNow=lp:GetAttribute("DangerKind")=="Mob"local hpDrop=hm.Health<hm.MaxHealth*0.90
 if trainingChk and lp:GetAttribute("CurrentTrainingStation")~=nil and not(hm.Health<hm.MaxHealth*0.95)then

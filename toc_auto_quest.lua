@@ -137,7 +137,9 @@ state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+1.4)end
 elseif sk=="AirJump"then
 state._airJumpBlockedUntil=math.max(state._airJumpBlockedUntil or 0,os.clock()+10.0)elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
 state.guardBrokenUntil=math.max(state.guardBrokenUntil or 0,os.clock()+1.2)state.combatBlocking=false
-pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("finish what",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
+pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif lm:find("sealed",1,true)then local nowR=os.clock()state._skillCdUntil=state._skillCdUntil or{}state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+3.0)if sk=="Flight"or sk=="SwordFlight"then
+state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+3.0)end
+elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("finish what",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
 state.lastSkillUse[sk]=math.max(0,os.clock()-math.max(0,baseCd-0.9))if sk=="Flight"or sk=="SwordFlight"then
 state._flightCdUntil=math.max(state._flightCdUntil or 0,os.clock()+0.85)end
 end
@@ -319,7 +321,8 @@ task.wait(0.15)end local ts=lp:GetAttribute("TrainingState")if ts=="Training"or 
 task.wait(0.04)end
 end
 end
-local function ensureWaterRunning()if lp:GetAttribute("InFallenRift")==true then return end local _,_,wrHrp=getChar()if wrHrp and wrHrp.Position.Z<-3000 and wrHrp.Position.X>-5000 then return end
+local function ensureWaterRunning()if lp:GetAttribute("InFallenRift")==true or(lp:GetAttribute("InSectBase")~=nil and lp:GetAttribute("InSectBase")~=false and lp:GetAttribute("InSectBase")~="")then return end local _,_,wrHrp=getChar()if wrHrp and wrHrp.Position.X>22000 and wrHrp.Position.Z>22000 then return end
+if wrHrp and wrHrp.Position.Z<-3000 and wrHrp.Position.X>-5000 then return end
 if lp:GetAttribute("Skill_WaterRunning_Active")~=true then
 pcall(function()local ok,sState=safeInvoke(R.GetSkillState,5.5)if ok and sState and sState.ownedSkills and sState.ownedSkills.WaterRunning then
 R.RequestSkill:FireServer("WaterRunning","Toggle")end
@@ -336,6 +339,10 @@ local function isCavePos(v)return v~=nil and v.X<-10000
 end
 local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100 and pos.Y>=450
 end
+local function isSectBasePos(v)return v~=nil and v.X>22000 and v.Z>22000
+end
+local function isInSectBaseNow()local sbAttr=lp:GetAttribute("InSectBase")if sbAttr~=nil and sbAttr~=false and sbAttr~=""then return true end local _,_,hrp=getChar()return hrp~=nil and isSectBasePos(hrp.Position)end
+local function isFallenRiftPos(v)return v~=nil and v.X>14000 and not isSectBasePos(v)end
 local function getCaveConfig()if state._caveCfg==nil then local mods=ReplicatedStorage:FindFirstChild("Modules")local cc=mods and mods:FindFirstChild("CaveConfig")local okC,resC=pcall(function()return cc and require(cc)end)state._caveCfg=(okC and type(resC)=="table"and resC.crawlAt)and resC or false
 end
 return state._caveCfg~=false and state._caveCfg or nil
@@ -349,7 +356,7 @@ local SECT_HALL_LAND=Vector3.new(1000,79.5,-88)
 local SECT_HALL_DOOR={Vector3.new(1000,91.5,-115),Vector3.new(1000,91.5,-135),Vector3.new(1000,91.5,-158),}
 local function isInsideSectHall(v)return v~=nil and v.X>=960 and v.X<=1040 and v.Z>=-210 and v.Z<=-123 and v.Y>=84 and v.Y<=118
 end
-local function isInCaveNow()if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp=getChar()if hrp and hrp.Position.X>14000 then return false end
+local function isInCaveNow()if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,_,hrp=getChar()if hrp and(isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position))then return false end
 if lp:GetAttribute("InCave")==true then return true end
 return hrp~=nil and hrp.Position.X<-10000 and ProximityPromptService.Enabled and not hrp.Anchored
 end
@@ -591,7 +598,7 @@ local function rayCeiling(pos,maxH,baseExclude)return rayCollidable(pos+Vector3.
 local function hasFlightClearance(pos,excludeList,inCave,groundEx)if not inCave then local gEx=groundEx or select(2,buildNavExcludes())return rayCeiling(pos,34,gEx)==nil
 end local ex=excludeList or select(1,buildNavExcludes())return rayCeiling(pos,7.2,ex)==nil
 end
-local function ensureFlight(wantActive)if wantActive and(os.clock()<(state._flightCdUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("TrainingState")=="Exiting"or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
+local function ensureFlight(wantActive)if wantActive and(isInSectBaseNow()or os.clock()<(state._flightCdUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("TrainingState")=="Exiting"or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
 return false
 end local function dismountAll()if state._dismountActive then local wt=os.clock()while state._dismountActive and os.clock()-wt<1.9 do
 task.wait(0.04)end local _,humW,hrpW=getChar()if not isFlightBusyOrResidual(humW,hrpW)then
@@ -743,58 +750,6 @@ if full:find(k,1,true)then return true end
 end
 return false
 end
-local function rescueIfUnderground(refPos)local c,hum,hrp=getChar()if not c or not hum or not hrp or hum.Health<=0 then return false end
-if isInCaveNow()or isInsideSectHall(hrp.Position)or isInTrialOrBreakthrough()or isFlyingNow()then
-return false
-end
-if hrp.Anchored or lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingType")=="RootAwakening"then
-return false
-end local pos=hrp.Position local _,groundEx=buildNavExcludes()local upHit=rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,180,0),groundEx)if not upHit then return false end
-if refPos~=nil and refPos.Y<upHit.Position.Y-2.0 then
-return false
-end local flHere=rayFloor(pos+Vector3.new(0,2,0),-12,groundEx)if refPos==nil and flHere and flHere.Material==Enum.Material.Water and(upHit.Position.Y-pos.Y)>=8 then
-return false
-end local skyHit=rayFloor(Vector3.new(pos.X,upHit.Position.Y+120,pos.Z),-145,groundEx)if not skyHit or skyHit.Position.Y<=pos.Y+2.5 then return false end
-if rayCeiling(skyHit.Position+Vector3.new(0,2,0),120,groundEx)~=nil then return false end local groundTrap=isGroundInstance(upHit.Instance)or isGroundInstance(skyHit.Instance)or(refPos~=nil and refPos.Y>=skyHit.Position.Y-6 and(upHit.Position.Y-pos.Y)<=65)if not groundTrap then return false end local saved={}for _,d in ipairs(c:GetDescendants())do
-if d:IsA("BasePart")then
-saved[d]=d.CanCollide
-d.CanCollide=false
-end
-end
-hrp.AssemblyLinearVelocity=Vector3.zero
-hrp.CFrame=CFrame.new(pos.X,skyHit.Position.Y+3.6,pos.Z)task.wait(0.06)for part,orig in pairs(saved)do
-if part and part.Parent then pcall(function()part.CanCollide=orig end)end
-end
-hrp.AssemblyLinearVelocity=Vector3.zero
-pcall(function()hum:ChangeState(Enum.HumanoidStateType.Landed)hum:MoveTo(hrp.Position)end)return true
-end
-local function isInWaterForDash(hum,hrp,groundEx)if not hum or not hrp then return true end
-if hum:GetState()==Enum.HumanoidStateType.Swimming or hum.FloorMaterial==Enum.Material.Water then
-return true
-end
-if lp:GetAttribute("InWater")==true or lp:GetAttribute("IsSwimming")==true then
-return true
-end
-if hrp.Position.Y<=SEA_Y+4.5 or hum.FloorMaterial==Enum.Material.Air then local fl=rayFloor(hrp.Position+Vector3.new(0,2,0),-12,groundEx)if fl and fl.Material==Enum.Material.Water and(hrp.Position.Y-fl.Position.Y)<=5.5 then
-return true
-end
-end
-return false
-end
-local function getDangerMobs(ignoredMob)if state._portalDangerBypass then return{}end local now=os.clock()
- local cached=state._dangerCache
-if cached and cached.ignored==ignoredMob and now-cached.at<0.25 then
-return cached.list
-end local _,myHum=getChar()local myHp=myHum and myHum.MaxHealth or 100000 local am=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")local list={}if am then
-for _,m in ipairs(am:GetChildren())do
-if m~=ignoredMob and m:GetAttribute("RootedInWard")~=true and m:GetAttribute("MobInvulnerable")~=true then local mh=m:FindFirstChildOfClass("Humanoid")local mr=m:FindFirstChild("HumanoidRootPart")if mh and mh.Health>0 and mr then local rank=tostring(m:GetAttribute("MobRank")or "")local ratio=mh.MaxHealth/math.max(1,myHp)if(rank=="SuperBoss"and ratio>1.8)or ratio>3.5 then local inC=m:GetAttribute("MobInCombat")==true local isSup=rank=="SuperBoss"
- local isIdleYanluo=isSup and not inC and m:GetAttribute("MobId")=="YanluoKing"table.insert(list,{mob=m,pos=mr.Position,rank=rank,ratio=ratio,inCombat=inC,avoidRad=isIdleYanluo and 135 or(isSup and(inC and 235 or 195)or(inC and 140 or 115)),criticalRad=isIdleYanluo and 110 or(isSup and(inC and 175 or 130)or 75),})end
-end
-end
-end
-end
-state._dangerCache={at=now,ignored=ignoredMob,list=list}return list
-end
 getgenv().__TocEnv={
-CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getDangerMobs=getDangerMobs,getFlightSkillId=getFlightSkillId,getMobPos=getMobPos,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isGroundInstance=isGroundInstance,isInCaveNow=isInCaveNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInWaterForDash=isInWaterForDash,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pickClearApproachPos=pickClearApproachPos,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,rescueIfUnderground=rescueIfUnderground,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
+CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getMobPos=getMobPos,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isGroundInstance=isGroundInstance,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pickClearApproachPos=pickClearApproachPos,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
 }

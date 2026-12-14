@@ -504,6 +504,13 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 state.guardBrokenUntil = math.max(state.guardBrokenUntil or 0, os.clock() + 1.2)
                 state.combatBlocking = false
                 pcall(function() R.RequestSkill:FireServer("Block", "Stop") end)
+            elseif lm:find("sealed", 1, true) then
+                local nowR = os.clock()
+                state._skillCdUntil = state._skillCdUntil or {}
+                state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, nowR + 3.0)
+                if sk == "Flight" or sk == "SwordFlight" then
+                    state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 3.0)
+                end
             elseif lm:find("boosting", 1, true) or lm:find("calling thunder", 1, true)
                 or lm:find("busy", 1, true) or lm:find("finish what", 1, true) or lm:find("charging", 1, true) or lm:find("stagger", 1, true) then
                 local info = state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]
@@ -873,8 +880,9 @@ local function leaveStation()
 end
 
 local function ensureWaterRunning()
-    if lp:GetAttribute("InFallenRift") == true then return end
+    if lp:GetAttribute("InFallenRift") == true or (lp:GetAttribute("InSectBase") ~= nil and lp:GetAttribute("InSectBase") ~= false and lp:GetAttribute("InSectBase") ~= "") then return end
     local _, _, wrHrp = getChar()
+    if wrHrp and wrHrp.Position.X > 22000 and wrHrp.Position.Z > 22000 then return end
     if wrHrp and wrHrp.Position.Z < -3000 and wrHrp.Position.X > -5000 then return end
     if lp:GetAttribute("Skill_WaterRunning_Active") ~= true then
         pcall(function()
@@ -902,6 +910,21 @@ end
 
 local function isYellowSpringsPos(pos)
     return pos ~= nil and pos.X <= -25100 and pos.Y >= 450
+end
+
+local function isSectBasePos(v)
+    return v ~= nil and v.X > 22000 and v.Z > 22000
+end
+
+local function isInSectBaseNow()
+    local sbAttr = lp:GetAttribute("InSectBase")
+    if sbAttr ~= nil and sbAttr ~= false and sbAttr ~= "" then return true end
+    local _, _, hrp = getChar()
+    return hrp ~= nil and isSectBasePos(hrp.Position)
+end
+
+local function isFallenRiftPos(v)
+    return v ~= nil and v.X > 14000 and not isSectBasePos(v)
 end
 
 local function getCaveConfig()
@@ -934,9 +957,9 @@ local function isInsideSectHall(v)
 end
 
 local function isInCaveNow()
-    if lp:GetAttribute("InFallenRift") == true then return false end
+    if lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
     local _, _, hrp = getChar()
-    if hrp and hrp.Position.X > 14000 then return false end
+    if hrp and (isFallenRiftPos(hrp.Position) or isSectBasePos(hrp.Position)) then return false end
     if lp:GetAttribute("InCave") == true then return true end
     return hrp ~= nil and hrp.Position.X < -10000 and ProximityPromptService.Enabled and not hrp.Anchored
 end
@@ -1391,7 +1414,7 @@ local function hasFlightClearance(pos, excludeList, inCave, groundEx)
 end
 
 local function ensureFlight(wantActive)
-    if wantActive and (os.clock() < (state._flightCdUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("TrainingState") == "Exiting" or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
+    if wantActive and (isInSectBaseNow() or os.clock() < (state._flightCdUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("TrainingState") == "Exiting" or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
         return false
     end
     local function dismountAll()
@@ -3661,6 +3684,201 @@ local function trySmartRespawnReturn(dest, stopCond)
     return okRespawn
 end
 
+local function getSectGateVeils()
+    local now = os.clock()
+    if state._sectGateCache and (now - (state._sectGateCacheAt or 0)) < 3.0 then
+        return state._sectGateCache
+    end
+    local veils = {}
+    local sw = workspace:FindFirstChild("SectWorld")
+    if sw then
+        for _, ch in ipairs(sw:GetChildren()) do
+            if ch.Name:sub(1, 13) == "MountainGate_" then
+                local v = ch:FindFirstChild("Veil", true)
+                local pos = nil
+                if v and v:IsA("BasePart") then
+                    pos = v.Position
+                elseif ch:IsA("Model") then
+                    local okP, pv = pcall(function() return ch:GetPivot().Position end)
+                    if okP and typeof(pv) == "Vector3" then pos = pv + Vector3.new(0, 6, 0) end
+                end
+                if typeof(pos) == "Vector3" and not isSectBasePos(pos) then
+                    table.insert(veils, pos)
+                end
+            end
+        end
+    end
+    state._sectGateCache = veils
+    state._sectGateCacheAt = now
+    return veils
+end
+
+local function adjustTargetAvoidSectGates(curPos, goalPos, isFlying)
+    if typeof(curPos) ~= "Vector3" or typeof(goalPos) ~= "Vector3" then return goalPos, false end
+    if isSectBasePos(curPos) or isFallenRiftPos(curPos) or isCavePos(curPos) then return goalPos, false end
+    local veils = getSectGateVeils()
+    if #veils == 0 then return goalPos, false end
+    local segXZ = Vector2.new(goalPos.X - curPos.X, goalPos.Z - curPos.Z)
+    local segLen2 = segXZ.X * segXZ.X + segXZ.Y * segXZ.Y
+    for _, vPos in ipairs(veils) do
+        local hCur = Vector2.new(curPos.X - vPos.X, curPos.Z - vPos.Z).Magnitude
+        local hGoal = Vector2.new(goalPos.X - vPos.X, goalPos.Z - vPos.Z).Magnitude
+        local tSeg = 0
+        if segLen2 > 1e-4 then
+            tSeg = math.clamp(((vPos.X - curPos.X) * segXZ.X + (vPos.Z - curPos.Z) * segXZ.Y) / segLen2, 0, 1)
+        end
+        local cx = curPos.X + segXZ.X * tSeg
+        local cz = curPos.Z + segXZ.Y * tSeg
+        local hSeg = Vector2.new(cx - vPos.X, cz - vPos.Z).Magnitude
+        local safeRoofY = vPos.Y + 30
+        if isFlying then
+            if hSeg < 28 and curPos.Y < safeRoofY - 3 and math.min(curPos.Y, goalPos.Y) < vPos.Y + 25 then
+                if hCur < 36 then
+                    local outXZ = Vector3.new(curPos.X - vPos.X, 0, curPos.Z - vPos.Z)
+                    local outDir = outXZ.Magnitude > 0.2 and outXZ.Unit or Vector3.new(0, 0, 1)
+                    return Vector3.new(curPos.X + outDir.X * 14, safeRoofY + 6, curPos.Z + outDir.Z * 14), true
+                elseif hCur < 72 then
+                    local toG = Vector3.new(goalPos.X - curPos.X, 0, goalPos.Z - curPos.Z)
+                    local stepDir = toG.Magnitude > 0.2 and toG.Unit or Vector3.new(1, 0, 0)
+                    return Vector3.new(curPos.X + stepDir.X * 10, safeRoofY + 6, curPos.Z + stepDir.Z * 10), true
+                else
+                    return Vector3.new(goalPos.X, math.max(goalPos.Y, safeRoofY + 4), goalPos.Z), true
+                end
+            elseif hGoal < 24 and goalPos.Y >= vPos.Y - 14 and goalPos.Y < vPos.Y + 25 then
+                return Vector3.new(goalPos.X, safeRoofY, goalPos.Z), true
+            end
+        else
+            if hSeg < 24 and math.abs(curPos.Y - vPos.Y) < 22 then
+                local away = Vector3.new(curPos.X - vPos.X, 0, curPos.Z - vPos.Z)
+                if away.Magnitude < 0.2 then away = Vector3.new(1, 0, 0) else away = away.Unit end
+                local tang1 = Vector3.new(-away.Z, 0, away.X)
+                local p1 = Vector3.new(vPos.X + tang1.X * 30, goalPos.Y, vPos.Z + tang1.Z * 30)
+                local p2 = Vector3.new(vPos.X - tang1.X * 30, goalPos.Y, vPos.Z - tang1.Z * 30)
+                if hCur < 22 then
+                    return Vector3.new(vPos.X + away.X * 30, curPos.Y, vPos.Z + away.Z * 30), true
+                end
+                return ((p1 - goalPos).Magnitude <= (p2 - goalPos).Magnitude) and p1 or p2, true
+            end
+        end
+    end
+    return goalPos, false
+end
+
+local function findSectBaseExitVeilPos()
+    local sw = workspace:FindFirstChild("SectWorld")
+    local sbId = tostring(lp:GetAttribute("InSectBase") or "")
+    local bestPos = nil
+    if sw then
+        local sb = (sbId ~= "" and sw:FindFirstChild("SectBase_" .. sbId)) or nil
+        if sb then
+            local ev = sb:FindFirstChild("ExitVeil", true)
+            if ev and ev:IsA("BasePart") then bestPos = ev.Position end
+        end
+        if not bestPos then
+            local _, _, hrp = getChar()
+            local refP = hrp and hrp.Position or Vector3.new(26000, 1600, 26000)
+            local bestD = math.huge
+            for _, ch in ipairs(sw:GetChildren()) do
+                if ch.Name:sub(1, 9) == "SectBase_" then
+                    local ev = ch:FindFirstChild("ExitVeil", true)
+                    if ev and ev:IsA("BasePart") then
+                        local d = (ev.Position - refP).Magnitude
+                        if d < bestD then bestD = d; bestPos = ev.Position end
+                    end
+                end
+            end
+        end
+    end
+    return bestPos or Vector3.new(26000, 1603, 26096)
+end
+
+local function ensureSectBaseExit(stopCond)
+    if not isInSectBaseNow() then return true end
+    if state._exitingSectBase then return false end
+    state._exitingSectBase = true
+    local okExit = false
+    pcall(function()
+        if lp:GetAttribute("SoulProjected") == true and R.SoulRequest then
+            pcall(safeInvoke, R.SoulRequest, 4.5, "Return")
+            local wtR = os.clock()
+            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - wtR < 2.2 do
+                task.wait(0.1)
+            end
+        end
+        local exitPos = findSectBaseExitVeilPos()
+        local apronPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z - 42)
+        local throughPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z + 5)
+        local backPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z - 4)
+        local prevStatus = state.statusText
+        state.statusText = "SectBase: Walking out via Mountain Gate..."
+        local t0 = os.clock()
+        local lastP, stillAt = nil, t0
+        local osc = 0
+        while state.running and isInSectBaseNow() and os.clock() - t0 < 28 do
+            if stopCond and stopCond() then break end
+            touchLoopBeat()
+            local _, hum, hrp = getChar()
+            if not hum or not hrp or hum.Health <= 0 then
+                task.wait(0.25)
+                continue
+            end
+            local cur = hrp.Position
+            if not lastP or (cur - lastP).Magnitude >= 2.0 then
+                lastP = cur
+                stillAt = os.clock()
+            end
+            local stalled = (os.clock() - stillAt >= 1.1)
+            hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
+            local tgt = throughPos
+            if cur.Z < exitPos.Z - 48 or math.abs(cur.X - exitPos.X) > 26 then
+                tgt = apronPos
+            elseif (Vector2.new(cur.X - exitPos.X, cur.Z - exitPos.Z).Magnitude) <= 10 then
+                osc = osc + 1
+                tgt = (osc % 4 == 0) and backPos or throughPos
+            end
+            hum:MoveTo(tgt)
+            if stalled then
+                hum.Jump = true
+                stillAt = os.clock()
+            end
+            task.wait(0.18)
+        end
+        okExit = not isInSectBaseNow()
+        if okExit then
+            task.wait(0.25)
+            local _, humOut, hrpOut = getChar()
+            if humOut and hrpOut then
+                local veils = getSectGateVeils()
+                for _, vPos in ipairs(veils) do
+                    local flatV = Vector3.new(hrpOut.Position.X - vPos.X, 0, hrpOut.Position.Z - vPos.Z)
+                    if flatV.Magnitude < 28 then
+                        local awayDir = flatV.Magnitude > 0.2 and flatV.Unit or Vector3.new(0, 0, -1)
+                        local clearPt = Vector3.new(vPos.X + awayDir.X * 32, hrpOut.Position.Y, vPos.Z + awayDir.Z * 32)
+                        humOut.WalkSpeed = math.max(humOut.WalkSpeed, 42)
+                        local tC = os.clock()
+                        while state.running and os.clock() - tC < 1.1 and hrpOut.Parent do
+                            humOut:MoveTo(clearPt)
+                            if Vector2.new(hrpOut.Position.X - vPos.X, hrpOut.Position.Z - vPos.Z).Magnitude >= 28 then break end
+                            task.wait(0.1)
+                        end
+                        break
+                    end
+                end
+            end
+            local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+            if gD then
+                pcall(gD, "MOVE", "SECT_BASE_EXIT", {
+                    sec = math.floor((os.clock() - t0) * 10) / 10,
+                    status = "Exited SectBase cleanly via ExitVeil",
+                })
+            end
+        end
+        state.statusText = prevStatus
+    end)
+    state._exitingSectBase = false
+    return okExit
+end
+
 -- ===== Built-in Movement & Diagnostics JSONL Logger (100MB Auto-Rotate) =====
 local DIAG_MAX_BYTES = 100 * 1024 * 1024 -- 100 MB rotation cap
 
@@ -3682,7 +3900,8 @@ local function diagFmtPos(v)
 end
 
 local function diagDetectZone(pos)
-    if lp:GetAttribute("InFallenRift") == true or (pos and pos.X > 14000) then return "FallenRift" end
+    if isSectBasePos(pos) or (isInSectBaseNow() and (not pos or pos.X > 14000)) then return "SectBase" end
+    if lp:GetAttribute("InFallenRift") == true or isFallenRiftPos(pos) then return "FallenRift" end
     if pos and isYellowSpringsPos(pos) then return "YellowSprings" end
     if pos and isCavePos(pos) then return "NineBendsGrotto" end
     if pos and isInsideSectHall(pos) then return "SectHall" end
@@ -3809,7 +4028,7 @@ local function diagLog(cat, kind, data)
     local d = diagEnsureState()
     local now = os.clock()
     local dk = tostring(cat) .. ":" .. tostring(kind)
-    local minGap = (kind == "STUCK_POCKET" and 2.5) or (kind == "SOUL_STUCK" and 3.0) or (kind == "FLIGHT_LOOP" and 8.0) or (kind == "FLIGHT_FLAP" and 8.0) or (kind == "SKILL_REJECT" and 4.0) or (kind == "REMOTE_ERR" and 4.0) or (kind == "HEAVY_HIT" and 2.0) or (kind == "LUA_ERR" and 3.0) or 0
+    local minGap = (kind == "STUCK_POCKET" and 2.5) or (kind == "SOUL_STUCK" and 3.0) or (kind == "TRAVEL_FAIL" and 8.0) or (kind == "TRAVEL_SLOW" and 10.0) or (kind == "IDLE_STALL" and 8.0) or (kind == "FLIGHT_LOOP" and 8.0) or (kind == "FLIGHT_FLAP" and 8.0) or (kind == "SKILL_REJECT" and 4.0) or (kind == "REMOTE_ERR" and 4.0) or (kind == "HEAVY_HIT" and 2.0) or (kind == "LUA_ERR" and 3.0) or 0
     if minGap > 0 and now - (d.dedupAt[dk] or 0) < minGap then return end
     d.dedupAt[dk] = now
 
@@ -4383,10 +4602,10 @@ end
 
 local function tryVoidTearFastTravel(dest, stopCond)
     if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
-    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return false end
-    if dest and dest.X > 14000 then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
+    if dest and (isFallenRiftPos(dest) or isSectBasePos(dest)) then return false end
     local _, _, _rHrp = getChar()
-    if _rHrp and _rHrp.Position.X > 14000 then return false end
+    if _rHrp and (isFallenRiftPos(_rHrp.Position) or isSectBasePos(_rHrp.Position)) then return false end
     local destInYS = isYellowSpringsPos(dest)
     if isInCaveNow() or (isCavePos(dest) and not destInYS) then return false end
     local vtRem = R.VoidTear or Remotes:FindFirstChild("VoidTear")
@@ -4475,10 +4694,10 @@ local function tryShrineFastTravel(dest, stopCond)
     local wantCombo = state.comboShrineTargetId
     state.comboShrineTargetId = nil
     if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return false end
-    if dest and dest.X > 14000 then return false end
+    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
+    if dest and (isFallenRiftPos(dest) or isSectBasePos(dest)) then return false end
     local _, _, _sHrp = getChar()
-    if _sHrp and _sHrp.Position.X > 14000 then return false end
+    if _sHrp and (isFallenRiftPos(_sHrp.Position) or isSectBasePos(_sHrp.Position)) then return false end
     if lp:GetAttribute("ShrinesTaught") ~= true then return false end
     local actR = R.ShrineAction or Remotes:FindFirstChild("ShrineAction")
     if not actR then return false end
@@ -4912,6 +5131,15 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
     unstickAnchor(hum, hrp)
     if hrp.Anchored and not isFlyingNow() then return false end
 
+    if isInSectBaseNow() and not isSectBasePos(dest) then
+        if not ensureSectBaseExit(stopCond) then
+            state.statusText = "SectBase: Unable to reach ExitVeil"
+            return false
+        end
+        char, hum, hrp = getChar()
+        if not hrp then return false end
+    end
+
     if not _skipCaveCheck then
         local wantCave = isCavePos(dest)
         if wantCave ~= isInCaveNow() then
@@ -4932,14 +5160,16 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         end
     end
 
-    local startInRift = (lp:GetAttribute("InFallenRift") == true) or (hrp.Position.X > 14000)
-    local destInRift = (dest.X > 14000)
+    local startInSectBase = isInSectBaseNow()
+    local destInSectBase = isSectBasePos(dest)
+    local startInRift = (not startInSectBase) and ((lp:GetAttribute("InFallenRift") == true) or isFallenRiftPos(hrp.Position))
+    local destInRift = isFallenRiftPos(dest)
     if startInRift ~= destInRift then
         state.statusText = "Blocked cross-rift travel"
         return false
     end
     local inRiftTravel = startInRift and destInRift
-    if not isInCaveNow() and not inRiftTravel then
+    if not isInCaveNow() and not inRiftTravel and not (startInSectBase and destInSectBase) then
         local flatR = Vector2.new(dest.X - WORLD_CENTER.X, dest.Z - WORLD_CENTER.Z).Magnitude
         local statsF = lp:FindFirstChild("Stats")
         local qR = statsF and statsF:FindFirstChild("QiRealm") and statsF.QiRealm.Value or 0
@@ -5687,6 +5917,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         if flying then
             flyCtx.roofedDest = roofedDest or destInSect
             local flyTarget = (noclipState ~= "IDLE") and activeTarget or (isFinalLeg and landDest or activeTarget)
+            flyTarget = adjustTargetAvoidSectGates(cur, flyTarget, true)
             steerAim = stepFlightControl(cur, root, hm, flyTarget, landDest, isFinalLeg, inCave, wallExclude, groundExclude, flyCtx)
             local flyFlat = Vector2.new(flyTarget.X - cur.X, flyTarget.Z - cur.Z).Magnitude
             if state.autoScanAvoid and modeNow == "Smart" and noclipState == "IDLE" and now >= noclipCooldownUntil
@@ -5788,6 +6019,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
             activeTarget = (noclipState == "PHASING" and phasePlan and phasePlan.goal)
                 or ((noclipState == "CLEARING" and escapeTarget) and escapeTarget)
                 or ((waypoints and wpIdx <= #waypoints) and waypoints[wpIdx] or dest)
+            activeTarget = adjustTargetAvoidSectGates(cur, activeTarget, false)
             local activeFlat = Vector3.new(activeTarget.X - cur.X, 0, activeTarget.Z - cur.Z)
             local activeFlatDist = activeFlat.Magnitude
 
@@ -7407,7 +7639,7 @@ local function maybeMeasureStele()
                     hrp.AssemblyLinearVelocity = Vector3.zero
                     hrp.CFrame = CFrame.lookAt(Vector3.new(stelePos.X, stelePos.Y, stelePos.Z + 4.5), stelePos)
                 end
-                if lp:GetAttribute("Skill_QiStrengthening_Active") ~= true then pcall(function() R.RequestSkill:FireServer("QiStrengthening", "ToggleForm") end) end
+                if not isInSectBaseNow() and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true then pcall(function() R.RequestSkill:FireServer("QiStrengthening", "ToggleForm") end) end
                 if gEnv and gEnv.castSkillFast then
                     for _, sid in ipairs({"BonePatriarchPalm", "RiftSlash", "AzureSword", "HeavenlyThunder", "PineFellingFist", "DragonVeinRush"}) do
                         if not gotResult and state.running and gEnv.castSkillFast(sid, stelePos) then task.wait(0.12) end
@@ -8820,7 +9052,7 @@ local function stepDuelTrial(trial, hum, hrp, nowSrv, lastAtk)
             trial.skillFetchPending = false
         end)
     end
-    if meta and meta.owned and meta.owned.QiStrengthening and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true
+    if not isInSectBaseNow() and meta and meta.owned and meta.owned.QiStrengthening and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true
         and os.clock() - (trial.lastQiFormTry or 0) >= 2.0 then
         trial.lastQiFormTry = os.clock()
         pcall(function() R.RequestSkill:FireServer("QiStrengthening", "ToggleForm") end)
@@ -11877,6 +12109,7 @@ local function isSkillBusyAttr()
 end
 
 local function fireSkillRemote(...)
+    if isInSectBaseNow() then return false end
     local args = table.pack(...)
     return pcall(function()
         R.RequestSkill:FireServer(table.unpack(args, 1, args.n))
@@ -12521,10 +12754,10 @@ local SAFEZONE_SHRINE_POS = Vector3.new(1269, 96, -16)
 
 local function evadeLethalBossIfNeeded(curMob, opts)
     if not state.running or state.evadingDanger or isInTrialOrBreakthrough() then return false end
-    if lp:GetAttribute("InFallenRift") == true then return false end
+    if lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
     local _, hm, hrp = getChar()
     if not hrp or not hm or hm.Health <= 0 then return false end
-    if hrp.Position.X > 14000 then return false end
+    if isFallenRiftPos(hrp.Position) or isSectBasePos(hrp.Position) then return false end
     local now = os.clock()
     local travelChk = opts and opts.travelCheck
     local trainingChk = opts and opts.training
@@ -17035,9 +17268,10 @@ local FALLEN_RIFT_MOBS = {
 }
 
 local function isInFallenRiftNow()
+    if isInSectBaseNow() then return false end
     if lp:GetAttribute("InFallenRift") == true then return true end
     local _, _, hrp = getChar()
-    return hrp ~= nil and hrp.Position.X > 14000
+    return hrp ~= nil and isFallenRiftPos(hrp.Position)
 end
 
 local function getFallenRiftClockInfo()
@@ -17085,7 +17319,7 @@ local function hasLiveFallenRiftBoss()
         if pri > bestPri then
             local mh = m:FindFirstChildOfClass("Humanoid")
             local mp = getMobPos(m)
-            if mh and mh.Health > 0 and mp and mp.X > 14000 then
+            if mh and mh.Health > 0 and mp and isFallenRiftPos(mp) then
                 bestPri = pri
                 bestId = mid
             end
@@ -17736,6 +17970,24 @@ local function trySoulShortSnap(targetPos, bodyPos, allowNearBody, snapMaxDist)
     end
     local destP = Vector3.new(targetPos.X, landY, targetPos.Z)
     local fromP = hrp.Position
+    -- Never snap into or through a Sect MountainGate.Veil!
+    for _, vPos in ipairs(getSectGateVeils()) do
+        local hD = Vector2.new(destP.X - vPos.X, destP.Z - vPos.Z).Magnitude
+        if hD < 24 and destP.Y >= vPos.Y - 14 and destP.Y < vPos.Y + 26 then
+            destP = Vector3.new(destP.X, vPos.Y + 29, destP.Z)
+        else
+            local seg = Vector2.new(destP.X - fromP.X, destP.Z - fromP.Z)
+            local l2 = seg.X * seg.X + seg.Y * seg.Y
+            if l2 > 1e-4 then
+                local ts = math.clamp(((vPos.X - fromP.X) * seg.X + (vPos.Z - fromP.Z) * seg.Y) / l2, 0, 1)
+                local hMid = Vector2.new(fromP.X + seg.X * ts - vPos.X, fromP.Z + seg.Y * ts - vPos.Z).Magnitude
+                local yMid = fromP.Y + (destP.Y - fromP.Y) * ts
+                if hMid < 20 and yMid >= vPos.Y - 14 and yMid < vPos.Y + 24 then
+                    return false
+                end
+            end
+        end
+    end
     local rot = hrp.CFrame - hrp.CFrame.Position
     hrp.AssemblyLinearVelocity = Vector3.zero
     hrp.CFrame = CFrame.new(destP) * rot
@@ -17809,6 +18061,7 @@ local function returnSoulToBody(bodyPos)
                                 steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
                             end
                         end
+                        steerPt = adjustTargetAvoidSectGates(hrp.Position, steerPt, true)
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
                         stepCombatAirSteer(hrp, hum, steerPt, 4, ncRet and nil or gEx, 48)
@@ -18452,6 +18705,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                                 end
                             end
                         end
+                        steerPt = adjustTargetAvoidSectGates(hrp.Position, steerPt, true)
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
                         stepCombatAirSteer(hrp, hum, steerPt, 3.5, ncDirect and nil or soulNavEx, allowBoost and 42 or 999)
@@ -20296,6 +20550,9 @@ local function startMainLoop()
             elseif not state.autoQuest then
                 state.statusText = "Paused"
                 task.wait(0.4)
+            elseif isInSectBaseNow() then
+                pcall(ensureSectBaseExit, function() return not state.running or not state.autoQuest end)
+                task.wait(0.3)
             elseif state.soulOnlyFocusMode then
                 pcall(rescueIfUnderground, nil)
                 state.autoSoulCultivation = true

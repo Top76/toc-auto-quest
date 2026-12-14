@@ -1,8 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("VirtualInputManager")
 local R,RARITY_RANK,Remotes,buildNavExcludes,ensureCaveState,ensureFlight,getChar,getDangerMobs,getPromptPos,invokeShrineActionAt=E.R,E.RARITY_RANK,E.Remotes,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.getChar,E.getDangerMobs,E.getPromptPos,E.invokeShrineActionAt
-local isCavePos,isFlightBusyOrResidual,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,safeInvoke,state,touchLoopBeat=E.isCavePos,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.state,E.touchLoopBeat
-local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
+local isCavePos,isFlightBusyOrResidual,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,safeInvoke,state=E.isCavePos,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.state
+local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function autoSaveNearestShrine(refPos,maxDist)if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
 if isInCaveNow()or isCavePos(refPos)or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("ShrinesTaught")~=true or lp:GetAttribute("TrainingType")=="RootAwakening"then return false end local folder=workspace.World1:FindFirstChild("SpawnShrines")if not folder then return false end local _,_,hrp=getChar()if not hrp then return false end local anchor=refPos or hrp.Position
@@ -358,7 +358,7 @@ if armed or lp:GetAttribute("SteleVerdictActive")==true then
 stopFly()local _,_,hrp=getChar()if hrp then
 hrp.AssemblyLinearVelocity=Vector3.zero
 hrp.CFrame=CFrame.lookAt(Vector3.new(stelePos.X,stelePos.Y,stelePos.Z+4.5),stelePos)end
-if lp:GetAttribute("Skill_QiStrengthening_Active")~=true then pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
+if not isInSectBaseNow()and lp:GetAttribute("Skill_QiStrengthening_Active")~=true then pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
 if gEnv and gEnv.castSkillFast then
 for _,sid in ipairs({"BonePatriarchPalm","RiftSlash","AzureSword","HeavenlyThunder","PineFellingFist","DragonVeinRush"})do
 if not gotResult and state.running and gEnv.castSkillFast(sid,stelePos)then task.wait(0.12)end

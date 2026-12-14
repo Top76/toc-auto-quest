@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,areAllSoulUpgradesMaxed,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState=E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.areAllSoulUpgradesMaxed,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState
-local equipBestGearSet,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy,getUnspentSoulTalentPoints,hasFlightClearance,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow=E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow
-local isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,needsMoreSoulEssence,rayFloor=E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.needsMoreSoulEssence,E.rayFloor
-local runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo=E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo
-local triggerPrompt,unpackRemoteOk=E.triggerPrompt,E.unpackRemoteOk
+local R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,adjustTargetAvoidSectGates,areAllSoulUpgradesMaxed,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState=E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.adjustTargetAvoidSectGates,E.areAllSoulUpgradesMaxed,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
+local ensureYellowSpringsState,equipBestGearSet,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy,getSectGateVeils,getUnspentSoulTalentPoints,hasFlightClearance,isActivelyTraining,isCavePos=E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy,E.getSectGateVeils,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos
+local isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp=E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp
+local needsMoreSoulEssence,rayFloor,runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.needsMoreSoulEssence,E.rayFloor,E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
+local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function isSoulDiveSupported()if state._soulDiveUnsupported then return false end local scMod=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Config")if scMod then
  local okC,cfg=pcall(require,scMod)if okC and type(cfg)=="table"and type(cfg.Trainings)=="table"then
 for _,tr in pairs(cfg.Trainings)do
@@ -72,7 +72,17 @@ if not allowNearBody and bodyPos and(targetPos-bodyPos).Magnitude<20 then return
 if not allowNearBody then local exS=buildNavExcludes()local fl=rayFloor(targetPos+Vector3.new(0,8,0),-20,exS)if fl and fl.Material~=Enum.Material.Water and landY<fl.Position.Y+2.6 then
 landY=fl.Position.Y+2.6
 end
-end local destP=Vector3.new(targetPos.X,landY,targetPos.Z)local fromP=hrp.Position local rot=hrp.CFrame-hrp.CFrame.Position
+end local destP=Vector3.new(targetPos.X,landY,targetPos.Z)local fromP=hrp.Position
+for _,vPos in ipairs(getSectGateVeils())do local hD=Vector2.new(destP.X-vPos.X,destP.Z-vPos.Z).Magnitude
+if hD<24 and destP.Y>=vPos.Y-14 and destP.Y<vPos.Y+26 then
+destP=Vector3.new(destP.X,vPos.Y+29,destP.Z)else local seg=Vector2.new(destP.X-fromP.X,destP.Z-fromP.Z)local l2=seg.X*seg.X+seg.Y*seg.Y
+if l2>1e-4 then local ts=math.clamp(((vPos.X-fromP.X)*seg.X+(vPos.Z-fromP.Z)*seg.Y)/l2,0,1)local hMid=Vector2.new(fromP.X+seg.X*ts-vPos.X,fromP.Z+seg.Y*ts-vPos.Z).Magnitude local yMid=fromP.Y+(destP.Y-fromP.Y)*ts
+if hMid<20 and yMid>=vPos.Y-14 and yMid<vPos.Y+24 then
+return false
+end
+end
+end
+end local rot=hrp.CFrame-hrp.CFrame.Position
 hrp.AssemblyLinearVelocity=Vector3.zero
 hrp.CFrame=CFrame.new(destP)*rot
 state._soulSnapNextAt=nowS+0.16
@@ -102,7 +112,8 @@ if isFlyingNow()then local steerPt=bPos+Vector3.new(0,2.2,0)if not ncRet then
 if(bPos-SECT_HALL_LAND).Magnitude<35 and hrp.Position.Z<-130 and hrp.Position.Y<185 then
 steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*10,192,hrp.Position.Z+dv.Unit.Z*10)elseif bPos.Y-hrp.Position.Y>6 then
 steerPt=Vector3.new(hrp.Position.X-dv.Unit.X*4,bPos.Y+12,hrp.Position.Z-dv.Unit.Z*4)elseif blocked or stuck then local climbY=math.max(hrp.Position.Y,bPos.Y)+(stuck and 22 or 12)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*8,climbY,hrp.Position.Z+dv.Unit.Z*8)end
-end local toS=steerPt-hrp.Position
+end
+steerPt=adjustTargetAvoidSectGates(hrp.Position,steerPt,true)local toS=steerPt-hrp.Position
 setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,ncRet and nil or gEx,48)else
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
 end
@@ -381,7 +392,8 @@ steerPt=Vector3.new(hrp.Position.X+fwd.X*stepF,climbY,hrp.Position.Z+fwd.Z*stepF
 elseif(not soulEscPt or nowS>=soulEscUntil)and dist3D>14 then local flHere=rayFloor(hrp.Position+Vector3.new(0,6,0),-24,soulNavEx)local aheadPt=hrp.Position+dv.Unit*math.min(dist3D,12)local flAhead=rayFloor(aheadPt+Vector3.new(0,8,0),-26,soulNavEx)local maxFloor=math.max(flHere and flHere.Position.Y or-1e9,flAhead and flAhead.Position.Y or-1e9)if maxFloor>-1e8 and steerPt.Y<maxFloor+4.5 then
 steerPt=Vector3.new(steerPt.X,maxFloor+4.5,steerPt.Z)end
 end
-end local toS=steerPt-hrp.Position
+end
+steerPt=adjustTargetAvoidSectGates(hrp.Position,steerPt,true)local toS=steerPt-hrp.Position
 setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,3.5,ncDirect and nil or soulNavEx,allowBoost and 42 or 999)return trueDist
 end
 end

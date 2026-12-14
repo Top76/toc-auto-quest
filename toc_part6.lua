@@ -1,8 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,firePillPause,getBreakthroughInfoCached,getChar,getDangerMobs=E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
-local getSelectedPill,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat,rayCollidable=E.getSelectedPill,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat,E.rayCollidable
-local rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local getSelectedPill,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat=E.getSelectedPill,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat
+local rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function setTrialBlock(trial,wantBlock)if not trial then return end
 if wantBlock and not trial.blocking then
 trial.blocking=true
@@ -324,7 +324,7 @@ state.skillMeta={at=os.clock(),raw=sState,byId=byId,owned=sState.ownedSkills or{
 state.dashSkillId=state.skillMeta.owned.VoidStep and "VoidStep"or "QiDash"end
 trial.skillFetchPending=false
 end)end
-if meta and meta.owned and meta.owned.QiStrengthening and lp:GetAttribute("Skill_QiStrengthening_Active")~=true
+if not isInSectBaseNow()and meta and meta.owned and meta.owned.QiStrengthening and lp:GetAttribute("Skill_QiStrengthening_Active")~=true
 and os.clock()-(trial.lastQiFormTry or 0)>=2.0 then
 trial.lastQiFormTry=os.clock()pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
 if flat.Magnitude<=12 and not(trial.duel and trial.duel.blocking)and os.clock()-(trial.lastDuelSkill or 0)>=0.75 then local castFn=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.castSkill local byId=meta and meta.byId

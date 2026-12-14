@@ -1,9 +1,61 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ReplicatedStorage=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage")
-local R,Remotes,SEA_Y,clearFlightAttrs,closeShrinePanel,ensureFlight,getChar,getDangerMobs,getShrineCatalog,getSpawnShrineInfo=E.R,E.Remotes,E.SEA_Y,E.clearFlightAttrs,E.closeShrinePanel,E.ensureFlight,E.getChar,E.getDangerMobs,E.getShrineCatalog,E.getSpawnShrineInfo
-local isActivelyTraining,isCavePos,isCrawlZonePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isActivelyTraining,E.isCavePos,E.isCrawlZonePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
-local isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,setCombatAirAim,sphereCollidable,state=E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
-local syncAutoPausePills,toVec3,touchLoopBeat=E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local R,Remotes,SEA_Y,SHRINE_FALLBACK_POS,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos=E.R,E.Remotes,E.SEA_Y,E.SHRINE_FALLBACK_POS,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos
+local isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
+local isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,setCombatAirAim,sphereCollidable=E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable
+local state,syncAutoPausePills,toVec3,touchLoopBeat=E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
+pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
+if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
+pcall(function()closeAll:Fire("__CloseShrine__")end)end
+end local tw=os.clock()while sp.Parent and sp.Enabled and os.clock()-tw<0.45 do
+task.wait(0.05)end
+if sp.Parent and sp.Enabled then
+sp.Enabled=false local mainF=sp:FindFirstChild("Main")if mainF and mainF:IsA("GuiObject")then mainF.Visible=false end
+end local mb=game:GetService("Lighting"):FindFirstChild("MenuBlur")if mb and mb:GetAttribute("MenuOwner")=="ShrinePanel"then
+pcall(function()mb:SetAttribute("MenuOwner",nil)mb.Size=0
+mb.Enabled=false
+end)end
+end
+if lp:GetAttribute("ShrinePanelOpen")~=nil then local actR=R.ShrineAction or(ReplicatedStorage:FindFirstChild("Remotes")and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction"))if actR then
+pcall(function()actR:InvokeServer("Close")end)end
+pcall(function()lp:SetAttribute("ShrinePanelOpen",nil)end)end
+end
+local function getShrineCatalog()local okSc,sc=pcall(function()return require(ReplicatedStorage.Modules.ShrineConfig)end)
+ local unlocked=okSc and type(sc)=="table"and type(sc.unlockedSet)=="function"and sc.unlockedSet(lp)or nil
+if not unlocked then
+unlocked={MortalOrigin=true}local attr=lp:GetAttribute("ShrinesUnlocked")if type(attr)=="string"then
+for id in string.gmatch(attr,"[^,]+")do
+unlocked[id]=true
+end
+end
+end local byId={}if okSc and type(sc)=="table"and type(sc.byId)=="table"then
+for id,info in pairs(sc.byId)do
+if typeof(info.position)=="Vector3"then
+byId[id]={id=id,pos=info.position,arrivalPos=info.position,unlocked=unlocked[id]==true}end
+end
+end
+for id,fbPos in pairs(SHRINE_FALLBACK_POS)do
+if not byId[id]then
+byId[id]={id=id,pos=fbPos,arrivalPos=fbPos,unlocked=unlocked[id]==true}end
+end local w1=workspace:FindFirstChild("World1")local folder=w1 and w1:FindFirstChild("SpawnShrines")if folder then
+for _,s in ipairs(folder:GetChildren())do local id=s:GetAttribute("ShrineId")or s.Name local pr=s:FindFirstChild("SetSpawnPrompt",true)or s:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=(pr and pr.Parent and(pr.Parent:IsA("Attachment")and pr.Parent.WorldPosition or(pr.Parent:IsA("BasePart")and pr.Parent.Position or pr.Parent:GetPivot().Position)))or(s:IsA("BasePart")and s.Position or s:GetPivot().Position)
+ local arr=s:FindFirstChild("Arrival")local arrPos=(arr and arr:IsA("BasePart")and arr.Position)or pPos local item=byId[id]or{id=id,unlocked=unlocked[id]==true}if pPos then item.pos=pPos end
+if arrPos then item.arrivalPos=arrPos end
+item.shrine=s
+item.prompt=pr
+byId[id]=item
+end
+end local list={}for _,item in pairs(byId)do
+table.insert(list,item)end
+return list
+end
+local function getSpawnShrineInfo()local spawnId=lp:GetAttribute("SpawnShrine")or "MortalOrigin"for _,item in ipairs(getShrineCatalog())do
+if item.id==spawnId then
+return spawnId,item.arrivalPos or item.pos
+end
+end
+return spawnId,SHRINE_FALLBACK_POS[spawnId]end
 local function trySmartRespawnReturn(dest,stopCond)if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
 if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end
 if not Players.CharacterAutoLoads then return false end
@@ -92,6 +144,106 @@ state.statusText=prevStatus local okRespawn=newChar~=nil and newHrp~=nil and new
 state.comboShrineTargetId=okRespawn and comboTargetId or nil
 return okRespawn
 end
+local function getSectGateVeils()local now=os.clock()if state._sectGateCache and(now-(state._sectGateCacheAt or 0))<3.0 then
+return state._sectGateCache
+end local veils={}local sw=workspace:FindFirstChild("SectWorld")if sw then
+for _,ch in ipairs(sw:GetChildren())do
+if ch.Name:sub(1,13)=="MountainGate_"then local v=ch:FindFirstChild("Veil",true)local pos=nil
+if v and v:IsA("BasePart")then
+pos=v.Position
+elseif ch:IsA("Model")then local okP,pv=pcall(function()return ch:GetPivot().Position end)if okP and typeof(pv)=="Vector3"then pos=pv+Vector3.new(0,6,0)end
+end
+if typeof(pos)=="Vector3"and not isSectBasePos(pos)then
+table.insert(veils,pos)end
+end
+end
+end
+state._sectGateCache=veils
+state._sectGateCacheAt=now
+return veils
+end
+local function adjustTargetAvoidSectGates(curPos,goalPos,isFlying)if typeof(curPos)~="Vector3"or typeof(goalPos)~="Vector3"then return goalPos,false end
+if isSectBasePos(curPos)or isFallenRiftPos(curPos)or isCavePos(curPos)then return goalPos,false end local veils=getSectGateVeils()if #veils==0 then return goalPos,false end local segXZ=Vector2.new(goalPos.X-curPos.X,goalPos.Z-curPos.Z)
+ local segLen2=segXZ.X*segXZ.X+segXZ.Y*segXZ.Y
+for _,vPos in ipairs(veils)do local hCur=Vector2.new(curPos.X-vPos.X,curPos.Z-vPos.Z).Magnitude local hGoal=Vector2.new(goalPos.X-vPos.X,goalPos.Z-vPos.Z).Magnitude local tSeg=0
+if segLen2>1e-4 then
+tSeg=math.clamp(((vPos.X-curPos.X)*segXZ.X+(vPos.Z-curPos.Z)*segXZ.Y)/segLen2,0,1)end local cx=curPos.X+segXZ.X*tSeg local cz=curPos.Z+segXZ.Y*tSeg local hSeg=Vector2.new(cx-vPos.X,cz-vPos.Z).Magnitude local safeRoofY=vPos.Y+30
+if isFlying then
+if hSeg<28 and curPos.Y<safeRoofY-3 and math.min(curPos.Y,goalPos.Y)<vPos.Y+25 then
+if hCur<36 then local outXZ=Vector3.new(curPos.X-vPos.X,0,curPos.Z-vPos.Z)local outDir=outXZ.Magnitude>0.2 and outXZ.Unit or Vector3.new(0,0,1)return Vector3.new(curPos.X+outDir.X*14,safeRoofY+6,curPos.Z+outDir.Z*14),true
+elseif hCur<72 then local toG=Vector3.new(goalPos.X-curPos.X,0,goalPos.Z-curPos.Z)local stepDir=toG.Magnitude>0.2 and toG.Unit or Vector3.new(1,0,0)return Vector3.new(curPos.X+stepDir.X*10,safeRoofY+6,curPos.Z+stepDir.Z*10),true
+else
+return Vector3.new(goalPos.X,math.max(goalPos.Y,safeRoofY+4),goalPos.Z),true
+end
+elseif hGoal<24 and goalPos.Y>=vPos.Y-14 and goalPos.Y<vPos.Y+25 then
+return Vector3.new(goalPos.X,safeRoofY,goalPos.Z),true
+end
+else
+if hSeg<24 and math.abs(curPos.Y-vPos.Y)<22 then local away=Vector3.new(curPos.X-vPos.X,0,curPos.Z-vPos.Z)if away.Magnitude<0.2 then away=Vector3.new(1,0,0)else away=away.Unit end local tang1=Vector3.new(-away.Z,0,away.X)local p1=Vector3.new(vPos.X+tang1.X*30,goalPos.Y,vPos.Z+tang1.Z*30)local p2=Vector3.new(vPos.X-tang1.X*30,goalPos.Y,vPos.Z-tang1.Z*30)if hCur<22 then
+return Vector3.new(vPos.X+away.X*30,curPos.Y,vPos.Z+away.Z*30),true
+end
+return((p1-goalPos).Magnitude<=(p2-goalPos).Magnitude)and p1 or p2,true
+end
+end
+end
+return goalPos,false
+end
+local function findSectBaseExitVeilPos()local sw=workspace:FindFirstChild("SectWorld")local sbId=tostring(lp:GetAttribute("InSectBase")or "")local bestPos=nil
+if sw then local sb=(sbId~=""and sw:FindFirstChild("SectBase_"..sbId))or nil
+if sb then local ev=sb:FindFirstChild("ExitVeil",true)if ev and ev:IsA("BasePart")then bestPos=ev.Position end
+end
+if not bestPos then local _,_,hrp=getChar()local refP=hrp and hrp.Position or Vector3.new(26000,1600,26000)local bestD=math.huge
+for _,ch in ipairs(sw:GetChildren())do
+if ch.Name:sub(1,9)=="SectBase_"then local ev=ch:FindFirstChild("ExitVeil",true)if ev and ev:IsA("BasePart")then local d=(ev.Position-refP).Magnitude
+if d<bestD then bestD=d;bestPos=ev.Position end
+end
+end
+end
+end
+end
+return bestPos or Vector3.new(26000,1603,26096)end
+local function ensureSectBaseExit(stopCond)if not isInSectBaseNow()then return true end
+if state._exitingSectBase then return false end
+state._exitingSectBase=true local okExit=false
+pcall(function()if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
+pcall(safeInvoke,R.SoulRequest,4.5,"Return")local wtR=os.clock()while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-wtR<2.2 do
+task.wait(0.1)end
+end local exitPos=findSectBaseExitVeilPos()local apronPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z-42)local throughPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z+5)local backPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z-4)local prevStatus=state.statusText
+state.statusText="SectBase: Walking out via Mountain Gate..."local t0=os.clock()local lastP,stillAt=nil,t0 local osc=0
+while state.running and isInSectBaseNow()and os.clock()-t0<28 do
+if stopCond and stopCond()then break end
+touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp or hum.Health<=0 then
+task.wait(0.25)continue
+end local cur=hrp.Position
+if not lastP or(cur-lastP).Magnitude>=2.0 then
+lastP=cur
+stillAt=os.clock()end local stalled=(os.clock()-stillAt>=1.1)hum.WalkSpeed=math.max(hum.WalkSpeed,42)local tgt=throughPos
+if cur.Z<exitPos.Z-48 or math.abs(cur.X-exitPos.X)>26 then
+tgt=apronPos
+elseif(Vector2.new(cur.X-exitPos.X,cur.Z-exitPos.Z).Magnitude)<=10 then
+osc=osc+1
+tgt=(osc%4==0)and backPos or throughPos
+end
+hum:MoveTo(tgt)if stalled then
+hum.Jump=true
+stillAt=os.clock()end
+task.wait(0.18)end
+okExit=not isInSectBaseNow()if okExit then
+task.wait(0.25)local _,humOut,hrpOut=getChar()if humOut and hrpOut then local veils=getSectGateVeils()for _,vPos in ipairs(veils)do local flatV=Vector3.new(hrpOut.Position.X-vPos.X,0,hrpOut.Position.Z-vPos.Z)if flatV.Magnitude<28 then local awayDir=flatV.Magnitude>0.2 and flatV.Unit or Vector3.new(0,0,-1)local clearPt=Vector3.new(vPos.X+awayDir.X*32,hrpOut.Position.Y,vPos.Z+awayDir.Z*32)humOut.WalkSpeed=math.max(humOut.WalkSpeed,42)
+ local tC=os.clock()while state.running and os.clock()-tC<1.1 and hrpOut.Parent do
+humOut:MoveTo(clearPt)if Vector2.new(hrpOut.Position.X-vPos.X,hrpOut.Position.Z-vPos.Z).Magnitude>=28 then break end
+task.wait(0.1)end
+break
+end
+end
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"MOVE","SECT_BASE_EXIT",{sec=math.floor((os.clock()-t0)*10)/10,status="Exited SectBase cleanly via ExitVeil",})end
+end
+state.statusText=prevStatus
+end)state._exitingSectBase=false
+return okExit
+end
 local DIAG_MAX_BYTES=100*1024*1024
 local function diagGetPaths()if isfolder and pcall(function()return isfolder("dex-explorer/bridge-files")end)and isfolder("dex-explorer/bridge-files")then
 return "dex-explorer/bridge-files/toc_diag.jsonl","dex-explorer/bridge-files/toc_diag.prev.jsonl"end
@@ -102,7 +254,8 @@ local function diagFmtPos(v)if typeof(v)=="Vector3"then
 return{math.floor(v.X+0.5),math.floor(v.Y+0.5),math.floor(v.Z+0.5)}end
 return nil
 end
-local function diagDetectZone(pos)if lp:GetAttribute("InFallenRift")==true or(pos and pos.X>14000)then return "FallenRift"end
+local function diagDetectZone(pos)if isSectBasePos(pos)or(isInSectBaseNow()and(not pos or pos.X>14000))then return "SectBase"end
+if lp:GetAttribute("InFallenRift")==true or isFallenRiftPos(pos)then return "FallenRift"end
 if pos and isYellowSpringsPos(pos)then return "YellowSprings"end
 if pos and isCavePos(pos)then return "NineBendsGrotto"end
 if pos and isInsideSectHall(pos)then return "SectHall"end
@@ -142,7 +295,7 @@ writefile(pMain,prev..chunk)d.fileBytes=#prev+#chunk
 end
 end)end
 local function diagLog(cat,kind,data)if state.autoDiagLog==false then return end local d=diagEnsureState()
- local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="SOUL_STUCK"and 3.0)or(kind=="FLIGHT_LOOP"and 8.0)or(kind=="FLIGHT_FLAP"and 8.0)or(kind=="SKILL_REJECT"and 4.0)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
+ local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="SOUL_STUCK"and 3.0)or(kind=="TRAVEL_FAIL"and 8.0)or(kind=="TRAVEL_SLOW"and 10.0)or(kind=="IDLE_STALL"and 8.0)or(kind=="FLIGHT_LOOP"and 8.0)or(kind=="FLIGHT_FLAP"and 8.0)or(kind=="SKILL_REJECT"and 4.0)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
 if minGap>0 and now-(d.dedupAt[dk]or 0)<minGap then return end
 d.dedupAt[dk]=now local _,_,hrp=getChar()local curPos=(type(data)=="table"and typeof(data.pos)=="Vector3")and data.pos or(hrp and hrp.Position or nil)local zone=diagDetectZone(curPos)local blocker=nil
 if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK"or kind=="FLIGHT_LOOP"or kind=="FLIGHT_FLAP"then
@@ -414,8 +567,8 @@ closeShrinePanel()return false,"PanelNotOpen"end
 end local okCall,okSrv,msg=safeInvoke(actR,5.0,action,arg)closeShrinePanel()return okCall and(okSrv==true),msg
 end
 local function tryVoidTearFastTravel(dest,stopCond)if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return false end
-if dest and dest.X>14000 then return false end local _,_,_rHrp=getChar()if _rHrp and _rHrp.Position.X>14000 then return false end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
+if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
+if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_rHrp=getChar()if _rHrp and(isFallenRiftPos(_rHrp.Position)or isSectBasePos(_rHrp.Position))then return false end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
 return false
@@ -470,8 +623,8 @@ end
 local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
 state.comboShrineTargetId=nil
 if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return false end
-if dest and dest.X>14000 then return false end local _,_,_sHrp=getChar()if _sHrp and _sHrp.Position.X>14000 then return false end
+if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
+if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_sHrp=getChar()if _sHrp and(isFallenRiftPos(_sHrp.Position)or isSectBasePos(_sHrp.Position))then return false end
 if lp:GetAttribute("ShrinesTaught")~=true then return false end local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
@@ -654,5 +807,6 @@ end
 end
 return true,bestLand
 end
-E.analyzePhaseStrategy,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject=analyzePhaseStrategy,diagBuildSummary,diagClear,diagFlush,diagLog,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject
-E.diagSampleWatchdog,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.invokeShrineActionAt,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=diagSampleWatchdog,findEscapePoint,findOpenLandingNearRoof,getPromptPos,invokeShrineActionAt,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
+E.adjustTargetAvoidSectGates,E.analyzePhaseStrategy,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagRecordRouteLeg,E.diagRecordSkillCast=adjustTargetAvoidSectGates,analyzePhaseStrategy,diagBuildSummary,diagClear,diagFlush,diagLog,diagRecordRouteLeg,diagRecordSkillCast
+E.diagRecordSkillReject,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.getSectGateVeils,E.invokeShrineActionAt=diagRecordSkillReject,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint,findOpenLandingNearRoof,getPromptPos,getSectGateVeils,invokeShrineActionAt
+E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
