@@ -457,28 +457,41 @@ end
 end
 end
 end
-table.sort(offers,function(a,b)return a.prio>b.prio end)for _,entry in ipairs(offers)do
- local o=entry.o local left=tonumber(o.left)or 0 local price=tonumber(o.price)or math.huge
-if left>0 and not o.blocked and price>0 and price<=stones then local buyQty=math.min(left,math.floor(stones/price))if buyQty>0 then local actName=o.action or "Buy"local bOk,bSrv,bMsg=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,buyQty)if not(bOk and bSrv)and not walkedToStall then local bm=tostring(bMsg or ""):lower()if bm:find("far",1,true)or bm:find("stall",1,true)or bm:find("closer",1,true)or bm:find("near",1,true)then
-walkedToStall=travelToGhostStall()if walkedToStall then
-bOk,bSrv,bMsg=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,buyQty)end
-end
-end
-if bOk and bSrv then
-stones-=price*buyQty
-boughtAny=true
-state.statusText=string.format("Ghost Market: Bought %dx %s",buyQty,tostring(o.displayName or o.name or o.id))task.wait(0.35)elseif buyQty>1 then
-for _ =1,buyQty do
-if stones<price then break end local b1Ok,b1Srv=safeInvoke(R.GhostMarketRequest,5.5,actName,o.id,1)if b1Ok and b1Srv then
-stones-=price
-boughtAny=true
-state.statusText="Ghost Market: Bought "..tostring(o.displayName or o.name or o.id)task.wait(0.3)else
+table.sort(offers,function(a,b)return a.prio>b.prio end)
+ local hadFailedOffer=false local function invokeGhostBuy(actName,offerId,qty)local bOk,bSrv,bMsg
+for attempt =1,3 do
+task.wait(attempt==1 and 0.65 or 0.95)bOk,bSrv,bMsg=safeInvoke(R.GhostMarketRequest,5.5,actName,offerId,qty)if bOk and bSrv then return true,true,bMsg end local bm=tostring(bMsg or ""):lower()if not walkedToStall and(bm:find("far",1,true)or bm:find("stall",1,true)or bm:find("closer",1,true)or bm:find("near",1,true))then
+walkedToStall=travelToGhostStall()if not walkedToStall then break end
+elseif not(bm:find("slow",1,true)or bm:find("wait",1,true)or bm:find("fast",1,true)or bm:find("moment",1,true))then
 break
 end
 end
+return bOk,bSrv,bMsg
+end
+for _,entry in ipairs(offers)do local o=entry.o local left=tonumber(o.left)or 0 local price=tonumber(o.price)or math.huge
+if left>0 and not o.blocked and price>0 and price<=stones then local buyQty=math.min(left,math.floor(stones/price))if buyQty>0 then local actName=o.action or "Buy"local bOk,bSrv=invokeGhostBuy(actName,o.id,buyQty)if bOk and bSrv then
+stones-=price*buyQty
+boughtAny=true
+state.statusText=string.format("Ghost Market: Bought %dx %s",buyQty,tostring(o.displayName or o.name or o.id))elseif buyQty>1 then local gotAny1=false
+for _ =1,buyQty do
+if stones<price then break end local b1Ok,b1Srv=invokeGhostBuy(actName,o.id,1)if b1Ok and b1Srv then
+stones-=price
+boughtAny=true
+gotAny1=true
+state.statusText="Ghost Market: Bought "..tostring(o.displayName or o.name or o.id)else
+hadFailedOffer=true
+break
+end
+end
+if not gotAny1 then hadFailedOffer=true end
+else
+hadFailedOffer=true
 end
 end
 end
+end
+if hadFailedOffer then
+state.lastGhostMarketCheck=os.clock()-65
 end
 return boughtAny
 end
