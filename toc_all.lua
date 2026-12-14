@@ -8542,7 +8542,7 @@ if #targets==0 and miniOk and miniWindowOk and readyIn<=40 then
 collectTargets({BanditBossZheng=1,RogueSectLeader=1,SpiritWolf=1})end
 if #targets==0 then return false end
 table.sort(targets,function(a,b)return a.pri>b.pri end)
- local killed,miniDone,sweepEnd=0,false,os.clock()+75
+ local killed,miniDone,sweepEnd=0,false,os.clock()+105
 state._pendingBossEchoQueue=state._pendingBossEchoQueue or{}local lastKillPos,swordKills=nil,0
 for _,t in ipairs(targets)do
 if not state.running or not state.autoQuest or not state.soulOnlyFocusMode or os.clock()>=sweepEnd then break end
@@ -8926,8 +8926,23 @@ task.delay(0.08,function()if state.running then pcall(function()R.SoulCultReques
 end)end
 elseif kind=="court"or kind=="CourtCue"or kind=="Court"then
 if state.autoSoulCultivation and R.SoulCultRequest then
+if type(payload)=="table"and tonumber(payload.t0)and tonumber(payload.speed)then local cNum=payload.court
+state._courtToken=(state._courtToken or 0)+1 local myTok=state._courtToken local t0=tonumber(payload.t0)local spd=tonumber(payload.speed)or 0.6 local ph=tonumber(payload.phase)or 0 local lurch=tonumber(payload.lurch)or 0 local zone=tonumber(payload.zone)or 0.16 local dl=tonumber(payload.deadline)or(t0+7)task.spawn(function()while state.running and state._courtToken==myTok do local nowS=workspace:GetServerTimeNow()if nowS>=dl-0.12 then
+pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)break
+end
+if nowS>=t0+0.04 then local dt=nowS-t0 local ang=6.283185307179586*spd*dt+ph
+if lurch>0 then ang=ang+lurch*2*math.sin(2.324778563656447*dt)end
+if math.abs(math.sin(ang))<=zone*0.45 then
+pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)break
+end
+end
+RunService.Heartbeat:Wait()end
+end)else
 task.delay(0.05,function()if state.running then pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)end
 end)end
+end
+elseif kind=="courtMark"then
+state._courtToken=(state._courtToken or 0)+1
 elseif(kind=="furnace"or kind=="Furnace")and type(payload)=="table"then
 if state.autoSoulCultivation and R.SoulCultRequest then local heatV=tonumber(payload.heat or payload.pos or payload.value or 0.5)or 0.5 local lowV=tonumber(payload.low)local highV=tonumber(payload.high)local midV=(lowV and highV)and((lowV+highV)*0.5)or(tonumber(payload.center or payload.target or 0.5)or 0.5)local wantHold=state._furnaceHolding
 if wantHold==nil then
@@ -9041,9 +9056,9 @@ return true
 end
 isSoulNightWorkReady=function()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
 if lp:GetAttribute("InFallenRift")==true then return false end
-if lp:GetAttribute("SoulTrial")=="SeveredCord"or lp:GetAttribute("SoulTrial")=="SoulFurnace"then return true end
+if lp:GetAttribute("SoulTrial")=="SeveredCord"or lp:GetAttribute("SoulTrial")=="SoulFurnace"or lp:GetAttribute("SoulTrial")=="TenCourts"then return true end
 if getUnspentSoulTalentPoints()>0 then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
- local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local projReady=(lp:GetAttribute("SoulProjected")==true)or(nowSrv>=readyAt and os.clock()>=(state._soulNightCooldownUntil or 0))if cap>0 and ess>=cap and(soulStage==1 or soulStage==3)then return projReady end
+ local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local projReady=(lp:GetAttribute("SoulProjected")==true)or(nowSrv>=readyAt and os.clock()>=(state._soulNightCooldownUntil or 0))if cap>0 and ess>=cap and(soulStage==1 or soulStage==3 or soulStage==4)then return projReady end
 if soulStage>=5 and hasActiveSoulGaze()then return true end
 if soulStage>=3 and(cap<=0 or ess<cap)and isSoulDiveSupported()then local diveReadyAt=tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0
 if nowSrv>=diveReadyAt and os.clock()>=(state._nextSoulDiveAt or 0)then return true end
@@ -9063,9 +9078,8 @@ travelTo(bP,function()return not state.running or tostring(lp:GetAttribute("Soul
 end,true,true)end
 task.wait(0.15)end
 return true
-elseif activeTrialAttr=="SoulFurnace"then
-state.statusText="Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+65
-while state.running and tostring(lp:GetAttribute("SoulTrial")or "")=="SoulFurnace"and os.clock()<sfEnd do
+elseif activeTrialAttr=="SoulFurnace"or activeTrialAttr=="TenCourts"then
+state.statusText=(activeTrialAttr=="TenCourts")and "Soul Breakthrough: Facing the Ten Courts..."or "Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+((activeTrialAttr=="TenCourts")and 115 or 65)while state.running and tostring(lp:GetAttribute("SoulTrial")or "")==activeTrialAttr and os.clock()<sfEnd do
 touchLoopBeat()task.wait(0.2)end
 return true
 elseif activeTrialAttr~=""then
@@ -9289,8 +9303,8 @@ end
 else local qSpot=(not isSoulNightNow())and nextQueuedEchoSpot()or nil
 if qSpot then
 activeStep=true
-state.statusText="Soul Echo: Scanning "..tostring(qSpot.id or "Boss").." Echo..."local dQ=moveSoulToward(qSpot.pos,true,"echo")if dQ<=140 then
-qSpot._nearAt=qSpot._nearAt or os.clock()if os.clock()-qSpot._nearAt>=2.2 then qSpot.visited=true end
+state.statusText="Soul Echo: Scanning "..tostring(qSpot.id or "Boss").." Echo..."local dQ=moveSoulToward(qSpot.pos,true,"echo")if dQ<=180 then
+qSpot._nearAt=qSpot._nearAt or os.clock()if os.clock()-qSpot._nearAt>=2.8 then qSpot.visited=true end
 end
 else
 activeStep=holdSafeRing(hrp,hum)end
@@ -9325,7 +9339,7 @@ end
 end
 ess=tonumber(lp:GetAttribute("SoulEssence"))or ess
 if cap>0 and ess>=cap and soulStage<6 then
-if soulStage==1 or soulStage==3 then local btReadyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
+if soulStage==1 or soulStage==3 or soulStage==4 then local btReadyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
 if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()<btReadyAt then
 state.statusText=string.format("Soul Breakthrough: Settling (%ds)...",math.ceil(btReadyAt-workspace:GetServerTimeNow()))return didAny
 end
@@ -9347,9 +9361,8 @@ touchLoopBeat()local bP=(state._activeSoulTrial and typeof(state._activeSoulTria
 travelTo(bP,function()return not state.running or(tostring(lp:GetAttribute("SoulTrial")or "")~="SeveredCord"and not state._activeSoulTrial)or os.clock()>=scEnd
 end,true,true)end
 task.wait(0.15)end
-elseif tName=="SoulFurnace"then
-state.statusText="Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+65
-while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="SoulFurnace"or(state._activeSoulTrial and state._activeSoulTrial.id=="SoulFurnace"))and os.clock()<sfEnd do
+elseif tName=="SoulFurnace"or tName=="TenCourts"then
+state.statusText=(tName=="TenCourts")and "Soul Breakthrough: Facing the Ten Courts..."or "Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+((tName=="TenCourts")and 115 or 65)while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")==tName or(state._activeSoulTrial and state._activeSoulTrial.id==tName))and os.clock()<sfEnd do
 touchLoopBeat()task.wait(0.2)end
 end
 elseif bOk and bRes==false and bMsg then
@@ -9934,7 +9947,7 @@ state.statusText="Soul-Only: Waiting to exit Fallen Rift..."task.wait(1.0)elseif
 state.statusText="Soul Cycle Error: "..tostring(errSc):sub(1,60)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then pcall(gD,"SYS","LUA_ERR",{msg=tostring(errSc),status="runSoulCultivationCycle"})end
 end
-task.wait(0.25)elseif sCap>0 and sEss>=sCap and sStage~=1 and sStage~=3 and sStage<6 then
+task.wait(0.25)elseif sCap>0 and sEss>=sCap and sStage~=1 and sStage~=3 and sStage~=4 and sStage<6 then
 state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",sStage,sStage+1)task.wait(1.5)else local clkNow=(gS and gS.getSoulClockHour and gS.getSoulClockHour())or 12 local didEchoBoss=false local readyInS=math.max(0,(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)-workspace:GetServerTimeNow())local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil
  local echoCut=hasQR and 16.3 or 15.6 local pendE=state._pendingBossEchoPos local hasPendE=(pendE~=nil and os.clock()<(pendE.exp or 0))if sStage>=2 and clkNow>=5.0 and clkNow<echoCut and readyInS<=65 and not hasPendE and(sStage<6 or sEss<sCap)and not isInTrialOrBreakthrough()then local okE,resE=pcall(runSoulEchoBossHunt)didEchoBoss=(okE and resE==true)end
 if not didEchoBoss then local waitAtEcho=hasPendE and clkNow>=5.0 and clkNow<echoCut and readyInS<=75

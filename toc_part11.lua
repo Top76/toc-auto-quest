@@ -382,7 +382,7 @@ if #targets==0 and miniOk and miniWindowOk and readyIn<=40 then
 collectTargets({BanditBossZheng=1,RogueSectLeader=1,SpiritWolf=1})end
 if #targets==0 then return false end
 table.sort(targets,function(a,b)return a.pri>b.pri end)
- local killed,miniDone,sweepEnd=0,false,os.clock()+75
+ local killed,miniDone,sweepEnd=0,false,os.clock()+105
 state._pendingBossEchoQueue=state._pendingBossEchoQueue or{}local lastKillPos,swordKills=nil,0
 for _,t in ipairs(targets)do
 if not state.running or not state.autoQuest or not state.soulOnlyFocusMode or os.clock()>=sweepEnd then break end
@@ -766,8 +766,23 @@ task.delay(0.08,function()if state.running then pcall(function()R.SoulCultReques
 end)end
 elseif kind=="court"or kind=="CourtCue"or kind=="Court"then
 if state.autoSoulCultivation and R.SoulCultRequest then
+if type(payload)=="table"and tonumber(payload.t0)and tonumber(payload.speed)then local cNum=payload.court
+state._courtToken=(state._courtToken or 0)+1 local myTok=state._courtToken local t0=tonumber(payload.t0)local spd=tonumber(payload.speed)or 0.6 local ph=tonumber(payload.phase)or 0 local lurch=tonumber(payload.lurch)or 0 local zone=tonumber(payload.zone)or 0.16 local dl=tonumber(payload.deadline)or(t0+7)task.spawn(function()while state.running and state._courtToken==myTok do local nowS=workspace:GetServerTimeNow()if nowS>=dl-0.12 then
+pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)break
+end
+if nowS>=t0+0.04 then local dt=nowS-t0 local ang=6.283185307179586*spd*dt+ph
+if lurch>0 then ang=ang+lurch*2*math.sin(2.324778563656447*dt)end
+if math.abs(math.sin(ang))<=zone*0.45 then
+pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)break
+end
+end
+RunService.Heartbeat:Wait()end
+end)else
 task.delay(0.05,function()if state.running then pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)end
 end)end
+end
+elseif kind=="courtMark"then
+state._courtToken=(state._courtToken or 0)+1
 elseif(kind=="furnace"or kind=="Furnace")and type(payload)=="table"then
 if state.autoSoulCultivation and R.SoulCultRequest then local heatV=tonumber(payload.heat or payload.pos or payload.value or 0.5)or 0.5 local lowV=tonumber(payload.low)local highV=tonumber(payload.high)local midV=(lowV and highV)and((lowV+highV)*0.5)or(tonumber(payload.center or payload.target or 0.5)or 0.5)local wantHold=state._furnaceHolding
 if wantHold==nil then
