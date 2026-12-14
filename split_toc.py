@@ -14,7 +14,7 @@ markers = [
     "\nlocal BOSS_DROP_DEFS =",
     "\nlocal function refreshSkillMeta(",
     "\nlocal function isMobAirborne(",
-    "\nlocal function tryUseBossSummonTickets(",
+    "\nlocal function ensureBestPickaxe(",
     "\nlocal function runGhostMarketBuyer(",
     "\nlocal function fmtMult(",
 ]

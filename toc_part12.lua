@@ -6,9 +6,9 @@ local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,ensur
 local getBreakthroughInfoCached,getChar,getMobPos,getQuestById,getQuestStateCached,getReplayCount,getUnlockedStations,getUpdate1Snapshot,grindPathAndLaw,hasReadyMapChest=E.getBreakthroughInfoCached,E.getChar,E.getMobPos,E.getQuestById,E.getQuestStateCached,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasReadyMapChest
 local hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isBossSelected,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isSoulNightWorkReady=E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSoulNightWorkReady
 local isYellowSpringsPos,leaveStation,loadUserSettings,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,processQuest,recoverForBoss,rescueIfUnderground=E.isYellowSpringsPos,E.leaveStation,E.loadUserSettings,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.processQuest,E.recoverForBoss,E.rescueIfUnderground
-local runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke,saveUserSettings=E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings
-local scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state,stepSoulProjection,syncAutoPausePills,toVec3,touchLoopBeat,trainAtStation,travelTo=E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state,E.stepSoulProjection,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo
-local tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
+local runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke=E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke
+local saveUserSettings,scanLiveMapChests,sendAntiAfkPulse,shouldFarmStonesForManual,state,stepSoulProjection,syncAutoPausePills,toVec3,touchLoopBeat,trainAtStation=E.saveUserSettings,E.scanLiveMapChests,E.sendAntiAfkPulse,E.shouldFarmStonesForManual,E.state,E.stepSoulProjection,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.trainAtStation
+local travelTo,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.travelTo,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
 local function fmtMult(m)m=tonumber(m)or 1
 if m>=1000000 then
 return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
@@ -422,12 +422,8 @@ state.statusText="Soul Cycle Error: "..tostring(errSc):sub(1,60)local gD=getgenv
 if gD then pcall(gD,"SYS","LUA_ERR",{msg=tostring(errSc),status="runSoulCultivationCycle"})end
 end
 task.wait(0.25)elseif sCap>0 and sEss>=sCap and sStage~=1 and sStage~=3 and sStage<6 then
-state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",sStage,sStage+1)task.wait(1.5)else local clkNow=(gS and gS.getSoulClockHour and gS.getSoulClockHour())or 12 local didEchoBoss=false
-if sStage>=2 and clkNow>=5.0 and clkNow<18.4 and(sStage<6 or sEss<sCap)and not isInTrialOrBreakthrough()then
-if hasReadyOpBossHunt and hasReadyOpBossHunt(false,false)then
-state.statusText="Soul-Only (Stage 2+): Hunting Surface Boss for Echo..."didEchoBoss=(pcall(huntOpBossDrops,false,false))state.lastSoulCultCheck=0
-end
-end
+state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",sStage,sStage+1)task.wait(1.5)else local clkNow=(gS and gS.getSoulClockHour and gS.getSoulClockHour())or 12 local didEchoBoss=false local readyInS=math.max(0,(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)-workspace:GetServerTimeNow())
+if sStage>=2 and clkNow>=5.0 and clkNow<13.8 and readyInS<=45 and(sStage<6 or sEss<sCap)and not isInTrialOrBreakthrough()then local okE,resE=pcall(runSoulEchoBossHunt)didEchoBoss=(okE and resE==true)end
 if not didEchoBoss then
 if isInSmithyNow()then pcall(ensureSmithyState,false)end local _,_,yHrp=getChar()if yHrp and isYellowSpringsPos(yHrp.Position)then pcall(ensureYellowSpringsState,false)end
 if isInCaveNow()then pcall(ensureCaveState,false)end local plainPos=(gS and gS.SOUL_OPEN_PLAIN)or Vector3.new(-1290,101,20)local _,hmS,hrpS=getChar()if hrpS and(hrpS.Position-plainPos).Magnitude>35 then

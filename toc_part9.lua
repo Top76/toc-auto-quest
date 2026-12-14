@@ -764,5 +764,28 @@ if state.autoChests and not wantGate and hasReadyMapChest(true,false,nil,true)th
 return false
 end,nil)autoUpgradePathsAndLaws(true)pcall(autoUpgradeMeridians)return true
 end
+local function tryUseBossSummonTickets()if not state.autoBossTickets or not R.GetBossSummons or not R.RequestBossSummon or isInTrialOrBreakthrough()then
+return false
+end local now=os.clock()if now-(state.lastTicketCheck or 0)<18 then return false end
+state.lastTicketCheck=now
+if now<(state._ticketNoOwnedUntil or 0)then return false end local okS,res=safeInvoke(R.GetBossSummons,5.5)
+ local list=(okS and type(res)=="table")and(res.summons or res)or nil
+if type(list)~="table"then return false end
+for _,entry in ipairs(list)do
+if type(entry)=="table"and entry.down==true and entry.mobId and entry.key then local selected=state.bossFilter and state.bossFilter[entry.mobId]==true
+if selected and(state.bossHuntCooldowns[entry.mobId]or 0)<=now then local okU,rU=safeInvoke(R.RequestBossSummon,5.5,"useTicket",entry.key)if okU and type(rU)=="table"and rU.ok then
+state._bossSpawnDirty=true
+state.statusText="Summoned Boss via Ticket: "..tostring(entry.name or entry.mobId)return true
+elseif okU and type(rU)=="table"and not rU.ok then local msg=tostring(rU.message or ""):lower()if msg:find("ticket",1,true)or msg:find("none",1,true)then
+state._ticketNoOwnedUntil=now+90
+return false
+end
+end
+end
+end
+end
+return false
+end
 E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureSmithyState,fightMobs,findSmithyPrompt
-E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.isInSmithyNow,E.pickForgeSnap,E.processQuest,E.stepCombatAirSteer,E.unpackRemoteOk=getQuestById,getUpdate1Snapshot,grindPathAndLaw,isInSmithyNow,pickForgeSnap,processQuest,stepCombatAirSteer,unpackRemoteOk
+E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.isInSmithyNow,E.pickForgeSnap,E.processQuest,E.stepCombatAirSteer,E.tryUseBossSummonTickets=getQuestById,getUpdate1Snapshot,grindPathAndLaw,isInSmithyNow,pickForgeSnap,processQuest,stepCombatAirSteer,tryUseBossSummonTickets
+E.unpackRemoteOk=unpackRemoteOk

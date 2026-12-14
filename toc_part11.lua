@@ -429,13 +429,13 @@ return true
 end
 isSoulNightWorkReady=function()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
 if lp:GetAttribute("InFallenRift")==true then return false end
-if lp:GetAttribute("SoulTrial")=="SeveredCord"or lp:GetAttribute("SoulTrial")=="SoulFurnace"then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
+if lp:GetAttribute("SoulTrial")=="SeveredCord"or lp:GetAttribute("SoulTrial")=="SoulFurnace"then return true end
+if(tonumber(lp:GetAttribute("SoulTalentPoints"))or 0)>0 then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
  local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local projReady=(lp:GetAttribute("SoulProjected")==true)or(nowSrv>=readyAt and os.clock()>=(state._soulNightCooldownUntil or 0))if cap>0 and ess>=cap and(soulStage==1 or soulStage==3)then return projReady end
 if soulStage>=5 and hasActiveSoulGaze()then return true end
 if soulStage>=3 and(cap<=0 or ess<cap)then local diveReadyAt=tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0
 if nowSrv>=diveReadyAt and os.clock()>=(state._nextSoulDiveAt or 0)then return true end
-end
-if soulStage>=2 and(cap<=0 or ess<cap)and projReady and findNearestLiveSoulEcho()~=nil then
+end local clkH=getSoulClockHour()local safeDayEchoWindow=(clkH>=5.0 and clkH<13.8)local hasPendEcho=state._pendingBossEchoPos and(os.clock()<(state._pendingBossEchoPos.exp or 0))if soulStage>=2 and(cap<=0 or ess<cap)and projReady and safeDayEchoWindow and(findNearestLiveSoulEcho()~=nil or hasPendEcho)then
 return true
 end
 if not isSoulNightNow()then return false end
@@ -482,7 +482,8 @@ task.wait(0.4)end
 didAny=true
 end
 end
-end local needMoreEss=(cap<=0 or ess<cap)local liveEcho=(soulStage>=2 and needMoreEss)and findNearestLiveSoulEcho()or nil local wantNightFerry=nightNow and needMoreEss and R.SoulRequest~=nil local wantDayEcho=(not nightNow)and needMoreEss and(liveEcho~=nil)and R.SoulRequest~=nil
+end local needMoreEss=(cap<=0 or ess<cap)local clkNowS=getSoulClockHour()local safeDayEchoWin=(clkNowS>=5.0 and clkNowS<13.8)local liveEcho=(soulStage>=2 and needMoreEss and safeDayEchoWin)and(findNearestLiveSoulEcho()or(state._pendingBossEchoPos and os.clock()<(state._pendingBossEchoPos.exp or 0)and state._pendingBossEchoPos or nil))or nil local wantNightFerry=nightNow and needMoreEss and R.SoulRequest~=nil
+ local wantDayEcho=(not nightNow)and needMoreEss and safeDayEchoWin and(liveEcho~=nil)and R.SoulRequest~=nil
 if(wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected")==true)and lp:GetAttribute("SoulTrial")==nil
 and(allowWhenPaused or state.soulOnlyFocusMode or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local preProjPos=nil
 if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=readyAt then
@@ -530,14 +531,18 @@ if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()
 do local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_PROJECT",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or ess,body=bodyPos,})end
-end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local ferryEnd=os.clock()+(allowWhenPaused and 90 or(wantDayEcho and 55 or 620))local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
+end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local projStartedAt=os.clock()local ferryEnd=projStartedAt+(allowWhenPaused and 90 or(wantDayEcho and 55 or 620))local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
 if lp:GetAttribute("SoulProjected")~=true or os.clock()>=ferryEnd then return true end
 if not allowWhenPaused and not state.soulOnlyFocusMode then
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
 end local eNow=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if cap>0 and eNow>=cap and soulStage<6 then return true end
 if not isSoulNightNow()and not state._activeFerry then
-if soulStage<2 or findNearestLiveSoulEcho()==nil then return true end
+if wantDayEcho and(os.clock()-projStartedAt)<5.5 then return false end
+if soulStage<2 or findNearestLiveSoulEcho()==nil then
+state._pendingBossEchoPos=nil
+return true
+end
 end
 return false
 end local function clampToTether(pt)if not bodyPos or not pt then return pt end local dv=pt-bodyPos

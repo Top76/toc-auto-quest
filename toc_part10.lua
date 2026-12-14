@@ -3,28 +3,6 @@ local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("Replicat
 local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoEquipBestRelics,checkMerchantForManuals,ensureCaveState,ensureSmithyState,ensureYellowSpringsState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoEquipBestRelics,E.checkMerchantForManuals,E.ensureCaveState,E.ensureSmithyState,E.ensureYellowSpringsState
 local fightMobs,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isInCaveNow,isInTrialOrBreakthrough=E.fightMobs,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough
 local isYellowSpringsPos,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.isYellowSpringsPos,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function tryUseBossSummonTickets()if not state.autoBossTickets or not R.GetBossSummons or not R.RequestBossSummon or isInTrialOrBreakthrough()then
-return false
-end local now=os.clock()if now-(state.lastTicketCheck or 0)<18 then return false end
-state.lastTicketCheck=now
-if now<(state._ticketNoOwnedUntil or 0)then return false end local okS,res=safeInvoke(R.GetBossSummons,5.5)
- local list=(okS and type(res)=="table")and(res.summons or res)or nil
-if type(list)~="table"then return false end
-for _,entry in ipairs(list)do
-if type(entry)=="table"and entry.down==true and entry.mobId and entry.key then local selected=state.bossFilter and state.bossFilter[entry.mobId]==true
-if selected and(state.bossHuntCooldowns[entry.mobId]or 0)<=now then local okU,rU=safeInvoke(R.RequestBossSummon,5.5,"useTicket",entry.key)if okU and type(rU)=="table"and rU.ok then
-state._bossSpawnDirty=true
-state.statusText="Summoned Boss via Ticket: "..tostring(entry.name or entry.mobId)return true
-elseif okU and type(rU)=="table"and not rU.ok then local msg=tostring(rU.message or ""):lower()if msg:find("ticket",1,true)or msg:find("none",1,true)then
-state._ticketNoOwnedUntil=now+90
-return false
-end
-end
-end
-end
-end
-return false
-end
 local function ensureBestPickaxe()if not R.MiningRequest then return nil end local okS,ms=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"State"))if not okS or type(ms)~="table"then return nil end
 state._miningSnap=ms local owned=type(ms.owned)=="table"and ms.owned or{}local stones=tonumber(ms.stones)or 0 local jade=tonumber(ms.jade)or 0 local wantId=nil
 if(state.autoBuyJadePick or state.autoBiSForge)and not owned.JadeDragon and jade>=150 then
@@ -923,6 +901,22 @@ end
 local GHOST_MARKET_SAFE_ESSENTIALS={SummoningTalisman=105,SecretFragment=100,SealedMap=92,}
 local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,FateStealingDice=82,StolenRootEssence=78,}
 local GHOST_MARKET_BLOCKED={BloodBurningPill=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
+local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")if not amE then return false end local bestBm,bestBp,bestPri=nil,nil,0
+for _,m in ipairs(amE:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=(mid=="AzureDragon"and 4)or(mid=="BanditBossZheng"and 3)or(mid=="SwordMasterBao"and 2)or(mid=="SwordPatriarch"and 1)or 0
+if pri>bestPri then local mh=m:FindFirstChildOfClass("Humanoid")local mp=m:FindFirstChild("HumanoidRootPart")and m.HumanoidRootPart.Position
+if mh and mh.Health>0 and mp and mp.X<14000 and not isCavePos(mp)and m:GetAttribute("RootedInWard")~=true then
+bestPri=pri;bestBm=mid;bestBp=mp
+end
+end
+end local gF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
+if not(bestBm and bestBp and gF)then return false end
+state.statusText="Soul-Only (Stage 2+): Hunting "..bestBm.." for Echo..."local bEnd=os.clock()+45 local okF,killed=pcall(gF,{mobs={bestBm},inCave=false,targetPosition=bestBp,gearSet="Combat",text="Soul Echo Boss: "..bestBm,},function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or os.clock()>=bEnd
+end,nil)if okF and killed then
+state._pendingBossEchoPos={pos=bestBp,exp=os.clock()+540}state.lastSoulCultCheck=0
+return true
+end
+return false
+end
 E.GHOST_MARKET_BLOCKED,E.GHOST_MARKET_DEMONIC_ESSENTIALS,E.GHOST_MARKET_SAFE_ESSENTIALS,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.gatherSpiritWood,E.getBiSProgressSummary=GHOST_MARKET_BLOCKED,GHOST_MARKET_DEMONIC_ESSENTIALS,GHOST_MARKET_SAFE_ESSENTIALS,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,gatherSpiritWood,getBiSProgressSummary
-E.getForgeMatDeficits,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.runAutoMining,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.stepSoulProjection=getForgeMatDeficits,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,runAutoMining,runForgeMatGatherCycle,runForgeUpgradeCycle,stepSoulProjection
-E.tryUseBossSummonTickets=tryUseBossSummonTickets
+E.getForgeMatDeficits,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.runAutoMining,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runSoulEchoBossHunt=getForgeMatDeficits,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,runAutoMining,runForgeMatGatherCycle,runForgeUpgradeCycle,runSoulEchoBossHunt
+E.stepSoulProjection=stepSoulProjection
