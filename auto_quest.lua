@@ -18022,12 +18022,21 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
             local function avoidBodyTouch(curPos, destPos)
                 if not bodyPos or not curPos or not destPos then return destPos end
+                local curFlat = Vector3.new(curPos.X - bodyPos.X, 0, curPos.Z - bodyPos.Z)
+                local dCur = curFlat.Magnitude
                 local dToDest = (destPos - bodyPos).Magnitude
-                if dToDest < 18 then
+                if dCur < 15 and dCur >= 4.2 then
+                    local outC = dCur > 0.2 and curFlat.Unit or Vector3.new(1, 0, 0)
+                    local toDest = Vector3.new(destPos.X - curPos.X, 0, destPos.Z - curPos.Z)
+                    if toDest.Magnitude < 0.2 or toDest.Unit:Dot(outC) < 0.35 then
+                        return Vector3.new(bodyPos.X + outC.X * 32, destPos.Y, bodyPos.Z + outC.Z * 32)
+                    end
+                end
+                if dToDest < 24 then
                     local outV = Vector3.new(destPos.X - bodyPos.X, 0, destPos.Z - bodyPos.Z)
-                    if outV.Magnitude < 0.2 then outV = Vector3.new(curPos.X - bodyPos.X, 0, curPos.Z - bodyPos.Z) end
+                    if outV.Magnitude < 0.2 then outV = curFlat end
                     if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
-                    return Vector3.new(bodyPos.X + outV.Unit.X * 22, destPos.Y, bodyPos.Z + outV.Unit.Z * 22)
+                    return Vector3.new(bodyPos.X + outV.Unit.X * 30, destPos.Y, bodyPos.Z + outV.Unit.Z * 30)
                 end
                 if (curPos - bodyPos).Magnitude < 5.5 then return destPos end
                 local seg = destPos - curPos
@@ -18035,11 +18044,11 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 if segLen > 2 then
                     local t = math.clamp((bodyPos - curPos):Dot(seg) / (segLen * segLen), 0, 1)
                     local closest = curPos + seg * t
-                    if (closest - bodyPos).Magnitude < 16 then
+                    if (closest - bodyPos).Magnitude < 22 then
                         local flatSeg = Vector3.new(seg.X, 0, seg.Z)
                         local side = flatSeg.Magnitude > 0.1 and Vector3.new(-flatSeg.Z, 0, flatSeg.X).Unit or Vector3.new(1, 0, 0)
                         if (curPos - bodyPos):Dot(side) < 0 then side = -side end
-                        return Vector3.new(bodyPos.X + side.X * 22, destPos.Y, bodyPos.Z + side.Z * 22)
+                        return Vector3.new(bodyPos.X + side.X * 30, destPos.Y, bodyPos.Z + side.Z * 30)
                     end
                 end
                 return destPos
@@ -18186,50 +18195,53 @@ local function runSoulCultivationCycle(allowWhenPaused)
             end
 
             local function holdSafeRing(hrpNow, humNow)
-                local maxRing = math.min(tether * 0.55, 115)
-                local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or 60
+                local wideT = (tether >= 400)
+                local minRing = wideT and 68 or 42
+                local tgtRad = wideT and 92 or 65
+                local maxRing = math.min(tether * 0.55, wideT and 145 or 115)
+                local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or tgtRad
                 if bodyPos and bDist > maxRing + 25 then
                     local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
                     if outV.Magnitude < 0.4 then outV = Vector3.new(1, 0, 0) end
-                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * 65, bodyPos.Y + 2, bodyPos.Z + outV.Unit.Z * 65), true, "echo")
+                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * tgtRad, bodyPos.Y + 2, bodyPos.Z + outV.Unit.Z * tgtRad), true, "echo")
                     return true
                 end
                 setCombatAirAim(nil)
                 if isFlyingNow() then pcall(ensureFlight, false) end
-                if bodyPos and (bDist > maxRing or bDist < 38) and humNow then
+                if bodyPos and (bDist > maxRing or bDist < minRing) and humNow then
                     local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
                     if outV.Magnitude < 0.4 then outV = Vector3.new(1, 0, 0) end
-                    local tgtRad = (bDist < 38) and 60 or 65
-                    humNow.WalkSpeed = math.max(humNow.WalkSpeed, 40)
+                    humNow.WalkSpeed = math.max(humNow.WalkSpeed, 42)
                     humNow:MoveTo(Vector3.new(bodyPos.X + outV.Unit.X * tgtRad, bodyPos.Y, bodyPos.Z + outV.Unit.Z * tgtRad))
                     return true
                 end
                 return false
             end
 
-            -- Immediately step out to 56 studs away from bodyPos along the FLATTEST unobstructed direction (never off a cliff!)
+            -- Immediately step out to 72/56 studs away from bodyPos along the FLATTEST unobstructed direction (never off a cliff!)
             if bodyPos and not wantDayEcho then
                 local _, hum0, hrp0 = getChar()
-                if hum0 and hrp0 and (hrp0.Position - bodyPos).Magnitude < 45 then
+                local stepDist0 = (tether >= 400) and 72 or 56
+                if hum0 and hrp0 and (hrp0.Position - bodyPos).Magnitude < stepDist0 - 10 then
                     local out0 = Vector3.new(hrp0.Position.X - bodyPos.X, 0, hrp0.Position.Z - bodyPos.Z)
                     if out0.Magnitude < 0.4 then out0 = Vector3.new(0, 0, 1) else out0 = out0.Unit end
                     local rt0 = Vector3.new(-out0.Z, 0, out0.X)
                     local bestOut, bestCost = out0, 1e9
                     for _, cd in ipairs({ out0, (out0 + rt0).Unit, (out0 - rt0).Unit, rt0, -rt0 }) do
-                        local fl30 = rayFloor(bodyPos + cd * 30 + Vector3.new(0, 40, 0), -100, soulNavEx)
-                        local fl60 = rayFloor(bodyPos + cd * 56 + Vector3.new(0, 40, 0), -100, soulNavEx)
-                        local wHit = sphereCollidable(bodyPos + Vector3.new(0, 3, 0), cd * 56, 1.2, soulNavEx)
+                        local fl30 = rayFloor(bodyPos + cd * 34 + Vector3.new(0, 40, 0), -100, soulNavEx)
+                        local fl60 = rayFloor(bodyPos + cd * stepDist0 + Vector3.new(0, 40, 0), -100, soulNavEx)
+                        local wHit = sphereCollidable(bodyPos + Vector3.new(0, 3, 0), cd * stepDist0, 1.2, soulNavEx)
                         if fl30 and fl60 and fl30.Material ~= Enum.Material.Water and fl60.Material ~= Enum.Material.Water then
                             local dyMax = math.max(math.abs(fl30.Position.Y - bodyPos.Y), math.abs(fl60.Position.Y - bodyPos.Y))
                             local cost = dyMax + (wHit and 80 or 0)
                             if cost < bestCost then bestCost = cost; bestOut = cd end
                         end
                     end
-                    local standSpot = clampToTether(Vector3.new(bodyPos.X + bestOut.X * 56, bodyPos.Y, bodyPos.Z + bestOut.Z * 56))
-                    local stEnd = os.clock() + 2.8
+                    local standSpot = clampToTether(Vector3.new(bodyPos.X + bestOut.X * stepDist0, bodyPos.Y, bodyPos.Z + bestOut.Z * stepDist0))
+                    local stEnd = os.clock() + 3.2
                     while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() < stEnd do
                         local _, hmI, rI = getChar()
-                        if not hmI or not rI or (rI.Position - bodyPos).Magnitude >= 50 then break end
+                        if not hmI or not rI or (rI.Position - bodyPos).Magnitude >= stepDist0 - 6 then break end
                         hmI.WalkSpeed = math.max(hmI.WalkSpeed, 44)
                         hmI:MoveTo(standSpot)
                         task.wait(0.08)
