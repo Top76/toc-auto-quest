@@ -17453,6 +17453,7 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
             end
         elseif kind == "trial" and type(payload) == "table" then
             state._furnaceHolding = nil
+            state._activeSoulBeast = nil
             state._activeSoulTrial = {
                 id = payload.id,
                 body = typeof(payload.body) == "Vector3" and payload.body or nil,
@@ -17460,6 +17461,7 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
             }
         elseif kind == "trialEnd" then
             state._activeSoulTrial = nil
+            state._activeSoulBeast = nil
             if state._furnaceHolding ~= nil then
                 state._furnaceHolding = nil
                 if R.SoulCultRequest then
@@ -17537,6 +17539,28 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
             end
         elseif kind == "courtMark" then
             state._courtToken = (state._courtToken or 0) + 1
+        elseif kind == "beast" and type(payload) == "table" and typeof(payload.pos) == "Vector3" then
+            local prevB = state._activeSoulBeast
+            state._activeSoulBeast = {
+                pos = payload.pos,
+                touches = tonumber(payload.touches) or 0,
+                hits = tonumber(payload.hits) or 0,
+                endsAt = tonumber(payload.endsAt) or (workspace:GetServerTimeNow() + 120),
+                chargeUntil = (prevB and prevB.chargeUntil) or 0,
+                chargeFrom = (prevB and prevB.chargeFrom) or payload.pos,
+            }
+        elseif kind == "beastWind" then
+            if state._activeSoulBeast then
+                state._activeSoulBeast.chargeUntil = os.clock() + 1.85
+                state._activeSoulBeast.chargeFrom = state._activeSoulBeast.pos
+            else
+                state._activeSoulBeast = { pos = nil, touches = 0, hits = 0, endsAt = workspace:GetServerTimeNow() + 120, chargeUntil = os.clock() + 1.85 }
+            end
+        elseif kind == "beastTouch" then
+            if state._activeSoulBeast then
+                state._activeSoulBeast.touches = tonumber(type(payload) == "table" and payload.touches) or ((state._activeSoulBeast.touches or 0) + 1)
+                state._activeSoulBeast.chargeUntil = 0
+            end
         elseif (kind == "furnace" or kind == "Furnace") and type(payload) == "table" then
             if state.autoSoulCultivation and R.SoulCultRequest then
                 local heatV = tonumber(payload.heat or payload.pos or payload.value or 0.5) or 0.5
@@ -17562,8 +17586,37 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
     end))
 end
 
-local SOUL_TALENT_PRIORITY = { "Ferryman", "KeenEars", "QuickReturn", "LongCord", "EyeSeeker", "SteadyHeart", "StillSea" }
+local SOUL_TALENT_PRIORITY = { "Ferryman", "KeenEars", "QuickReturn", "EyeSeeker", "SteadyHeart", "LongCord", "StillSea" }
 local SOUL_OPEN_PLAIN = Vector3.new(-1290, 101, 20)
+local SOUL_UPGRADE_COSTS = { 500, 750, 1700, 2500, 7000, 11000, 17000, 24000, 120000, 240000 }
+local SOUL_UPGRADE_TRACKS = { "QiFlow", "PhysiqueFlow", "RootedBody" }
+
+local function areAllSoulUpgradesMaxed()
+    for _, tr in ipairs(SOUL_UPGRADE_TRACKS) do
+        if (tonumber(lp:GetAttribute("SoulUpgrade" .. tr)) or 0) < 10 then return false end
+    end
+    return true
+end
+
+local function getNextSoulUpgradeBuy(essNow)
+    local bestTr, bestCost = nil, math.huge
+    for _, tr in ipairs(SOUL_UPGRADE_TRACKS) do
+        local lv = tonumber(lp:GetAttribute("SoulUpgrade" .. tr)) or 0
+        if lv < 10 then
+            local cost = SOUL_UPGRADE_COSTS[lv + 1] or math.huge
+            if essNow >= cost and cost < bestCost then
+                bestCost = cost
+                bestTr = tr
+            end
+        end
+    end
+    return bestTr, bestCost
+end
+
+local function needsMoreSoulEssence(soulStage, ess, cap)
+    if soulStage < 6 then return cap <= 0 or ess < cap end
+    return not areAllSoulUpgradesMaxed()
+end
 
 local function isSoulDiveSupported()
     if state._soulDiveUnsupported then return false end
@@ -17744,7 +17797,8 @@ end
 isSoulNightWorkReady = function()
     if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked") ~= true then return false end
     if lp:GetAttribute("InFallenRift") == true then return false end
-    if lp:GetAttribute("SoulTrial") == "SeveredCord" or lp:GetAttribute("SoulTrial") == "SoulFurnace" or lp:GetAttribute("SoulTrial") == "TenCourts" then return true end
+    local curTrial = tostring(lp:GetAttribute("SoulTrial") or "")
+    if curTrial == "SeveredCord" or curTrial == "SoulFurnace" or curTrial == "TenCourts" or curTrial == "BeastAwakening" then return true end
     if getUnspentSoulTalentPoints() > 0 then return true end
     local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
@@ -17752,9 +17806,11 @@ isSoulNightWorkReady = function()
     local nowSrv = workspace:GetServerTimeNow()
     local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
     local projReady = (lp:GetAttribute("SoulProjected") == true) or (nowSrv >= readyAt and os.clock() >= (state._soulNightCooldownUntil or 0))
-    if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3 or soulStage == 4) then return projReady end
-    if soulStage >= 5 and hasActiveSoulGaze() then return true end
-    if soulStage >= 3 and (cap <= 0 or ess < cap) and isSoulDiveSupported() then
+    if soulStage >= 6 and getNextSoulUpgradeBuy(ess) ~= nil then return true end
+    if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3 or soulStage == 4 or soulStage == 5) then return projReady end
+    local needEss = needsMoreSoulEssence(soulStage, ess, cap)
+    if soulStage >= 5 and needEss and hasActiveSoulGaze() then return true end
+    if soulStage >= 3 and needEss and isSoulDiveSupported() then
         local diveReadyAt = tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0
         if nowSrv >= diveReadyAt and os.clock() >= (state._nextSoulDiveAt or 0) then return true end
     end
@@ -17762,12 +17818,76 @@ isSoulNightWorkReady = function()
     local pendE = state._pendingBossEchoPos
     local hasPendEcho = (pendE ~= nil and os.clock() < (pendE.exp or 0))
     local safeDayEchoWindow = (clkH >= 5.0 and clkH < getSafeDayEchoEnd(hasPendEcho and pendE.major))
-    if soulStage >= 2 and (cap <= 0 or ess < cap) and projReady and safeDayEchoWindow and (findNearestLiveSoulEcho() ~= nil or hasPendEcho) then
+    if soulStage >= 2 and needEss and projReady and safeDayEchoWindow and (findNearestLiveSoulEcho() ~= nil or hasPendEcho) then
         return true
     end
     if not isSoulNightNow() then return false end
-    if cap > 0 and ess >= cap then return false end
+    if not needEss then return false end
     return projReady
+end
+
+local function runBeastAwakeningTrial()
+    state.statusText = "Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."
+    local bEnd = os.clock() + 126
+    local navExB = buildNavExcludes()
+    local dodgeSide = 1
+    local lastWindAt = 0
+    task.wait(1.35)
+    while state.running and (tostring(lp:GetAttribute("SoulTrial") or "") == "BeastAwakening" or (state._activeSoulTrial and state._activeSoulTrial.id == "BeastAwakening")) and os.clock() < bEnd do
+        touchLoopBeat()
+        local _, hum, hrp = getChar()
+        if not hum or not hrp then task.wait(0.1) continue end
+        local b = state._activeSoulBeast
+        local bPos = (b and typeof(b.pos) == "Vector3") and b.pos or nil
+        if not bPos then
+            local locF = workspace:FindFirstChild("SoulTrialsLocal")
+            local bs = locF and locF:FindFirstChild("BeastSpirit")
+            if bs and bs:IsA("BasePart") then bPos = bs.Position end
+        end
+        local bodyP = findMySoulBodyPos()
+        if bPos then
+            local nowB = os.clock()
+            local dodging = (b and nowB < (b.chargeUntil or 0))
+            local toB = bPos - hrp.Position
+            local distB = toB.Magnitude
+            local flatB = Vector3.new(toB.X, 0, toB.Z)
+            local dirB = flatB.Magnitude > 0.2 and flatB.Unit or Vector3.new(1, 0, 0)
+            local goalP = bPos
+            if dodging then
+                if nowB - lastWindAt > 1.2 then dodgeSide = -dodgeSide; lastWindAt = nowB end
+                local perp = Vector3.new(-dirB.Z * dodgeSide, 0, dirB.X * dodgeSide)
+                goalP = hrp.Position + perp * 26 + Vector3.new(0, distB < 24 and 18 or 2, 0)
+                state.statusText = string.format("Beast Awakening: Dodging Charge (%d/5 touched)...", b and b.touches or 0)
+            else
+                state.statusText = string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...", b and b.touches or 0)
+            end
+            if bodyP and (goalP - bodyP).Magnitude < 18 then
+                local outB = Vector3.new(goalP.X - bodyP.X, 0, goalP.Z - bodyP.Z)
+                outB = outB.Magnitude > 0.2 and outB.Unit or Vector3.new(1, 0, 0)
+                goalP = Vector3.new(bodyP.X + outB.X * 24, goalP.Y, bodyP.Z + outB.Z * 24)
+            end
+            local dv = goalP - hrp.Position
+            local needFlyB = state.autoFlight and (dodging and distB < 24 or dv.Magnitude > 26 or math.abs(dv.Y) > 6 or sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(dv.Magnitude, 24), 1.2, navExB) ~= nil)
+            if needFlyB then
+                if not isFlyingNow() then pcall(ensureFlight, true) end
+                if isFlyingNow() then
+                    setCombatAirAim(dv.Magnitude > 0.3 and dv.Unit or nil)
+                    stepCombatAirSteer(hrp, hum, goalP, 3.5, navExB, 46)
+                else
+                    hum.WalkSpeed = math.max(hum.WalkSpeed, 48)
+                    hum:MoveTo(goalP)
+                end
+            else
+                setCombatAirAim(nil)
+                if isFlyingNow() then pcall(ensureFlight, false) end
+                hum.WalkSpeed = math.max(hum.WalkSpeed, 48)
+                hum:MoveTo(goalP)
+            end
+        end
+        task.wait(0.05)
+    end
+    setCombatAirAim(nil)
+    if isFlyingNow() then pcall(ensureFlight, false) end
 end
 
 local function runSoulCultivationCycle(allowWhenPaused)
@@ -17795,6 +17915,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
             touchLoopBeat()
             task.wait(0.2)
         end
+        return true
+    elseif activeTrialAttr == "BeastAwakening" then
+        runBeastAwakeningTrial()
         return true
     elseif activeTrialAttr ~= "" then
         return false
@@ -17835,35 +17958,74 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or tonumber(snap.essence) or 0
+    local needMoreEss = needsMoreSoulEssence(soulStage, ess, cap)
 
-    -- 0B. Stage 5+: Stand inside Xuanmu's Gaze circle (radius 40) for rapid Soul Essence!
-    if soulStage >= 5 and hasActiveSoulGaze()
+    -- 0B. Stage 5+: Project Soul into Xuanmu's Gaze circle (radius 40) for rapid Soul Essence!
+    if soulStage >= 5 and needMoreEss and hasActiveSoulGaze()
         and (allowWhenPaused or state.soulOnlyFocusMode or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
         local gz = state._activeSoulGaze
         if gz and typeof(gz.pos) == "Vector3" then
             equipBestGearSet("Soul", false)
-            leaveStation()
-            state.statusText = "Soul Cultivation: Standing in Xuanmu's Gaze..."
-            if travelTo(gz.pos + Vector3.new(0, 1.5, 0), function()
-                return not state.running or (not allowWhenPaused and not state.autoQuest) or not hasActiveSoulGaze()
-            end) then
-                local gzDead = os.clock() + 125
-                while state.running and (allowWhenPaused or state.autoQuest) and hasActiveSoulGaze() and os.clock() < gzDead do
-                    touchLoopBeat()
-                    if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then break end
-                    local _, _, gHrp = getChar()
-                    if gHrp and (gHrp.Position - gz.pos).Magnitude > math.max(12, (gz.radius or 40) - 8) then
-                        travelTo(gz.pos + Vector3.new(0, 1.5, 0), function() return not state.running or not hasActiveSoulGaze() end)
+            if isInSmithyNow() then ensureSmithyState(false) end
+            if isInCaveNow() then ensureCaveState(false) end
+            local bodyAnchorG = gz.pos + Vector3.new(28, 1.5, 0)
+            local projGazeOk = (lp:GetAttribute("SoulProjected") == true)
+            if not projGazeOk then
+                state.statusText = "Soul Cultivation: Moving to Xuanmu's Gaze..."
+                if travelTo(bodyAnchorG, function()
+                    return not state.running or (not allowWhenPaused and not state.autoQuest) or not hasActiveSoulGaze()
+                end) then
+                    if R.SoulRequest and workspace:GetServerTimeNow() >= (tonumber(lp:GetAttribute("SoulReadyAt")) or 0) then
+                        local cG, hG = getChar()
+                        if cG and hG and not isActivelyTraining() then
+                            if isFlyingNow() then pcall(ensureFlight, false) end
+                            local tG = cG:FindFirstChild("Qi Gathering") or lp.Backpack:FindFirstChild("Qi Gathering")
+                            if tG then
+                                if tG.Parent ~= cG then pcall(function() hG:EquipTool(tG) end) end
+                                pcall(function() tG:Activate() end)
+                                local wtG = os.clock()
+                                while os.clock() - wtG < 2.2 and not isActivelyTraining() and state.running do task.wait(0.1) end
+                            end
+                        end
+                        if isActivelyTraining() then
+                            unpackRemoteOk(safeInvoke(R.SoulRequest, 5.5, "Project"))
+                            local wtP = os.clock()
+                            while os.clock() - wtP < 2.5 and lp:GetAttribute("SoulProjected") ~= true and state.running do task.wait(0.08) end
+                            if lp:GetAttribute("SoulProjected") == true then task.wait(1.45); projGazeOk = true end
+                        end
                     end
-                    task.wait(0.4)
                 end
-                didAny = true
             end
+            local gzDead = os.clock() + 125
+            while state.running and (allowWhenPaused or state.autoQuest) and hasActiveSoulGaze() and os.clock() < gzDead do
+                touchLoopBeat()
+                if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then break end
+                local _, gHum, gHrp = getChar()
+                local gBody = findMySoulBodyPos()
+                if gHrp and gHum then
+                    local flatG = Vector3.new(gHrp.Position.X - gz.pos.X, 0, gHrp.Position.Z - gz.pos.Z).Magnitude
+                    if flatG > math.max(10, (gz.radius or 40) - 10) then
+                        state.statusText = "Soul Cultivation: Entering Xuanmu's Gaze..."
+                        local tgtG = gz.pos + Vector3.new(0, 1.5, 0)
+                        if gBody and (tgtG - gBody).Magnitude < 18 then tgtG = gz.pos + Vector3.new(-14, 1.5, 0) end
+                        travelTo(tgtG, function() return not state.running or not hasActiveSoulGaze() end)
+                    else
+                        if isFlyingNow() then pcall(ensureFlight, false) end
+                        state.statusText = string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0)
+                    end
+                end
+                task.wait(0.35)
+            end
+            if lp:GetAttribute("SoulProjected") == true and not isSoulNightNow() then
+                returnSoulToBody(nil)
+            end
+            didAny = true
         end
     end
 
-    -- 1. Nighttime Soul Projection (Devour-first when Rep<=0) + Early-Daytime Stage 2+ Boss Echo Harvesting (05:00-13:50 only!)
-    local needMoreEss = (cap <= 0 or ess < cap)
+    -- 1. Nighttime Soul Projection (Devour-first when Rep<=0) + Daytime Stage 2+ Boss Echo Harvesting
+    ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
+    needMoreEss = needsMoreSoulEssence(soulStage, ess, cap)
     local clkNowS = getSoulClockHour()
     local safeDayEchoWin = (clkNowS >= 5.0 and clkNowS < getSafeDayEchoEnd(hasPendNow and pendNow.major))
     local liveEcho = (soulStage >= 2 and needMoreEss and safeDayEchoWin) and (findNearestLiveSoulEcho() or (hasPendNow and pendNow or nil)) or nil
@@ -18353,6 +18515,21 @@ local function runSoulCultivationCycle(allowWhenPaused)
                                 qSpot._nearAt = qSpot._nearAt or os.clock()
                                 if os.clock() - qSpot._nearAt >= 2.8 then qSpot.visited = true end
                             end
+                        elseif soulStage >= 5 and hasActiveSoulGaze() then
+                            local gzN = state._activeSoulGaze
+                            if gzN and typeof(gzN.pos) == "Vector3" and (not bodyPos or (gzN.pos - bodyPos).Magnitude <= tether) then
+                                local dGz = Vector3.new(hrp.Position.X - gzN.pos.X, 0, hrp.Position.Z - gzN.pos.Z).Magnitude
+                                if dGz > math.max(10, (gzN.radius or 40) - 10) then
+                                    activeStep = true
+                                    state.statusText = "Soul Cultivation: Flying to Xuanmu's Gaze..."
+                                    moveSoulToward(gzN.pos + Vector3.new(0, 1.5, 0), true, "echo")
+                                else
+                                    if isFlyingNow() then pcall(ensureFlight, false) end
+                                    state.statusText = string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0)
+                                end
+                            else
+                                activeStep = holdSafeRing(hrp, hum)
+                            end
                         else
                             activeStep = holdSafeRing(hrp, hum)
                         end
@@ -18371,15 +18548,21 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
     end
 
-    -- 2. Buy Permanent Soul Upgrades ONLY at Stage 6 (or overflow) so Stage 1..6 breakthroughs aren't delayed!
+    -- 2. Buy Permanent Soul Upgrades ONLY at Stage 6 (rate-limit safe 1.15s spacing) until all 3 tracks hit Lv 10/10!
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
-    if soulStage >= 6 and ess >= 500 then
-        for _, trackId in ipairs({"QiFlow", "PhysiqueFlow", "RootedBody"}) do
-            local uOk, uRes = safeInvoke(R.SoulCultRequest, 4.5, "BuyUpgrade", trackId)
+    if soulStage >= 6 then
+        for _ = 1, 8 do
+            ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
+            local trId = getNextSoulUpgradeBuy(ess)
+            if not trId then break end
+            local uOk, uRes = safeInvoke(R.SoulCultRequest, 4.5, "BuyUpgrade", trId)
             if uOk and (uRes == true or (type(uRes) == "table" and uRes.ok ~= false)) then
                 didAny = true
-                state.statusText = "Soul Upgrade: " .. trackId
-                task.wait(0.2)
+                local newLv = (tonumber(lp:GetAttribute("SoulUpgrade" .. trId)) or 0)
+                state.statusText = string.format("Soul Upgrade: %s (Lv %d/10)", trId, newLv)
+                task.wait(1.15)
+            else
+                break
             end
         end
     end
@@ -18411,10 +18594,10 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
     end
 
-    -- 4. Safe Soul Breakthrough: Auto-solve Stage 1->2 (SeveredCord), Stage 3->4 (SoulFurnace) & Stage 4->5 (TenCourts); pause safely on Stage 2->3 / 5->6!
+    -- 4. Safe Soul Breakthrough: Auto-solve Stage 1->2 (SeveredCord), 3->4 (SoulFurnace), 4->5 (TenCourts) & 5->6 (BeastAwakening); pause safely only on Stage 2->3 (MirrorOfMemories)!
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
     if cap > 0 and ess >= cap and soulStage < 6 then
-        if soulStage == 1 or soulStage == 3 or soulStage == 4 then
+        if soulStage == 1 or soulStage == 3 or soulStage == 4 or soulStage == 5 then
             local btReadyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
             if lp:GetAttribute("SoulProjected") ~= true and workspace:GetServerTimeNow() < btReadyAt then
                 state.statusText = string.format("Soul Breakthrough: Settling (%ds)...", math.ceil(btReadyAt - workspace:GetServerTimeNow()))
@@ -18464,6 +18647,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         touchLoopBeat()
                         task.wait(0.2)
                     end
+                elseif tName == "BeastAwakening" then
+                    runBeastAwakeningTrial()
                 end
             elseif bOk and bRes == false and bMsg then
                 state.statusText = "Soul Breakthrough: " .. tostring(bMsg)
@@ -18483,6 +18668,8 @@ do
         gEnv.isSoulNightNow = isSoulNightNow
         gEnv.getSoulClockHour = getSoulClockHour
         gEnv.SOUL_OPEN_PLAIN = SOUL_OPEN_PLAIN
+        gEnv.needsMoreSoulEssence = needsMoreSoulEssence
+        gEnv.areAllSoulUpgradesMaxed = areAllSoulUpgradesMaxed
         gEnv.isSoulNightWorkReady = isSoulNightWorkReady
         gEnv.runGhostMarketBuyer = runGhostMarketBuyer
         gEnv.runWinterFortuneCycle = runWinterFortuneCycle
@@ -20030,9 +20217,12 @@ local function startMainLoop()
                         if gD then pcall(gD, "SYS", "LUA_ERR", { msg = tostring(errSc), status = "runSoulCultivationCycle" }) end
                     end
                     task.wait(0.25)
-                elseif sCap > 0 and sEss >= sCap and sStage ~= 1 and sStage ~= 3 and sStage ~= 4 and sStage < 6 then
-                    state.statusText = string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!", sStage, sStage + 1)
+                elseif sCap > 0 and sEss >= sCap and sStage == 2 then
+                    state.statusText = "Soul Breakthrough Ready (Stage 2->3): Waiting manual Mirror trial!"
                     task.wait(1.5)
+                elseif sStage >= 6 and gS and gS.areAllSoulUpgradesMaxed and gS.areAllSoulUpgradesMaxed() then
+                    state.statusText = string.format("Soul-Only: STAGE 6 + ALL UPGRADES MAXED 10/10! (%d Ess)", sEss)
+                    task.wait(2.0)
                 else
                     local clkNow = (gS and gS.getSoulClockHour and gS.getSoulClockHour()) or 12
                     local didEchoBoss = false
@@ -20041,7 +20231,8 @@ local function startMainLoop()
                     local echoCut = hasQR and 16.3 or 15.6
                     local pendE = state._pendingBossEchoPos
                     local hasPendE = (pendE ~= nil and os.clock() < (pendE.exp or 0))
-                    if sStage >= 2 and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 65 and not hasPendE and (sStage < 6 or sEss < sCap) and not isInTrialOrBreakthrough() then
+                    local needMoreS = (gS and gS.needsMoreSoulEssence) and gS.needsMoreSoulEssence(sStage, sEss, sCap) or (sStage < 6 or sEss < sCap)
+                    if sStage >= 2 and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 65 and not hasPendE and needMoreS and not isInTrialOrBreakthrough() then
                         local okE, resE = pcall(runSoulEchoBossHunt)
                         didEchoBoss = (okE and resE == true)
                     end

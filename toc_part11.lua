@@ -740,8 +740,10 @@ state._soulEchoMap[payload.id]=nil
 end
 elseif kind=="trial"and type(payload)=="table"then
 state._furnaceHolding=nil
+state._activeSoulBeast=nil
 state._activeSoulTrial={id=payload.id,body=typeof(payload.body)=="Vector3"and payload.body or nil,startedAt=os.clock(),}elseif kind=="trialEnd"then
 state._activeSoulTrial=nil
+state._activeSoulBeast=nil
 if state._furnaceHolding~=nil then
 state._furnaceHolding=nil
 if R.SoulCultRequest then
@@ -783,6 +785,17 @@ end)end
 end
 elseif kind=="courtMark"then
 state._courtToken=(state._courtToken or 0)+1
+elseif kind=="beast"and type(payload)=="table"and typeof(payload.pos)=="Vector3"then local prevB=state._activeSoulBeast
+state._activeSoulBeast={pos=payload.pos,touches=tonumber(payload.touches)or 0,hits=tonumber(payload.hits)or 0,endsAt=tonumber(payload.endsAt)or(workspace:GetServerTimeNow()+120),chargeUntil=(prevB and prevB.chargeUntil)or 0,chargeFrom=(prevB and prevB.chargeFrom)or payload.pos,}elseif kind=="beastWind"then
+if state._activeSoulBeast then
+state._activeSoulBeast.chargeUntil=os.clock()+1.85
+state._activeSoulBeast.chargeFrom=state._activeSoulBeast.pos
+else
+state._activeSoulBeast={pos=nil,touches=0,hits=0,endsAt=workspace:GetServerTimeNow()+120,chargeUntil=os.clock()+1.85}end
+elseif kind=="beastTouch"then
+if state._activeSoulBeast then
+state._activeSoulBeast.touches=tonumber(type(payload)=="table"and payload.touches)or((state._activeSoulBeast.touches or 0)+1)state._activeSoulBeast.chargeUntil=0
+end
 elseif(kind=="furnace"or kind=="Furnace")and type(payload)=="table"then
 if state.autoSoulCultivation and R.SoulCultRequest then local heatV=tonumber(payload.heat or payload.pos or payload.value or 0.5)or 0.5 local lowV=tonumber(payload.low)local highV=tonumber(payload.high)local midV=(lowV and highV)and((lowV+highV)*0.5)or(tonumber(payload.center or payload.target or 0.5)or 0.5)local wantHold=state._furnaceHolding
 if wantHold==nil then
@@ -797,7 +810,28 @@ task.spawn(function()pcall(function()R.SoulCultRequest:InvokeServer("FurnaceHold
 end
 end
 end))end
-local SOUL_TALENT_PRIORITY={"Ferryman","KeenEars","QuickReturn","LongCord","EyeSeeker","SteadyHeart","StillSea"}
+local SOUL_TALENT_PRIORITY={"Ferryman","KeenEars","QuickReturn","EyeSeeker","SteadyHeart","LongCord","StillSea"}
 local SOUL_OPEN_PLAIN=Vector3.new(-1290,101,20)
-E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.ensurePathWeaponReady,E.gatherSpiritWood,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getUnspentSoulTalentPoints,E.hasUrgentUpdate1Work=SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,ensurePathWeaponReady,gatherSpiritWood,getFallenRiftClockInfo,getForgeMatDeficits,getUnspentSoulTalentPoints,hasUrgentUpdate1Work
-E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.stepSoulProjection=isFallenRiftOpenNow,isSoulNightWorkReady,runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer,runSoulEchoBossHunt,runWinterFortuneCycle,stepSoulProjection
+local SOUL_UPGRADE_COSTS={500,750,1700,2500,7000,11000,17000,24000,120000,240000}
+local SOUL_UPGRADE_TRACKS={"QiFlow","PhysiqueFlow","RootedBody"}
+local function areAllSoulUpgradesMaxed()for _,tr in ipairs(SOUL_UPGRADE_TRACKS)do
+if(tonumber(lp:GetAttribute("SoulUpgrade"..tr))or 0)<10 then return false end
+end
+return true
+end
+local function getNextSoulUpgradeBuy(essNow)local bestTr,bestCost=nil,math.huge
+for _,tr in ipairs(SOUL_UPGRADE_TRACKS)do local lv=tonumber(lp:GetAttribute("SoulUpgrade"..tr))or 0
+if lv<10 then local cost=SOUL_UPGRADE_COSTS[lv+1]or math.huge
+if essNow>=cost and cost<bestCost then
+bestCost=cost
+bestTr=tr
+end
+end
+end
+return bestTr,bestCost
+end
+local function needsMoreSoulEssence(soulStage,ess,cap)if soulStage<6 then return cap<=0 or ess<cap end
+return not areAllSoulUpgradesMaxed()end
+E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.areAllSoulUpgradesMaxed,E.ensurePathWeaponReady,E.gatherSpiritWood,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getNextSoulUpgradeBuy=SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,areAllSoulUpgradesMaxed,ensurePathWeaponReady,gatherSpiritWood,getFallenRiftClockInfo,getForgeMatDeficits,getNextSoulUpgradeBuy
+E.getUnspentSoulTalentPoints,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runGhostMarketBuyer=getUnspentSoulTalentPoints,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,needsMoreSoulEssence,runFallenRiftCycle,runForgeMatGatherCycle,runGhostMarketBuyer
+E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.stepSoulProjection=runSoulEchoBossHunt,runWinterFortuneCycle,stepSoulProjection
