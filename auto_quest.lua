@@ -14207,7 +14207,17 @@ local function fightMobs(obj, stopCond, questId)
                     elseif not mobIsDragon and now - lastAirSeenAt > 2.5 then
                         airLocked = false
                     end
-                    local airHover = (mobIsDragon or aerialKite or airLocked or mobAirNow) and canHoverFlight
+                    local nearGateVeil = nil
+                    for _, vPos in ipairs(getSectGateVeils()) do
+                        local hMobG = Vector2.new(mHrp.Position.X - vPos.X, mHrp.Position.Z - vPos.Z).Magnitude
+                        if hMobG < 28 and math.abs(mHrp.Position.Y - vPos.Y) < 24 then
+                            nearGateVeil = vPos
+                            break
+                        end
+                    end
+                    local gateAirKite = (nearGateVeil ~= nil and canHoverFlight)
+                    local effAerialKite = aerialKite or gateAirKite
+                    local airHover = (mobIsDragon or effAerialKite or airLocked or mobAirNow) and canHoverFlight
                     lastLoopAirHover = airHover
 
                     if dangerous and not parryActive and not airHover then
@@ -14226,6 +14236,7 @@ local function fightMobs(obj, stopCond, questId)
                             castSkillFast("VoidStep", evadeTarget)
                         end
                         local safePt = safeCombatGroundPos(hrp.Position, evadeTarget, gEx, {char, mob})
+                        if safePt then safePt = adjustTargetAvoidSectGates(hrp.Position, safePt, false) end
                         if safePt and not hrp.Anchored then
                             hrp.AssemblyLinearVelocity = Vector3.zero
                             hrp.CFrame = CFrame.lookAt(safePt, Vector3.new(mHrp.Position.X, safePt.Y, mHrp.Position.Z))
@@ -14257,21 +14268,27 @@ local function fightMobs(obj, stopCond, questId)
                             end
                         end
                         local desired
-                        if aerialKite then
+                        if effAerialKite then
                             local orbitAng = now * 0.65
-                            local hoverRad = (mobIdStr == "AscendantBoundHeart") and 34 or 46
-                            desired = mHrp.Position + Vector3.new(math.cos(orbitAng) * hoverRad, 28, math.sin(orbitAng) * hoverRad)
+                            local hoverRad = gateAirKite and 30 or ((mobIdStr == "AscendantBoundHeart") and 34 or 46)
+                            local hoverY = nearGateVeil and math.max(mHrp.Position.Y + 26, nearGateVeil.Y + 24) or (mHrp.Position.Y + 28)
+                            desired = Vector3.new(mHrp.Position.X + math.cos(orbitAng) * hoverRad, hoverY, mHrp.Position.Z + math.sin(orbitAng) * hoverRad)
+                        elseif nearGateVeil then
+                            -- Ground fallback when flight unavailable: stand >= 28 studs outside MountainGate.Veil and lure boss out with ranged skills!
+                            local outV = Vector3.new(hrp.Position.X - nearGateVeil.X, 0, hrp.Position.Z - nearGateVeil.Z)
+                            if outV.Magnitude < 0.2 then outV = Vector3.new(0, 0, 1) else outV = outV.Unit end
+                            desired = Vector3.new(nearGateVeil.X + outV.X * 30, mHrp.Position.Y, nearGateVeil.Z + outV.Z * 30)
                         elseif mobIsDragon then
                             desired = mHrp.Position
                         else
                             desired = (mHrp.CFrame * CFrame.new(0, 0, meleeDist)).Position
                         end
-                        if not airHover and not mobIsDragon and sphereCollidable(mHrp.Position + Vector3.new(0, 1.5, 0), desired - mHrp.Position, 0.85, gEx) then
+                        if not airHover and not mobIsDragon and not nearGateVeil and sphereCollidable(mHrp.Position + Vector3.new(0, 1.5, 0), desired - mHrp.Position, 0.85, gEx) then
                             desired = pickClearApproachPos(mHrp.Position, meleeDist, nil, nil, -mHrp.CFrame.LookVector)
                         end
                         local fl = (not airHover) and rayFloor(Vector3.new(desired.X, math.max(mHrp.Position.Y, hrp.Position.Y) + 8, desired.Z), -28, gEx) or nil
-                        local targetY = aerialKite and desired.Y or (airHover and mHrp.Position.Y or (fl and math.max(mHrp.Position.Y, fl.Position.Y + 3) or mHrp.Position.Y))
-                        local pos = Vector3.new(desired.X, targetY, desired.Z)
+                        local targetY = effAerialKite and desired.Y or (airHover and mHrp.Position.Y or (fl and math.max(mHrp.Position.Y, fl.Position.Y + 3) or mHrp.Position.Y))
+                        local pos = adjustTargetAvoidSectGates(hrp.Position, Vector3.new(desired.X, targetY, desired.Z), airHover)
                         local distToBoss = Vector2.new(mHrp.Position.X - hrp.Position.X, mHrp.Position.Z - hrp.Position.Z).Magnitude
                         local distToPos = (hrp.Position - pos).Magnitude
                         local aimV = mHrp.Position - hrp.Position
@@ -14308,11 +14325,11 @@ local function fightMobs(obj, stopCond, questId)
                                 end
                             elseif isFlyingNow() then
                                 local toPosV = pos - hrp.Position
-                                local steerAim = (aerialKite and toPosV.Magnitude > 9.0) and toPosV.Unit or (distToMob3D > 0.5 and aimV.Unit or nil)
+                                local steerAim = (effAerialKite and toPosV.Magnitude > 9.0) and toPosV.Unit or (distToMob3D > 0.5 and aimV.Unit or nil)
                                 setCombatAirAim(steerAim)
-                                stepCombatAirSteer(hrp, hum, pos, aerialKite and 14 or meleeDist, gEx, aerialKite and 60 or nil)
-                                if aerialKite then
-                                    -- Hover-kite meta (0-damage aerial melt): laser-aimed Awakened FloatingSword volleys + HeavenlyThunder & ranged skills from +28 studs above!
+                                stepCombatAirSteer(hrp, hum, pos, effAerialKite and 14 or meleeDist, gEx, effAerialKite and 60 or nil)
+                                if effAerialKite then
+                                    -- Hover-kite meta (0-damage aerial melt / MountainGate-safe high air): laser-aimed Awakened FloatingSword volleys + ranged skills!
                                     if distToMob3D <= 105 then
                                         engaged = true
                                         ensureFloatingSwordForm(false)
@@ -14324,7 +14341,7 @@ local function fightMobs(obj, stopCond, questId)
                                         end
                                         fireSwordManifestVolley(now, mHrp, atkSt)
                                         if not bossBlocking and lp:GetAttribute("IsFlightBoosting") ~= true then
-                                            tryRangedPoke(hrp, mHrp, now, 0.35, true, false)
+                                            tryRangedPoke(hrp, mHrp, now, 0.35, true, not bossFight)
                                         end
                                     end
                                 elseif lp:GetAttribute("IsFlightBoosting") ~= true then
@@ -14376,6 +14393,19 @@ local function fightMobs(obj, stopCond, questId)
                                         return false
                                     end
                                 end
+                            end
+                        elseif nearGateVeil then
+                            -- Ground fallback: stay safely outside MountainGate.Veil and poke to lure boss out!
+                            setCombatAirAim(nil)
+                            if isFlyingNow() then ensureFlight(false) end
+                            if distToPos > 4 then
+                                if not isFlightBusyOrResidual(hum, hrp) and math.abs(hum.WalkSpeed - 38) > 0.1 then hum.WalkSpeed = 38 end
+                                hum:MoveTo(pos)
+                            end
+                            if not bossBlocking and distToMob3D <= 108 then
+                                engaged = true
+                                fireSwordManifestVolley(now, mHrp, atkSt)
+                                tryRangedPoke(hrp, mHrp, now, 0.35, true, not bossFight)
                             end
                         elseif distToBoss > meleeDist + 7 or vertGap > 10 or distToBoss < mobRad * 0.85 then
                             setCombatAirAim(nil)

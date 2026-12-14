@@ -7010,10 +7010,10 @@ end)()
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local BOSS_MAX_HP_RATIO,CAVE_ENTRANCE_POS,R,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes=E.BOSS_MAX_HP_RATIO,E.CAVE_ENTRANCE_POS,E.R,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes
-local canEntryBreakthrough,castSkill,castSkillFast,classifyTitleTarget,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual=E.canEntryBreakthrough,E.castSkill,E.castSkillFast,E.classifyTitleTarget,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual
-local equipBestRoots,evadeLethalBossIfNeeded,findMatchingMob,fireSwordManifestVolley,gatherHerbs,getBreakthroughInfoCached,getChar,getCombatGroundExclude,getFlightSkillId,getMobPos=E.equipBestRoots,E.evadeLethalBossIfNeeded,E.findMatchingMob,E.fireSwordManifestVolley,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getFlightSkillId,E.getMobPos
-local getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isBossMob,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossMob,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
+local BOSS_MAX_HP_RATIO,CAVE_ENTRANCE_POS,R,adjustTargetAvoidSectGates,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth=E.BOSS_MAX_HP_RATIO,E.CAVE_ENTRANCE_POS,E.R,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth
+local buildNavExcludes,canEntryBreakthrough,castSkill,castSkillFast,classifyTitleTarget,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm=E.buildNavExcludes,E.canEntryBreakthrough,E.castSkill,E.castSkillFast,E.classifyTitleTarget,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm
+local equipBestManual,equipBestRoots,evadeLethalBossIfNeeded,findMatchingMob,fireSwordManifestVolley,gatherHerbs,getBreakthroughInfoCached,getChar,getCombatGroundExclude,getFlightSkillId=E.equipBestManual,E.equipBestRoots,E.evadeLethalBossIfNeeded,E.findMatchingMob,E.fireSwordManifestVolley,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getFlightSkillId
+local getMobPos,getQuestStateCached,getSectGateVeils,getUnlockedStations,isBossMob,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getMobPos,E.getQuestStateCached,E.getSectGateVeils,E.getUnlockedStations,E.isBossMob,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
 local isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,queueBossRecovery,rayFloor,refreshSkillMeta,resolveMobFallback,resolvePath=E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.queueBossRecovery,E.rayFloor,E.refreshSkillMeta,E.resolveMobFallback,E.resolvePath
 local safeCombatGroundPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs=E.safeCombatGroundPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs
 local talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
@@ -7269,13 +7269,20 @@ airLocked=true
 lastAirSeenAt=now
 elseif not mobIsDragon and now-lastAirSeenAt>2.5 then
 airLocked=false
-end local airHover=(mobIsDragon or aerialKite or airLocked or mobAirNow)and canHoverFlight
+end local nearGateVeil=nil
+for _,vPos in ipairs(getSectGateVeils())do local hMobG=Vector2.new(mHrp.Position.X-vPos.X,mHrp.Position.Z-vPos.Z).Magnitude
+if hMobG<28 and math.abs(mHrp.Position.Y-vPos.Y)<24 then
+nearGateVeil=vPos
+break
+end
+end local gateAirKite=(nearGateVeil~=nil and canHoverFlight)local effAerialKite=aerialKite or gateAirKite local airHover=(mobIsDragon or effAerialKite or airLocked or mobAirNow)and canHoverFlight
 lastLoopAirHover=airHover
 if dangerous and not parryActive and not airHover then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 setCombatBlock(false)tryGoldenBell(hum,0.80,now,0.70)local delta=hrp.Position-mHrp.Position local flat=Vector3.new(delta.X,0,delta.Z)if flat.Magnitude<1 then flat=-mHrp.CFrame.LookVector end local side=Vector3.new(-flat.Z,0,flat.X).Unit local dodgeDist=(tell and tell.leapRad and(tell.leapRad+8))or 26 local dodgeDir=(flat.Unit*dodgeDist+side*math.sin(now*2.2)*10).Unit local evadeTarget=mHrp.Position+dodgeDir*dodgeDist
 if state.dashSkillId=="VoidStep"and now-(state.lastSkillUse["VoidStep"]or 0)>1.7 then
-castSkillFast("VoidStep",evadeTarget)end local safePt=safeCombatGroundPos(hrp.Position,evadeTarget,gEx,{char,mob})if safePt and not hrp.Anchored then
+castSkillFast("VoidStep",evadeTarget)end local safePt=safeCombatGroundPos(hrp.Position,evadeTarget,gEx,{char,mob})if safePt then safePt=adjustTargetAvoidSectGates(hrp.Position,safePt,false)end
+if safePt and not hrp.Anchored then
 hrp.AssemblyLinearVelocity=Vector3.zero
 hrp.CFrame=CFrame.lookAt(safePt,Vector3.new(mHrp.Position.X,safePt.Y,mHrp.Position.Z))end
 if not bossBlocking then tryRangedPoke(hrp,mHrp,now,0.45,state._needLawThunder==true or state.autoPathTurbo==true)end
@@ -7289,15 +7296,16 @@ and now-(state.lastSkillUse["SpiritualPressure"]or 0)>40.5 then local ownedSk=st
  local mobQiR=tonumber(mob:GetAttribute("QiRealm")or mob:GetAttribute("MobQiRealm"))local spEffective=(mobQiR==nil)or(myQiR-mobQiR>=1)if spEffective and(domOpen or not hasDomSkill)then
 castSkillFast("SpiritualPressure",hrp.Position)end
 end local desired
-if aerialKite then local orbitAng=now*0.65 local hoverRad=(mobIdStr=="AscendantBoundHeart")and 34 or 46
-desired=mHrp.Position+Vector3.new(math.cos(orbitAng)*hoverRad,28,math.sin(orbitAng)*hoverRad)elseif mobIsDragon then
+if effAerialKite then local orbitAng=now*0.65 local hoverRad=gateAirKite and 30 or((mobIdStr=="AscendantBoundHeart")and 34 or 46)local hoverY=nearGateVeil and math.max(mHrp.Position.Y+26,nearGateVeil.Y+24)or(mHrp.Position.Y+28)desired=Vector3.new(mHrp.Position.X+math.cos(orbitAng)*hoverRad,hoverY,mHrp.Position.Z+math.sin(orbitAng)*hoverRad)elseif nearGateVeil then
+ local outV=Vector3.new(hrp.Position.X-nearGateVeil.X,0,hrp.Position.Z-nearGateVeil.Z)if outV.Magnitude<0.2 then outV=Vector3.new(0,0,1)else outV=outV.Unit end
+desired=Vector3.new(nearGateVeil.X+outV.X*30,mHrp.Position.Y,nearGateVeil.Z+outV.Z*30)elseif mobIsDragon then
 desired=mHrp.Position
 else
 desired=(mHrp.CFrame*CFrame.new(0,0,meleeDist)).Position
 end
-if not airHover and not mobIsDragon and sphereCollidable(mHrp.Position+Vector3.new(0,1.5,0),desired-mHrp.Position,0.85,gEx)then
-desired=pickClearApproachPos(mHrp.Position,meleeDist,nil,nil,-mHrp.CFrame.LookVector)end local fl=(not airHover)and rayFloor(Vector3.new(desired.X,math.max(mHrp.Position.Y,hrp.Position.Y)+8,desired.Z),-28,gEx)or nil local targetY=aerialKite and desired.Y or(airHover and mHrp.Position.Y or(fl and math.max(mHrp.Position.Y,fl.Position.Y+3)or mHrp.Position.Y))local pos=Vector3.new(desired.X,targetY,desired.Z)
- local distToBoss=Vector2.new(mHrp.Position.X-hrp.Position.X,mHrp.Position.Z-hrp.Position.Z).Magnitude local distToPos=(hrp.Position-pos).Magnitude local aimV=mHrp.Position-hrp.Position local distToMob3D=aimV.Magnitude local vertGap=math.abs(pos.Y-hrp.Position.Y)if airHover then
+if not airHover and not mobIsDragon and not nearGateVeil and sphereCollidable(mHrp.Position+Vector3.new(0,1.5,0),desired-mHrp.Position,0.85,gEx)then
+desired=pickClearApproachPos(mHrp.Position,meleeDist,nil,nil,-mHrp.CFrame.LookVector)end local fl=(not airHover)and rayFloor(Vector3.new(desired.X,math.max(mHrp.Position.Y,hrp.Position.Y)+8,desired.Z),-28,gEx)or nil local targetY=effAerialKite and desired.Y or(airHover and mHrp.Position.Y or(fl and math.max(mHrp.Position.Y,fl.Position.Y+3)or mHrp.Position.Y))
+ local pos=adjustTargetAvoidSectGates(hrp.Position,Vector3.new(desired.X,targetY,desired.Z),airHover)local distToBoss=Vector2.new(mHrp.Position.X-hrp.Position.X,mHrp.Position.Z-hrp.Position.Z).Magnitude local distToPos=(hrp.Position-pos).Magnitude local aimV=mHrp.Position-hrp.Position local distToMob3D=aimV.Magnitude local vertGap=math.abs(pos.Y-hrp.Position.Y)if airHover then
 if dangerous then tryGoldenBell(hum,0.65,now)end
 if not isFlyingNow()then
 if aerialKite and engaged then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -7316,14 +7324,14 @@ state.bossHuntCooldowns[tostring(mob:GetAttribute("MobId")or mob.Name)]=os.clock
 end
 stopCombatBuffs()return false
 end
-elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(aerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,aerialKite and 14 or meleeDist,gEx,aerialKite and 60 or nil)if aerialKite then
+elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(effAerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,effAerialKite and 14 or meleeDist,gEx,effAerialKite and 60 or nil)if effAerialKite then
 if distToMob3D<=105 then
 engaged=true
 ensureFloatingSwordForm(false)local fsInfoK=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword local fsCdK=math.max(4.5,(fsInfoK and tonumber(fsInfoK.cooldown)or 0)+0.25)if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
 and now-(state.lastSkillUse["FloatingSword"]or 0)>fsCdK then
 castSkillFast("FloatingSword",mHrp.Position,mHrp)end
 fireSwordManifestVolley(now,mHrp,atkSt)if not bossBlocking and lp:GetAttribute("IsFlightBoosting")~=true then
-tryRangedPoke(hrp,mHrp,now,0.35,true,false)end
+tryRangedPoke(hrp,mHrp,now,0.35,true,not bossFight)end
 end
 elseif lp:GetAttribute("IsFlightBoosting")~=true then
 if distToMob3D<=meleeDist+14 and vertGap<=16 then
@@ -7359,6 +7367,14 @@ stopCombatBuffs()return false
 end
 end
 end
+elseif nearGateVeil then
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
+if distToPos>4 then
+if not isFlightBusyOrResidual(hum,hrp)and math.abs(hum.WalkSpeed-38)>0.1 then hum.WalkSpeed=38 end
+hum:MoveTo(pos)end
+if not bossBlocking and distToMob3D<=108 then
+engaged=true
+fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.35,true,not bossFight)end
 elseif distToBoss>meleeDist+7 or vertGap>10 or distToBoss<mobRad*0.85 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 if distToPos>14 and now-(state.lastSkillUse["CombatGap"]or 0)>=1.7
@@ -7561,6 +7577,17 @@ local SMITHY_PICK_POS=Vector3.new(-1740.6,-155.6,-4028.6)
 local SMITHY_FURNACE_POS=Vector3.new(-1760.2,-159.9,-4013.4)
 local SMITHY_ANVIL_POS=Vector3.new(-1753.4,-159.3,-4007.7)
 local VEIN_ZONE_ANCHORS={Vector3.new(-24471,512,82),Vector3.new(-24541,518,971),Vector3.new(-24733,512,1114),Vector3.new(-23342,551,345),Vector3.new(-23841,600,3),Vector3.new(-25380,524,703),}
+E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_EXIT_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.fightMobs,E.getQuestById=SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_EXIT_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,fightMobs,getQuestById
+E.processQuest,E.stepCombatAirSteer=processQuest,stepCombatAirSteer
+
+end)()
+-- ===== part 10: toc_part10.lua =====
+__r = (function(...)
+local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local R,SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_EXIT_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,ensureCaveState,fightMobs=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_EXIT_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.ensureCaveState,E.fightMobs
+local getChar,getMobPos,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,safeInvoke=E.getChar,E.getMobPos,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.safeInvoke
+local safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt=E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function isInSmithyNow()local _,_,hrp=getChar()return hrp~=nil and hrp.Position.Z<-3000 and hrp.Position.X>-5000
 end
 local function findSmithyPrompt(kind)local buildings=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Buildings")if kind=="Enter"then
@@ -7796,18 +7823,6 @@ end
 end
 return false
 end
-E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureSmithyState,fightMobs,findSmithyPrompt
-E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.isInSmithyNow,E.pickForgeSnap,E.processQuest,E.stepCombatAirSteer,E.tryUseBossSummonTickets=getQuestById,getUpdate1Snapshot,grindPathAndLaw,isInSmithyNow,pickForgeSnap,processQuest,stepCombatAirSteer,tryUseBossSummonTickets
-E.unpackRemoteOk=unpackRemoteOk
-
-end)()
--- ===== part 10: toc_part10.lua =====
-__r = (function(...)
-local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,ensureCaveState,ensureSmithyState,findSmithyPrompt,getChar,getUpdate1Snapshot=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.ensureCaveState,E.ensureSmithyState,E.findSmithyPrompt,E.getChar,E.getUpdate1Snapshot
-local isInCaveNow,isInTrialOrBreakthrough,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt=E.isInCaveNow,E.isInTrialOrBreakthrough,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
-local unpackRemoteOk=E.unpackRemoteOk
 local function ensureBestPickaxe()if not R.MiningRequest then return nil end local okS,ms=unpackRemoteOk(safeInvoke(R.MiningRequest,5.5,"State"))if not okS or type(ms)~="table"then return nil end
 state._miningSnap=ms local owned=type(ms.owned)=="table"and ms.owned or{}local stones=tonumber(ms.stones)or 0 local jade=tonumber(ms.jade)or 0 local wantId=nil
 if(state.autoBuyJadePick or state.autoBiSForge)and not owned.JadeDragon and jade>=150 then
@@ -8343,7 +8358,8 @@ equipBestGearSet(state._activeGearSet or "Combat",true)end
 ensureSmithyState(false)getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
 return didAny
 end
-E.checkAndMendGear,E.equipBestGearSet,E.getBiSProgressSummary,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle=checkAndMendGear,equipBestGearSet,getBiSProgressSummary,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle
+E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary,E.getUpdate1Snapshot,E.grindPathAndLaw=autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary,getUpdate1Snapshot,grindPathAndLaw
+E.isInSmithyNow,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.tryUseBossSummonTickets,E.unpackRemoteOk=isInSmithyNow,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,tryUseBossSummonTickets,unpackRemoteOk
 
 end)()
 -- ===== part 11: toc_part11.lua =====

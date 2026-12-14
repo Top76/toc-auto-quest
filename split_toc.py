@@ -14,7 +14,7 @@ markers = [
     "\nlocal BOSS_DROP_DEFS =",
     "\nlocal function refreshSkillMeta(",
     "\nlocal function isMobAirborne(",
-    "\nlocal function ensureBestPickaxe(",
+    "\nlocal function isInSmithyNow(",
     "\nlocal function gatherSpiritWood(",
     "\nlocal function isSoulDiveSupported(",
     "\nlocal function fmtMult(",
