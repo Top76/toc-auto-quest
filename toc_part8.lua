@@ -1,179 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local CAVE_GALLERY_POS,R,Remotes,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoUpgradeMeridians,baseCombatHealth=E.CAVE_GALLERY_POS,E.R,E.Remotes,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.baseCombatHealth
-local canEntryBreakthrough,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,ensureFlight,ensurePillBuff,equipBestManual=E.canEntryBreakthrough,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureFlight,E.ensurePillBuff,E.equipBestManual
-local equipBestRoots,findQiAreaPart,getBreakthroughInfoCached,getChar,getDangerMobs,getMobPos,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isBossSelected=E.equipBestRoots,E.findQiAreaPart,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossSelected
-local isCavePos,isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor,isOpenSkyStandable,leaveStation=E.isCavePos,E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor,E.isOpenSkyStandable,E.leaveStation
-local lp,maybeSaveTrainShrine,periodicTrainMaint,pickFastestStatToFarm,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround=E.lp,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.pickFastestStatToFarm,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround
-local setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
-trainWithTool=function(toolName,targetPos,stopCond,zoneInfo,zoneFilter,zonePreferBest)leaveStation()local statCap=toolName=="Qi Gathering"and "Qi"or "Physique"local areaLabel=tostring((zoneInfo and(zoneInfo.areaName or zoneInfo.stationType))or toolName)local isZoneTarget=zoneInfo~=nil and(zoneInfo.isZone==true or findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)~=nil)if isZoneTarget and not zoneInfo.isZone then
-zoneInfo.isZone=true
-end local failedZoneSpots={}local origPos=targetPos local landPos=targetPos local _,_,hrpInit=getChar()local alreadyInZone=isZoneTarget and hrpInit and isCurrentlyInTargetZone(hrpInit.Position,zoneInfo,statCap)if alreadyInZone then
-landPos=hrpInit.Position
-state.rushMountUntil=nil
-elseif origPos then
-state.statusText="Heading to "..areaLabel.."..."if isZoneTarget then
-landPos=resolveZoneStandPos(zoneInfo,hrpInit and hrpInit.Position,failedZoneSpots)or origPos
-else local fl0=rayFloor(origPos+Vector3.new(0,40,0),-180)if fl0 and fl0.Position.Y>=origPos.Y-28 then
-landPos=fl0.Position
-end
-end
-if not travelTo(landPos+Vector3.new(0,3.5,0),stopCond)then
-state.rushMountUntil=nil
-return false
-end
-safeRequestStreamAround(landPos,0.45)local _,_,hrpLand=getChar()if isZoneTarget then
-if hrpLand and isCurrentlyInTargetZone(hrpLand.Position,zoneInfo,statCap)then
-landPos=hrpLand.Position
-else local refined=resolveZoneStandPos(zoneInfo,(hrpLand and hrpLand.Position)or landPos,failedZoneSpots)if refined then
-landPos=refined local flatDiff=hrpLand and Vector2.new(hrpLand.Position.X-landPos.X,hrpLand.Position.Z-landPos.Z).Magnitude or 999 local yDiff=hrpLand and math.abs(hrpLand.Position.Y-landPos.Y)or 999
-if flatDiff>18 or yDiff>14 then
-travelTo(landPos+Vector3.new(0,3.5,0),stopCond)end
-end
-end
-else local probeY=math.max(origPos.Y+80,(hrpLand and hrpLand.Position.Y or origPos.Y)+120)local fl1=rayFloor(Vector3.new(origPos.X,probeY,origPos.Z),-300)local wtS=os.clock()while(not fl1 or fl1.Position.Y<origPos.Y-28)and os.clock()-wtS<0.6 do
-task.wait(0.1)fl1=rayFloor(Vector3.new(origPos.X,probeY,origPos.Z),-300)end
-if fl1 and(fl1.Position.Y>=origPos.Y-28 or not rayFloor(origPos+Vector3.new(0,40,0),-180))then
-landPos=fl1.Position
-end
-if rescueIfUnderground(landPos)then
-_,_,hrpLand=getChar()end
-if hrpLand then local flatDiff=Vector2.new(hrpLand.Position.X-landPos.X,hrpLand.Position.Z-landPos.Z).Magnitude local yDiff=math.abs(hrpLand.Position.Y-landPos.Y)if flatDiff>16 or yDiff>14 then
-travelTo(landPos+Vector3.new(0,3.5,0),stopCond)rescueIfUnderground(landPos)end
-end
-end
-maybeSaveTrainShrine(landPos)state.rushMountUntil=nil
-end local _,hmPre,rpPre=getChar()if isFlightBusyOrResidual(hmPre,rpPre)then
-ensureFlight(false)end local char,hum=getChar()if not char or not hum then return false end local tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if not tool then
- local wtTool=os.clock()while state.running and state.autoQuest and not stopCond()and os.clock()-wtTool<1.8 do
-task.wait(0.1)char,hum=getChar()if not char or not hum then return false end
-tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if tool then break end
-end
-end
-if not tool then return false end
-autoEquipBestTitle(statCap)autoOptimizeBloodline(statCap)equipBestRoots(statCap)equipBestManual(statCap)pcall(autoEquipBestRelics,statCap,false)do local gEnvG=getgenv and getgenv().__TocEnv
-if gEnvG and gEnvG.equipBestGearSet then
-task.spawn(pcall,gEnvG.equipBestGearSet,statCap=="Physique"and "Body"or "Qi",false)end
-end
-hum:EquipTool(tool)if zoneInfo and zoneInfo.mult then
-state.statusText=string.format("Training %s @ %s (x%s)",statCap,tostring(zoneInfo.areaName or zoneInfo.stationType),tostring(zoneInfo.mult))elseif zoneInfo and zoneInfo.areaName then
-state.statusText="Training "..statCap.." @ "..tostring(zoneInfo.areaName)else
-state.statusText="Tool training: "..toolName
-end local function finishTool()state.isToolTraining=false
-state.toolTrainingStat=nil
-if state.autoPausePills then
-syncAutoPausePills(true)end local _,hEnd=getChar()if hEnd then pcall(function()hEnd:UnequipTools()end)end local tEx=os.clock()while lp:GetAttribute("TrainingState")=="Exiting"and os.clock()-tEx<0.8 do
-task.wait(0.05)end
-end local mountedAt=os.clock()local lastPillT,lastUnlockT,lastUpdT,lastDangerT,zoneInactiveSince,zoneRetryCount=os.clock(),os.clock(),os.clock(),0,0,0 local lastUrgentBossChk,lastUrgentChestChk=mountedAt,mountedAt
-if state.running and state.autoQuest and not isInTrialOrBreakthrough()and not stopCond()then
-state.isToolTraining=true
-state.toolTrainingStat=statCap
-state.lastPillCheck=0
-ensurePillBuff(statCap)end
-while state.running and state.autoQuest and not isInTrialOrBreakthrough()and not stopCond()do
-touchLoopBeat()local c2,h2,r2=getChar()if not c2 or not h2 or h2.Health<=0 then break end local nowT=os.clock()if nowT-lastDangerT>=0.45 or lp:GetAttribute("DangerKind")=="Mob"or(state.dangerAlert and nowT<state.dangerAlert.untilAt)then
-lastDangerT=nowT local gEv=getgenv().__TocEnv and getgenv().__TocEnv.evadeLethalBossIfNeeded local clearedYan=false
-if zoneInfo and zoneInfo.areaName=="Hall of the Ten Courts"and r2 then local w1=workspace:FindFirstChild("World1")local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local mobsF=am or(w1 and w1:FindFirstChild("Mobs"))local yanMob=nil
-if mobsF then
-for _,m in ipairs(mobsF:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or m.Name)if mid=="YanluoKing"or mid:find("YanluoKing",1,true)then local mh=m:FindFirstChildOfClass("Humanoid")local mp=getMobPos(m)if mh and mh.Health>0 and mp and(mp-r2.Position).Magnitude<=190 then
-yanMob=m;break
-end
-end
-end
-end local crFn=getgenv and getgenv().__TocCombatReadiness local fFn=getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
-if yanMob and fFn and(not crFn or crFn(yanMob,h2))then
-finishTool()pcall(fFn,{mob="YanluoKing",inCave=true,targetPosition=landPos or r2.Position,text="Clearing respawned Yanluo King (Hall of Ten Courts)",},stopCond)local _,hRes,rRes=getChar()if hRes and hRes.Health>0 and rRes then local t2=lp.Backpack:FindFirstChild(toolName)or hRes.Parent:FindFirstChild(toolName)if t2 then pcall(function()hRes:EquipTool(t2)end)end
-state.isToolTraining=true
-state.toolTrainingStat=statCap
-clearedYan=true
-else
-return false
-end
-end
-end
-if not clearedYan and gEv and gEv(nil,{training=true})then
-finishTool()return false
-end
-end
-if isFlyingNow()then
-ensureFlight(false)end
-if landPos and r2 and r2.Position.Y<landPos.Y-2.5 and not(isZoneTarget and isOpenSkyStandable(r2.Position))then
-rescueIfUnderground(landPos)_,_,r2=getChar()end local outOfBounds=false
-if landPos and r2 and not isFlyingNow()then
-if isZoneTarget then
-outOfBounds=not isCurrentlyInTargetZone(r2.Position,zoneInfo,statCap)else
-outOfBounds=(r2.Position-landPos).Magnitude>28
-end
-end
-if outOfBounds then
-pcall(function()h2:UnequipTools()end)state.statusText="Returning to "..areaLabel.."..."if isZoneTarget then
-landPos=resolveZoneStandPos(zoneInfo,r2.Position,failedZoneSpots)or landPos
-end
-travelTo(landPos+Vector3.new(0,3.5,0),stopCond)ensureFlight(false)if not isZoneTarget or not isOpenSkyStandable(r2.Position)then
-rescueIfUnderground(landPos)end
-end
-if not tool or not tool.Parent then
-tool=lp.Backpack:FindFirstChild(toolName)or c2:FindFirstChild(toolName)if not tool then break end
-end
-if tool.Parent~=c2 then
-pcall(function()h2:EquipTool(tool)end)end
-if toolName~="Qi Gathering"or(lp:GetAttribute("TrainingState")~="Training"and lp:GetAttribute("TrainingState")~="Entering")then
-pcall(function()tool:Activate()end)end
-if isZoneTarget and zoneInfo.mult and zoneInfo.mult>=100 and r2 and not isFlyingNow()and not outOfBounds then local areaAttr=(statCap=="Qi")and "CurrentQiAreaMultiplier"or "CurrentPhysiqueAreaMultiplier"local activeAreaMult=tonumber(lp:GetAttribute(areaAttr))or 1
-if activeAreaMult<zoneInfo.mult and(lp:GetAttribute("TrainingState")=="Training"or lp:GetAttribute("TrainingState")=="Entering")then
-if zoneInactiveSince==0 then
-zoneInactiveSince=nowT
-elseif nowT-zoneInactiveSince>=2.2 then
-zoneInactiveSince=nowT
-zoneRetryCount=zoneRetryCount+1
-if zoneRetryCount>3 then
-finishTool()return false
-end
-table.insert(failedZoneSpots,r2.Position)pcall(function()h2:UnequipTools()end)local retryPos=resolveZoneStandPos(zoneInfo,r2.Position,failedZoneSpots)or origPos
-landPos=retryPos or landPos
-safeRequestStreamAround(landPos,0.5)travelTo(landPos+Vector3.new(0,3.5,0),stopCond)ensureFlight(false)if not isOpenSkyStandable(landPos)then
-rescueIfUnderground(landPos)end
-end
-else
-zoneInactiveSince=0
-zoneRetryCount=0
-end
-else
-zoneInactiveSince=0
-end
-if zoneInfo and zoneInfo.mult and(not zoneFilter or zonePreferBest)and nowT-lastUnlockT>2.5 and nowT-mountedAt>=5.0 then
-lastUnlockT=nowT local bestNow=getUnlockedStations(statCap,zoneFilter,nil,245)[1]if bestNow and not bestNow.skipped and bestNow.mult>(zoneInfo.mult or 1)then
-break
-end
-end
-if nowT-lastPillT>4 then
-lastPillT=nowT
-ensurePillBuff(statCap)end
-if nowT-mountedAt>=0.8 then
-if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
-if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
-break
-end
-end
-if state.autoBossHunt and(state._bossSpawnDirty or nowT-lastUrgentBossChk>=1.2)then
-state._bossSpawnDirty=false
-lastUrgentBossChk=nowT
-if hasReadyOpBossHunt(true)then break end
-end
-if state.autoChests and(state._chestSpawnDirty or nowT-lastUrgentChestChk>=1.5)then
-state._chestSpawnDirty=false
-lastUrgentChestChk=nowT
-if hasReadyMapChest(true,false,zoneInfo and zoneInfo.mult or 1,true)then break end
-end
-end
-if nowT-lastUpdT>18 then
-lastUpdT=nowT
-if periodicTrainMaint(statCap,zoneInfo and zoneInfo.mult or 1)then
-break
-end
-end
-task.wait(0.12)end
-finishTool()return true
-end
+local HttpService=game:GetService("HttpService")
+local BOSS_DROP_DEFS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,Remotes,autoOptimizeAptitude,autoOptimizeRoots,autoUpgradeMeridians,baseCombatHealth=E.BOSS_DROP_DEFS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.Remotes,E.autoOptimizeAptitude,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.baseCombatHealth
+local canEntryBreakthrough,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,getBreakthroughInfoCached,getChar,getDangerMobs=E.canEntryBreakthrough,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
+local getMobPos,hasReadyMapChest,isBossSelected,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor=E.getMobPos,E.hasReadyMapChest,E.isBossSelected,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor
+local leaveStation,lp,pickFastestStatToFarm,resolvePath,safeInvoke,setCombatAirAim,state,toVec3,touchLoopBeat,trainAtStation=E.leaveStation,E.lp,E.pickFastestStatToFarm,E.resolvePath,E.safeInvoke,E.setCombatAirAim,E.state,E.toVec3,E.touchLoopBeat,E.trainAtStation
+local travelTo,tryBreakthrough=E.travelTo,E.tryBreakthrough
 local function refreshSkillMeta(force)local now=os.clock()if not force and state.skillMeta and(now-(state.skillMeta.at or 0)<30)then
 return state.skillMeta
 end local ok,sState=safeInvoke(R.GetSkillState,5.5)if ok and type(sState)=="table"then local byId={}for _,s in ipairs(sState.skills or{})do
@@ -837,6 +668,90 @@ end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
 "autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoForgeMinigame","autoBiSForge","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop",
 "autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
-E.BOSS_MAX_HP_RATIO,E.SETTINGS_BOOL_KEYS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.evadeLethalBossIfNeeded,E.findMatchingMob=BOSS_MAX_HP_RATIO,SETTINGS_BOOL_KEYS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,evadeLethalBossIfNeeded,findMatchingMob
-E.fireSwordManifestVolley,E.gatherHerbs,E.huntOpBossDrops,E.queueBossRecovery,E.recoverForBoss,E.refreshSkillMeta,E.resolveMobFallback,E.setCombatBlock=fireSwordManifestVolley,gatherHerbs,huntOpBossDrops,queueBossRecovery,recoverForBoss,refreshSkillMeta,resolveMobFallback,setCombatBlock
-E.stepCombatMeleeAndSkills,E.stopCombatBuffs=stepCombatMeleeAndSkills,stopCombatBuffs
+local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
+if state.bossFilter[def.mob]==nil then
+state.bossFilter[def.mob]=(def.defaultOn==true)end
+end
+state.bisSetEnabled=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
+if state.bisSetEnabled[sk]==nil then
+state.bisSetEnabled[sk]=true
+end
+end
+end
+local function getSettingsFilePath()if isfolder and pcall(function()return isfolder("dex-explorer/bridge-files")end)and isfolder("dex-explorer/bridge-files")then
+return "dex-explorer/bridge-files/toc_settings.json"end
+if isfile and pcall(function()return isfile("dex-explorer/bridge-files/toc_auto_quest.lua")end)and isfile("dex-explorer/bridge-files/toc_auto_quest.lua")then
+return "dex-explorer/bridge-files/toc_settings.json"end
+return "toc_settings.json"end
+local function saveUserSettings()if not writefile then return end
+ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
+forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+payload[k]=state[k]==true
+end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
+pcall(writefile,getSettingsFilePath(),encoded)end
+end
+local function loadUserSettings()ensureBossFilterDefaults()if not(isfile and readfile)then return end local path=getSettingsFilePath()if not pcall(isfile,path)or not isfile(path)then return end local okR,raw=pcall(readfile,path)if not okR or type(raw)~="string"or #raw<2 then return end local okD,dec=pcall(function()return HttpService:JSONDecode(raw)end)if not okD or type(dec)~="table"then return end
+for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+if type(dec[k])=="boolean"then
+if k~="autoQuest"or getgenv().__TocStartPaused~=true then
+state[k]=dec[k]end
+end
+end local loadedChestVer=tonumber(dec.chestCfgVer)or 0
+if loadedChestVer<2 then
+state.skipLowChestsAtEndgame=false
+state.chestCfgVer=2
+else
+state.chestCfgVer=loadedChestVer
+end
+if dec.bossHuntMode=="Selected"or dec.bossHuntMode=="Missing"then
+state.bossHuntMode=dec.bossHuntMode
+end
+if type(dec.bossFilter)=="table"then
+for _,def in ipairs(BOSS_DROP_DEFS)do
+if type(dec.bossFilter[def.mob])=="boolean"then
+state.bossFilter[def.mob]=dec.bossFilter[def.mob]end
+end
+end
+if type(dec.bisSetEnabled)=="table"then
+for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
+if type(dec.bisSetEnabled[sk])=="boolean"then
+state.bisSetEnabled[sk]=dec.bisSetEnabled[sk]end
+end
+end
+if dec.noclipMode=="Smart"or dec.noclipMode=="Always"or dec.noclipMode=="Off"then
+state.noclipMode=dec.noclipMode
+elseif type(dec.autoNoclip)=="boolean"then
+state.noclipMode=dec.autoNoclip and "Always"or "Smart"end
+state.autoNoclip=(state.noclipMode=="Always")if type(dec.qiPillChoice)=="string"then local qPd=PILL_BY_ID[dec.qiPillChoice]state.qiPillChoice=(dec.qiPillChoice=="Auto"or(qPd and(qPd.stat=="Qi"or qPd.stat=="Both")))and dec.qiPillChoice or "Auto"end
+if type(dec.bodyPillChoice)=="string"then local bPd=PILL_BY_ID[dec.bodyPillChoice]state.bodyPillChoice=(dec.bodyPillChoice=="Auto"or(bPd and(bPd.stat=="Physique"or bPd.stat=="Both")))and dec.bodyPillChoice or "Auto"end
+if dec.endgameStatMode=="Auto"or dec.endgameStatMode=="Qi"or dec.endgameStatMode=="Physique"then
+state.endgameStatMode=dec.endgameStatMode
+end
+if type(dec.endgameQiStation)=="string"and dec.endgameQiStation~=""then
+state.endgameQiStation=dec.endgameQiStation
+end
+if type(dec.endgameBodyStation)=="string"and dec.endgameBodyStation~=""then
+state.endgameBodyStation=dec.endgameBodyStation
+end
+if type(dec.chestFilter)=="table"then
+state.chestFilter=state.chestFilter or{}for _,def in ipairs(CHEST_TIER_DEFS)do
+if type(dec.chestFilter[def.key])=="boolean"then
+state.chestFilter[def.key]=dec.chestFilter[def.key]end
+end
+end
+if dec.forgeRunePreset=="Balanced"or dec.forgeRunePreset=="Cultivation"or dec.forgeRunePreset=="Combat"then
+state.forgeRunePreset=dec.forgeRunePreset
+end
+if dec.combatWeaponKind=="Sword"or dec.combatWeaponKind=="Dagger"or dec.combatWeaponKind=="Spear"or dec.combatWeaponKind=="Greatsword"then
+state.combatWeaponKind=dec.combatWeaponKind
+end
+if type(dec.replayDate)=="string"then state.replayDate=dec.replayDate end
+if type(dec.replayCounts)=="table"then state.replayCounts=dec.replayCounts end local todayStr=os.date("!%Y-%m-%d")if state.replayDate~=todayStr then
+state.replayDate=todayStr
+state.replayCounts={}state.replayCooldowns={}end
+if loadedChestVer<2 then
+saveUserSettings()end
+end
+E.BOSS_MAX_HP_RATIO,E.castSkill,E.castSkillFast,E.ensureBossFilterDefaults,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.evadeLethalBossIfNeeded,E.findMatchingMob=BOSS_MAX_HP_RATIO,castSkill,castSkillFast,ensureBossFilterDefaults,ensureCombatBuffs,ensureFloatingSwordForm,evadeLethalBossIfNeeded,findMatchingMob
+E.fireSwordManifestVolley,E.gatherHerbs,E.huntOpBossDrops,E.loadUserSettings,E.queueBossRecovery,E.recoverForBoss,E.refreshSkillMeta,E.resolveMobFallback=fireSwordManifestVolley,gatherHerbs,huntOpBossDrops,loadUserSettings,queueBossRecovery,recoverForBoss,refreshSkillMeta,resolveMobFallback
+E.saveUserSettings,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs=saveUserSettings,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs

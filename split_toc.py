@@ -11,11 +11,11 @@ markers = [
     "\nlocal function travelTo(",
     "\nlocal function autoSaveNearestShrine(",
     "\nlocal function setTrialBlock(",
-    "\nlocal function getUnlockedStations(",
-    "\ntrainWithTool = function(",
-    "\nlocal function ensureBossFilterDefaults(",
-    "\nlocal function grindPathAndLaw(",
-    "\nlocal function farmBeastHide(",
+    "\nlocal BOSS_DROP_DEFS =",
+    "\nlocal function refreshSkillMeta(",
+    "\nlocal function isMobAirborne(",
+    "\nlocal function tryUseBossSummonTickets(",
+    "\nlocal function runForgeMatGatherCycle(",
     "\nlocal function runBossReplays(",
 ]
 idx = [src.find(m) for m in markers]

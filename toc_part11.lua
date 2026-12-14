@@ -1,31 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight=E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight
-local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmSpiritSilk,findSmithyPrompt,gatherSpiritWood,getChar,getForgeMatDeficits,getMobPos,hasFlightClearance=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmSpiritSilk,E.findSmithyPrompt,E.gatherSpiritWood,E.getChar,E.getForgeMatDeficits,E.getMobPos,E.hasFlightClearance
-local hasReadyOpBossHunt,hasUrgentUpdate1Work,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall=E.hasReadyOpBossHunt,E.hasUrgentUpdate1Work,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall
-local isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim=E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim
-local sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function farmBeastHide(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.BeastHide
-maxDurationSec=tonumber(maxDurationSec)or 90 local snap0=refreshForgeSnap()local startHide=tonumber(snap0 and snap0.materials and snap0.materials.BeastHide)or 0
-if startHide>=targetCount then return false end
-ensureSmithyState(false)local deadline=os.clock()+maxDurationSec local stopFn=function()if not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()or os.clock()>=deadline then
-return true
-end
-if not allowWhenPaused and(hasUrgentUpdate1Work()or(state.autoBossHunt and hasReadyOpBossHunt(true)))then
-return true
-end
-return false
-end
-if isInCaveNow()and not ensureCaveState(false,stopFn)then return false end
-equipBestGearSet("Fortune",false)pcall(autoEquipBestRelics,"DropLuck",false)local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
-if not fightFn then return false end local curHide=startHide
- local didAny=false
-while not stopFn()and curHide<targetCount do
-touchLoopBeat()local sliceEnd=math.min(deadline,os.clock()+18)fightFn({mobs={"SpiritWolf"},inCave=false,gearSet="Fortune",preferOrigSword=true,targetPosition=BEAST_HIDE_FARM_POS,text=string.format("Farming BeastHide (%d/%d) [Fortune Set]",curHide,targetCount),},function()return stopFn()or os.clock()>=sliceEnd
-end,nil)didAny=true local sn=refreshForgeSnap()curHide=tonumber(sn and sn.materials and sn.materials.BeastHide)or curHide
-end
-return didAny
-end
+local R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState=E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState
+local equipBestGearSet,farmBeastHide,farmSpiritSilk,findSmithyPrompt,gatherSpiritWood,getChar,getForgeMatDeficits,getMobPos,hasFlightClearance,hasUrgentUpdate1Work=E.equipBestGearSet,E.farmBeastHide,E.farmSpiritSilk,E.findSmithyPrompt,E.gatherSpiritWood,E.getChar,E.getForgeMatDeficits,E.getMobPos,E.hasFlightClearance,E.hasUrgentUpdate1Work
+local isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos=E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos
+local leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state=E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
+local stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function runForgeMatGatherCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoGatherForgeMats)or not R.ForgeRequest or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then
 return false
 end
@@ -589,14 +568,14 @@ return bodyPos+dv.Unit*tether
 end
 return pt
 end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local function avoidBodyTouch(curPos,destPos)if not bodyPos or not curPos or not destPos then return destPos end local dToDest=(destPos-bodyPos).Magnitude
-if dToDest<12 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)end
+if dToDest<18 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)end
 if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
-return Vector3.new(bodyPos.X+outV.Unit.X*15,destPos.Y,bodyPos.Z+outV.Unit.Z*15)end
+return Vector3.new(bodyPos.X+outV.Unit.X*22,destPos.Y,bodyPos.Z+outV.Unit.Z*22)end
 if(curPos-bodyPos).Magnitude<5.5 then return destPos end local seg=destPos-curPos
  local segLen=seg.Magnitude
 if segLen>2 then local t=math.clamp((bodyPos-curPos):Dot(seg)/(segLen*segLen),0,1)local closest=curPos+seg*t
-if(closest-bodyPos).Magnitude<10.5 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
-return Vector3.new(bodyPos.X+side.X*16,destPos.Y,bodyPos.Z+side.Z*16)end
+if(closest-bodyPos).Magnitude<16 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
+return Vector3.new(bodyPos.X+side.X*22,destPos.Y,bodyPos.Z+side.Z*22)end
 end
 return destPos
 end local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=avoidBodyTouch(hrp.Position,clampToTether(goalPos))
@@ -645,12 +624,17 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return dist3D
-end local function holdSafeRing(hrpNow)local maxRing=math.min(tether*0.55,110)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 30
-if bodyPos and bDist>maxRing then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
-moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*36,bodyPos.Y,bodyPos.Z+outV.Unit.Z*36),false,"regroup")return true
+end local function holdSafeRing(hrpNow)local maxRing=math.min(tether*0.58,130)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
+if bodyPos and(bDist>maxRing or bDist<38)then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 68
+moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad),false,"regroup")return true
 end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 return false
+end
+if bodyPos and not wantDayEcho then local _,hum0,hrp0=getChar()if hum0 and hrp0 and(hrp0.Position-bodyPos).Magnitude<45 then local out0=Vector3.new(hrp0.Position.X-bodyPos.X,0,hrp0.Position.Z-bodyPos.Z)if out0.Magnitude<0.4 then out0=Vector3.new(1,0,0)end local standSpot=clampToTether(Vector3.new(bodyPos.X+out0.Unit.X*60,bodyPos.Y,bodyPos.Z+out0.Unit.Z*60))local stEnd=os.clock()+2.8
+while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()<stEnd do local _,hmI,rI=getChar()if not hmI or not rI or(rI.Position-bodyPos).Magnitude>=52 then break end
+hmI.WalkSpeed=math.max(hmI.WalkSpeed,44)hmI:MoveTo(standSpot)task.wait(0.08)end
+end
 end
 state.statusText="Soul Ferrying: Waiting for Lost Soul (Night)..."local lastFerryInvoke=0
 while not shouldStopFerry()do

@@ -1,74 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoEquipBestRelics,autoUpgradeMeridians,autoUpgradePathsAndLaws,ensureCaveState,ensureSmithyState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoEquipBestRelics,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.ensureCaveState,E.ensureSmithyState
-local ensureYellowSpringsState,fightMobs,findFastPathMobCluster,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining=E.ensureYellowSpringsState,E.fightMobs,E.findFastPathMobCluster,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining
-local isCavePos,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat=E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat
-local travelTo,triggerPrompt,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.unpackRemoteOk
-local function grindPathAndLaw()if isInTrialOrBreakthrough()then return false end
-autoUpgradePathsAndLaws(state._needUndyingGate==nil)pcall(autoUpgradeMeridians)local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0 local swordLv=tonumber(lp:GetAttribute("PathLevel_Sword"))or 0
- local daggerLv=tonumber(lp:GetAttribute("PathLevel_Dagger"))or 0 local spearLv=tonumber(lp:GetAttribute("PathLevel_Spear"))or 0 local saberLv=tonumber(lp:GetAttribute("PathLevel_Saber"))or 0 local lawLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local wantGate=(state.autoPathLaw and((qR==10 and(lawLv<3 or fistLv<16 or state._needLooseGate))or(pR==10 and(fistLv<13 or state._needUndyingGate))))
- local wantTurbo=state.autoPathTurbo==true and(fistLv<20 or lawLv<9)if not(wantGate or wantTurbo)then return false end local needFistFirst=(qR==10 and(fistLv<16 or state._needLooseGate))or fistLv<13
- local targetPath,targetCap="Fist",16
-if not needFistFirst and state._needUndyingGate then
-state._wepCraftCd=state._wepCraftCd or{}local nowC=os.clock()local cands={}if swordLv<9 and lp:GetAttribute("WeaponKind")=="Sword"then cands[#cands+1]={p="Sword",cap=9}end
-if daggerLv<8 then cands[#cands+1]={p="Dagger",cap=8}end
-if spearLv<8 then cands[#cands+1]={p="Spear",cap=8}end
-if saberLv<8 then cands[#cands+1]={p="Saber",cap=8}end
-if swordLv<12 then cands[#cands+1]={p="Sword",cap=12}end
-if swordLv<16 then cands[#cands+1]={p="Sword",cap=16}end
-cands[#cands+1]={p="Fist",cap=20}local gEnv=getgenv and getgenv().__TocEnv local prepWep=gEnv and gEnv.ensurePathWeaponReady
-for _,c in ipairs(cands)do
-if c.p=="Fist"then
-targetPath,targetCap=c.p,c.cap
-break
-elseif(state._wepCraftCd[c.p]or 0)<=nowC then local okW,resW=pcall(function()return prepWep and prepWep(c.p)end)if okW and resW==true then
-targetPath,targetCap=c.p,c.cap
-break
-else
-state._wepCraftCd[c.p]=os.clock()+75
-if c.p=="Sword"then
-targetPath,targetCap="Sword",c.cap
-break
-end
-end
-elseif c.p=="Sword"then
-targetPath,targetCap="Sword",c.cap
-break
-end
-end
-end local cluster=findFastPathMobCluster()if not cluster or(not cluster.mob and not cluster.mobs)then return false end local deadline=os.clock()+180
- local lastInlineUp=os.clock()local function fmtObj()local pLv=tonumber(lp:GetAttribute("PathLevel_"..targetPath))or 0 local pIn=tonumber(lp:GetAttribute("PathInsight_"..targetPath))or 0 local lLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local mp=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MeridianPoints")and tonumber(lp.Stats.MeridianPoints.Value)or 0
-return string.format("%s Lv.%d/%d (%d) | Law Lv.%d | MPts:%d",targetPath,pLv,targetCap,pIn,lLv,mp)end
-state.questText=state._needUndyingGate and("Meridian Grind ("..targetPath.."+Law)")or "Path & Law Turbo Grind"state.objText=fmtObj()fightMobs({mob=cluster.mob,mobs=cluster.mobs,inCave=cluster.inCave,targetPosition=cluster.pos,scoreFn=cluster.scoreFn,pathFocus=targetPath,text="Grind: "..tostring(cluster.name),},function()local nowT=os.clock()if not state.running or not state.autoQuest or isInTrialOrBreakthrough()or nowT>=deadline then
-return true
-end local wantWepKind=(targetPath=="Saber"and "Greatsword")or(targetPath~="Fist"and targetPath)or nil
-if wantWepKind~=nil and lp:GetAttribute("WeaponKind")~=wantWepKind then
-if state._wearAlertSetAt==nil or os.clock()-state._wearAlertSetAt>5 then
-state._wearAlertSetAt=os.clock()local fs=state._forgeSnap
-if fs and type(fs.items)=="table"then
-for _,it in ipairs(fs.items)do local ed=type(it)=="table"and it.edge
-if type(it)=="table"and it.equipped and it.slot=="Weapon"and(it.broken or(type(ed)=="table"and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0)))then
-state._wearUrgent="Shattered"break
-end
-end
-end
-end
-end
-if state.autoMendWeapon and state._wearUrgent~=nil then return true end
-if nowT-lastInlineUp>=15 then
-lastInlineUp=nowT
-pcall(autoUpgradePathsAndLaws,false)pcall(autoUpgradeMeridians)state.objText=fmtObj()if wantGate and not state._needLooseGate and not state._needUndyingGate then
-return true
-end local curLv=tonumber(lp:GetAttribute("PathLevel_"..targetPath))or 0
-if targetPath~="Fist"and curLv>=targetCap then
-return true
-end
-end
-if state.autoBossHunt and hasReadyOpBossHunt(true,wantGate)then return true end
-if state.autoChests and not wantGate and hasReadyMapChest(true,false,nil,true)then return true end
-return false
-end,nil)autoUpgradePathsAndLaws(true)pcall(autoUpgradeMeridians)return true
-end
+local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoEquipBestRelics,ensureCaveState,ensureSmithyState,ensureYellowSpringsState,fightMobs=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoEquipBestRelics,E.ensureCaveState,E.ensureSmithyState,E.ensureYellowSpringsState,E.fightMobs
+local findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos=E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos
+local lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function tryUseBossSummonTickets()if not state.autoBossTickets or not R.GetBossSummons or not R.RequestBossSummon or isInTrialOrBreakthrough()then
 return false
 end local now=os.clock()if now-(state.lastTicketCheck or 0)<18 then return false end
@@ -928,6 +862,26 @@ end
 end
 return didAny
 end
-E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.farmSpiritSilk,E.gatherSpiritWood,E.getBiSProgressSummary=BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,farmSpiritSilk,gatherSpiritWood,getBiSProgressSummary
-E.getForgeMatDeficits,E.grindPathAndLaw,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle=getForgeMatDeficits,grindPathAndLaw,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle
-E.stepSoulProjection,E.tryUseBossSummonTickets=stepSoulProjection,tryUseBossSummonTickets
+local function farmBeastHide(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.BeastHide
+maxDurationSec=tonumber(maxDurationSec)or 90 local snap0=refreshForgeSnap()local startHide=tonumber(snap0 and snap0.materials and snap0.materials.BeastHide)or 0
+if startHide>=targetCount then return false end
+ensureSmithyState(false)local deadline=os.clock()+maxDurationSec local stopFn=function()if not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()or os.clock()>=deadline then
+return true
+end
+if not allowWhenPaused and(hasUrgentUpdate1Work()or(state.autoBossHunt and hasReadyOpBossHunt(true)))then
+return true
+end
+return false
+end
+if isInCaveNow()and not ensureCaveState(false,stopFn)then return false end
+equipBestGearSet("Fortune",false)pcall(autoEquipBestRelics,"DropLuck",false)local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
+if not fightFn then return false end local curHide=startHide
+ local didAny=false
+while not stopFn()and curHide<targetCount do
+touchLoopBeat()local sliceEnd=math.min(deadline,os.clock()+18)fightFn({mobs={"SpiritWolf"},inCave=false,gearSet="Fortune",preferOrigSword=true,targetPosition=BEAST_HIDE_FARM_POS,text=string.format("Farming BeastHide (%d/%d) [Fortune Set]",curHide,targetCount),},function()return stopFn()or os.clock()>=sliceEnd
+end,nil)didAny=true local sn=refreshForgeSnap()curHide=tonumber(sn and sn.materials and sn.materials.BeastHide)or curHide
+end
+return didAny
+end
+E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.farmBeastHide,E.farmSpiritSilk,E.gatherSpiritWood,E.getBiSProgressSummary,E.getForgeMatDeficits=checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,farmBeastHide,farmSpiritSilk,gatherSpiritWood,getBiSProgressSummary,getForgeMatDeficits
+E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets

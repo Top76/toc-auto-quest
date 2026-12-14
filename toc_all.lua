@@ -5007,18 +5007,6 @@ end
 end
 return cPos
 end
-E.ensurePillBuff,E.findQiAreaPart,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.isReqUnlocked,E.resolveZoneStandPos,E.tryBreakthrough=ensurePillBuff,findQiAreaPart,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,isReqUnlocked,resolveZoneStandPos,tryBreakthrough
-
-end)()
--- ===== part 7: toc_part7.lua =====
-__r = (function(...)
-local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,WORLD_CENTER,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.WORLD_CENTER,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline
-local autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,finishDialogue=E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.finishDialogue
-local getChar,getDangerMobs,getMobPos,hasAffordableManualUpgrade,hasTrainingTool,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getChar,E.getDangerMobs,E.getMobPos,E.hasAffordableManualUpgrade,E.hasTrainingTool,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
-local isReqUnlocked,isYellowSpringsPos,leaveStation,lp,needsHeavensBlessing,pickClearApproachPos,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround=E.isReqUnlocked,E.isYellowSpringsPos,E.leaveStation,E.lp,E.needsHeavensBlessing,E.pickClearApproachPos,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround
-local state,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.state,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function getUnlockedStations(statType,filterSet,allowZones,superRad)if allowZones==nil then allowZones=(filterSet==nil)end local superLim=superRad or 210 local statsF=lp:FindFirstChild("Stats")local curRealm=statsF and statsF:FindFirstChild(statType.."Realm")and statsF[statType.."Realm"].Value or 0 local curStage=lp:GetAttribute(statType.."Stage")or 1
  local curVal=statsF and statsF:FindFirstChild(statType)and tonumber(statsF[statType].Value)or 0
 state.knownStations=state.knownStations or{}state.knownStations[statType]=state.knownStations[statType]or{}state.stationSkipUntil=state.stationSkipUntil or{}local cache=state.knownStations[statType]local skipMap=state.stationSkipUntil local candidates,safeLoadedTypes,anyLoadedTypes={},{},{}local _,_,hrpNow=getChar()local refPos=hrpNow and hrpNow.Position local dangers=getDangerMobs(nil)local nowClk=os.clock()local function isNearSuper(pos)
@@ -5112,6 +5100,20 @@ if q and not q.cost then return "physique"end
 if p and not p.cost then return "qi"end local qSt=getUnlockedStations("Qi")[1]
  local pSt=getUnlockedStations("Physique")[1]local statsF=lp:FindFirstChild("Stats")local qAreaMult=math.max(1,tonumber(lp:GetAttribute("CurrentQiAreaMultiplier"))or 1)local pAreaMult=math.max(1,tonumber(lp:GetAttribute("CurrentPhysiqueAreaMultiplier"))or 1)local qGain=(statsF and statsF:FindFirstChild("TotalQiGain")and tonumber(statsF.TotalQiGain.Value)or 1)/qAreaMult
  local pGain=(statsF and statsF:FindFirstChild("TotalPhysiqueGain")and tonumber(statsF.TotalPhysiqueGain.Value)or 1)/pAreaMult local qRem=q and math.max(0,(q.cost or 1)-(q.currentAmount or 0))or math.huge local pRem=p and math.max(0,(p.cost or 1)-(p.currentAmount or 0))or math.huge local qEta=qRem/math.max(1,qGain*(qSt and qSt.mult or 1))local pEta=pRem/math.max(1,pGain*(pSt and pSt.mult or 1))return(qEta<=pEta)and "qi"or "physique"end
+E.ensurePillBuff,E.findQiAreaPart,E.getUnlockedStations,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.pickFastestStatToFarm,E.resolveZoneStandPos=ensurePillBuff,findQiAreaPart,getUnlockedStations,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,pickFastestStatToFarm,resolveZoneStandPos
+E.tryBreakthrough=tryBreakthrough
+
+end)()
+-- ===== part 7: toc_part7.lua =====
+__r = (function(...)
+local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
+local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,WORLD_CENTER,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.WORLD_CENTER,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline
+local autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findQiAreaPart=E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findQiAreaPart
+local finishDialogue,getChar,getDangerMobs,getMobPos,getUnlockedStations,hasAffordableManualUpgrade,hasTrainingTool,isCavePos,isCurrentlyInTargetZone,isFlightBusyOrResidual=E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasTrainingTool,E.isCavePos,E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual
+local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isOpenSkyStandable,isYellowSpringsPos,leaveStation,lp,needsHeavensBlessing,pickClearApproachPos,rayFloor=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation,E.lp,E.needsHeavensBlessing,E.pickClearApproachPos,E.rayFloor
+local rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo=E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo
+local triggerPrompt=E.triggerPrompt
 local BOSS_DROP_DEFS={{mob="HeartDemon",name="Heart Demon",tier="SuperBoss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(-1712,152,-386),titles={"UnshakenDaoHeart"},skills={"RiftSlash","DharmaAvatar","RiftTear"},blood={"HeartDemon","WhiteTiger","AzureDragon"},relics={"HeartDemonMirror","DaoHeartLotus"}},
 {mob="AzureDragon",name="Qinglong, Azure Dragon",tier="SuperBoss",cave=false,defaultOn=true,minHpRatio=0.25,cd=8,fallbackPos=Vector3.new(1002,94,-60),titles={"AzureDragonSlayer"},skills={"HeavenlyThunder","AzureSword"},blood={"AzureDragon","VermillionBird"},relics={"AzureDragonPearl","ReverseDragonScale"}},
 {mob="YanluoKing",name="Yanluo, King of Ten Courts",tier="SuperBoss",cave=true,defaultOn=true,minHpRatio=0.22,cd=8,fallbackPos=Vector3.new(-25420,524,480),summonKey="NineBendsGrotto/YanluoKingSpawn",skills={"BonePatriarchPalm","SoulReap"},relics={"JudgesBrush","LifeDeathLedger"}},
@@ -5879,20 +5881,6 @@ if needsHeavensBlessing(statCap)then
 return true
 end
 return state._wearUrgent~=nil or hasAffordableManualUpgrade()or hasReadyOpBossHunt(true)or shouldFarmStonesForManual()or hasReadyMapChest(true,false,mult,true)end
-E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.farmStonesForManual,E.getDropNeedSnapshot,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt=BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,farmStonesForManual,getDropNeedSnapshot,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt
-E.isBossMob,E.isBossSelected,E.isChestAllowed,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.pickFastestStatToFarm,E.scanLiveMapChests,E.shouldFarmStonesForManual=isBossMob,isBossSelected,isChestAllowed,maybeSaveTrainShrine,periodicTrainMaint,pickFastestStatToFarm,scanLiveMapChests,shouldFarmStonesForManual
-E.talkToNpc,E.trainAtStation,E.trainWithTool=talkToNpc,trainAtStation,trainWithTool
-
-end)()
--- ===== part 8: toc_part8.lua =====
-__r = (function(...)
-local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local CAVE_GALLERY_POS,R,Remotes,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoUpgradeMeridians,baseCombatHealth=E.CAVE_GALLERY_POS,E.R,E.Remotes,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.baseCombatHealth
-local canEntryBreakthrough,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,ensureFlight,ensurePillBuff,equipBestManual=E.canEntryBreakthrough,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureFlight,E.ensurePillBuff,E.equipBestManual
-local equipBestRoots,findQiAreaPart,getBreakthroughInfoCached,getChar,getDangerMobs,getMobPos,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isBossSelected=E.equipBestRoots,E.findQiAreaPart,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossSelected
-local isCavePos,isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor,isOpenSkyStandable,leaveStation=E.isCavePos,E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor,E.isOpenSkyStandable,E.leaveStation
-local lp,maybeSaveTrainShrine,periodicTrainMaint,pickFastestStatToFarm,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround=E.lp,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.pickFastestStatToFarm,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround
-local setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
 trainWithTool=function(toolName,targetPos,stopCond,zoneInfo,zoneFilter,zonePreferBest)leaveStation()local statCap=toolName=="Qi Gathering"and "Qi"or "Physique"local areaLabel=tostring((zoneInfo and(zoneInfo.areaName or zoneInfo.stationType))or toolName)local isZoneTarget=zoneInfo~=nil and(zoneInfo.isZone==true or findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)~=nil)if isZoneTarget and not zoneInfo.isZone then
 zoneInfo.isZone=true
 end local failedZoneSpots={}local origPos=targetPos local landPos=targetPos local _,_,hrpInit=getChar()local alreadyInZone=isZoneTarget and hrpInit and isCurrentlyInTargetZone(hrpInit.Position,zoneInfo,statCap)if alreadyInZone then
@@ -6062,6 +6050,20 @@ end
 task.wait(0.12)end
 finishTool()return true
 end
+E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.farmStonesForManual,E.getDropNeedSnapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossMob=BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,farmStonesForManual,getDropNeedSnapshot,hasReadyMapChest,hasReadyOpBossHunt,isBossMob
+E.isBossSelected,E.isChestAllowed,E.maybeSaveTrainShrine,E.periodicTrainMaint,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc,E.trainAtStation=isBossSelected,isChestAllowed,maybeSaveTrainShrine,periodicTrainMaint,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc,trainAtStation
+E.trainWithTool=trainWithTool
+
+end)()
+-- ===== part 8: toc_part8.lua =====
+__r = (function(...)
+local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local HttpService=game:GetService("HttpService")
+local BOSS_DROP_DEFS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,Remotes,autoOptimizeAptitude,autoOptimizeRoots,autoUpgradeMeridians,baseCombatHealth=E.BOSS_DROP_DEFS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.Remotes,E.autoOptimizeAptitude,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.baseCombatHealth
+local canEntryBreakthrough,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,getBreakthroughInfoCached,getChar,getDangerMobs=E.canEntryBreakthrough,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
+local getMobPos,hasReadyMapChest,isBossSelected,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor=E.getMobPos,E.hasReadyMapChest,E.isBossSelected,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor
+local leaveStation,lp,pickFastestStatToFarm,resolvePath,safeInvoke,setCombatAirAim,state,toVec3,touchLoopBeat,trainAtStation=E.leaveStation,E.lp,E.pickFastestStatToFarm,E.resolvePath,E.safeInvoke,E.setCombatAirAim,E.state,E.toVec3,E.touchLoopBeat,E.trainAtStation
+local travelTo,tryBreakthrough=E.travelTo,E.tryBreakthrough
 local function refreshSkillMeta(force)local now=os.clock()if not force and state.skillMeta and(now-(state.skillMeta.at or 0)<30)then
 return state.skillMeta
 end local ok,sState=safeInvoke(R.GetSkillState,5.5)if ok and type(sState)=="table"then local byId={}for _,s in ipairs(sState.skills or{})do
@@ -6725,22 +6727,6 @@ end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
 "autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoForgeMinigame","autoBiSForge","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop",
 "autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
-E.BOSS_MAX_HP_RATIO,E.SETTINGS_BOOL_KEYS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.evadeLethalBossIfNeeded,E.findMatchingMob=BOSS_MAX_HP_RATIO,SETTINGS_BOOL_KEYS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,evadeLethalBossIfNeeded,findMatchingMob
-E.fireSwordManifestVolley,E.gatherHerbs,E.huntOpBossDrops,E.queueBossRecovery,E.recoverForBoss,E.refreshSkillMeta,E.resolveMobFallback,E.setCombatBlock=fireSwordManifestVolley,gatherHerbs,huntOpBossDrops,queueBossRecovery,recoverForBoss,refreshSkillMeta,resolveMobFallback,setCombatBlock
-E.stepCombatMeleeAndSkills,E.stopCombatBuffs=stepCombatMeleeAndSkills,stopCombatBuffs
-
-end)()
--- ===== part 9: toc_part9.lua =====
-__r = (function(...)
-local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local BOSS_DROP_DEFS,BOSS_MAX_HP_RATIO,CAVE_ENTRANCE_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,SETTINGS_BOOL_KEYS,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline=E.BOSS_DROP_DEFS,E.BOSS_MAX_HP_RATIO,E.CAVE_ENTRANCE_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.SETTINGS_BOOL_KEYS,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline
-local autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkill,castSkillFast,classifyTitleTarget,combatResourcesReady,ensureCaveState=E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkill,E.castSkillFast,E.classifyTitleTarget,E.combatResourcesReady,E.ensureCaveState
-local ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots,evadeLethalBossIfNeeded,findMatchingMob,fireSwordManifestVolley,gatherHerbs,getBreakthroughInfoCached=E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots,E.evadeLethalBossIfNeeded,E.findMatchingMob,E.fireSwordManifestVolley,E.gatherHerbs,E.getBreakthroughInfoCached
-local getChar,getCombatGroundExclude,getFlightSkillId,getMobPos,getQuestStateCached,getUnlockedStations,isBossMob,isCavePos,isFlightBusyOrResidual,isFlyingNow=E.getChar,E.getCombatGroundExclude,E.getFlightSkillId,E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.isBossMob,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow
-local isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,queueBossRecovery,rayFloor,refreshSkillMeta=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.queueBossRecovery,E.rayFloor,E.refreshSkillMeta
-local resolveMobFallback,resolvePath,safeCombatGroundPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state=E.resolveMobFallback,E.resolvePath,E.safeCombatGroundPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state
-local stepCombatMeleeAndSkills,stopCombatBuffs,talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
@@ -6825,6 +6811,22 @@ state.replayCounts={}state.replayCooldowns={}end
 if loadedChestVer<2 then
 saveUserSettings()end
 end
+E.BOSS_MAX_HP_RATIO,E.castSkill,E.castSkillFast,E.ensureBossFilterDefaults,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.evadeLethalBossIfNeeded,E.findMatchingMob=BOSS_MAX_HP_RATIO,castSkill,castSkillFast,ensureBossFilterDefaults,ensureCombatBuffs,ensureFloatingSwordForm,evadeLethalBossIfNeeded,findMatchingMob
+E.fireSwordManifestVolley,E.gatherHerbs,E.huntOpBossDrops,E.loadUserSettings,E.queueBossRecovery,E.recoverForBoss,E.refreshSkillMeta,E.resolveMobFallback=fireSwordManifestVolley,gatherHerbs,huntOpBossDrops,loadUserSettings,queueBossRecovery,recoverForBoss,refreshSkillMeta,resolveMobFallback
+E.saveUserSettings,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs=saveUserSettings,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs
+
+end)()
+-- ===== part 9: toc_part9.lua =====
+__r = (function(...)
+local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local BOSS_MAX_HP_RATIO,CAVE_ENTRANCE_POS,R,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes=E.BOSS_MAX_HP_RATIO,E.CAVE_ENTRANCE_POS,E.R,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes
+local canEntryBreakthrough,castSkill,castSkillFast,classifyTitleTarget,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual=E.canEntryBreakthrough,E.castSkill,E.castSkillFast,E.classifyTitleTarget,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual
+local equipBestRoots,evadeLethalBossIfNeeded,findMatchingMob,fireSwordManifestVolley,gatherHerbs,getBreakthroughInfoCached,getChar,getCombatGroundExclude,getFlightSkillId,getMobPos=E.equipBestRoots,E.evadeLethalBossIfNeeded,E.findMatchingMob,E.fireSwordManifestVolley,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getFlightSkillId,E.getMobPos
+local getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isBossMob,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossMob,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
+local isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,queueBossRecovery,rayFloor,refreshSkillMeta,resolveMobFallback,resolvePath=E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.queueBossRecovery,E.rayFloor,E.refreshSkillMeta,E.resolveMobFallback,E.resolvePath
+local safeCombatGroundPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs=E.safeCombatGroundPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs
+local talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
 local function isMobAirborne(mHrp,gEx,mob)if mob and(mob:GetAttribute("MobCombatStyle")=="Dragon"or mob:GetAttribute("MobId")=="AzureDragon")then
 return true,nil
 end
@@ -7517,19 +7519,6 @@ end
 end
 if bestMob then return bestMob end
 return{mob=myMaxR>=9 and "DrownedShade"or "CorpsePuppet",inCave=true,pos=myMaxR>=9 and Vector3.new(-25380,524,703)or Vector3.new(-24560,520,915),name=myMaxR>=9 and "Drowned Shade"or "Corpse Puppet"}end
-E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureBossFilterDefaults,E.ensureSmithyState,E.fightMobs=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureBossFilterDefaults,ensureSmithyState,fightMobs
-E.findFastPathMobCluster,E.findSmithyPrompt,E.getQuestById,E.getUpdate1Snapshot,E.isInSmithyNow,E.loadUserSettings,E.pickForgeSnap,E.processQuest=findFastPathMobCluster,findSmithyPrompt,getQuestById,getUpdate1Snapshot,isInSmithyNow,loadUserSettings,pickForgeSnap,processQuest
-E.saveUserSettings,E.stepCombatAirSteer,E.unpackRemoteOk=saveUserSettings,stepCombatAirSteer,unpackRemoteOk
-
-end)()
--- ===== part 10: toc_part10.lua =====
-__r = (function(...)
-local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoEquipBestRelics,autoUpgradeMeridians,autoUpgradePathsAndLaws,ensureCaveState,ensureSmithyState=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoEquipBestRelics,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws,E.ensureCaveState,E.ensureSmithyState
-local ensureYellowSpringsState,fightMobs,findFastPathMobCluster,findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyMapChest,hasReadyOpBossHunt,isActivelyTraining=E.ensureYellowSpringsState,E.fightMobs,E.findFastPathMobCluster,E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isActivelyTraining
-local isCavePos,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat=E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat
-local travelTo,triggerPrompt,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function grindPathAndLaw()if isInTrialOrBreakthrough()then return false end
 autoUpgradePathsAndLaws(state._needUndyingGate==nil)pcall(autoUpgradeMeridians)local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0 local swordLv=tonumber(lp:GetAttribute("PathLevel_Sword"))or 0
  local daggerLv=tonumber(lp:GetAttribute("PathLevel_Dagger"))or 0 local spearLv=tonumber(lp:GetAttribute("PathLevel_Spear"))or 0 local saberLv=tonumber(lp:GetAttribute("PathLevel_Saber"))or 0 local lawLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local wantGate=(state.autoPathLaw and((qR==10 and(lawLv<3 or fistLv<16 or state._needLooseGate))or(pR==10 and(fistLv<13 or state._needUndyingGate))))
@@ -7595,6 +7584,17 @@ if state.autoChests and not wantGate and hasReadyMapChest(true,false,nil,true)th
 return false
 end,nil)autoUpgradePathsAndLaws(true)pcall(autoUpgradeMeridians)return true
 end
+E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureSmithyState,fightMobs,findSmithyPrompt
+E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.isInSmithyNow,E.pickForgeSnap,E.processQuest,E.stepCombatAirSteer,E.unpackRemoteOk=getQuestById,getUpdate1Snapshot,grindPathAndLaw,isInSmithyNow,pickForgeSnap,processQuest,stepCombatAirSteer,unpackRemoteOk
+
+end)()
+-- ===== part 10: toc_part10.lua =====
+__r = (function(...)
+local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
+local R,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoEquipBestRelics,ensureCaveState,ensureSmithyState,ensureYellowSpringsState,fightMobs=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoEquipBestRelics,E.ensureCaveState,E.ensureSmithyState,E.ensureYellowSpringsState,E.fightMobs
+local findSmithyPrompt,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining,isCavePos,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos=E.findSmithyPrompt,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos
+local lp,pickForgeSnap,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.lp,E.pickForgeSnap,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function tryUseBossSummonTickets()if not state.autoBossTickets or not R.GetBossSummons or not R.RequestBossSummon or isInTrialOrBreakthrough()then
 return false
 end local now=os.clock()if now-(state.lastTicketCheck or 0)<18 then return false end
@@ -8454,20 +8454,6 @@ end
 end
 return didAny
 end
-E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.farmSpiritSilk,E.gatherSpiritWood,E.getBiSProgressSummary=BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,farmSpiritSilk,gatherSpiritWood,getBiSProgressSummary
-E.getForgeMatDeficits,E.grindPathAndLaw,E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle=getForgeMatDeficits,grindPathAndLaw,hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle
-E.stepSoulProjection,E.tryUseBossSummonTickets=stepSoulProjection,tryUseBossSummonTickets
-
-end)()
--- ===== part 11: toc_part11.lua =====
-__r = (function(...)
-local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local BEAST_HIDE_FARM_POS,FORGE_STOCKPILE_TARGETS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight=E.BEAST_HIDE_FARM_POS,E.FORGE_STOCKPILE_TARGETS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight
-local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmSpiritSilk,findSmithyPrompt,gatherSpiritWood,getChar,getForgeMatDeficits,getMobPos,hasFlightClearance=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmSpiritSilk,E.findSmithyPrompt,E.gatherSpiritWood,E.getChar,E.getForgeMatDeficits,E.getMobPos,E.hasFlightClearance
-local hasReadyOpBossHunt,hasUrgentUpdate1Work,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall=E.hasReadyOpBossHunt,E.hasUrgentUpdate1Work,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall
-local isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim=E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim
-local sphereCollidable,state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function farmBeastHide(targetCount,maxDurationSec,allowWhenPaused)targetCount=tonumber(targetCount)or FORGE_STOCKPILE_TARGETS.BeastHide
 maxDurationSec=tonumber(maxDurationSec)or 90 local snap0=refreshForgeSnap()local startHide=tonumber(snap0 and snap0.materials and snap0.materials.BeastHide)or 0
 if startHide>=targetCount then return false end
@@ -8489,6 +8475,19 @@ end,nil)didAny=true local sn=refreshForgeSnap()curHide=tonumber(sn and sn.materi
 end
 return didAny
 end
+E.checkAndMendGear,E.ensurePathWeaponReady,E.equipBestGearSet,E.farmBeastHide,E.farmSpiritSilk,E.gatherSpiritWood,E.getBiSProgressSummary,E.getForgeMatDeficits=checkAndMendGear,ensurePathWeaponReady,equipBestGearSet,farmBeastHide,farmSpiritSilk,gatherSpiritWood,getBiSProgressSummary,getForgeMatDeficits
+E.hasUrgentUpdate1Work,E.isFallenRiftOpenNow,E.isSoulNightWorkReady,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.stepSoulProjection,E.tryUseBossSummonTickets=hasUrgentUpdate1Work,isFallenRiftOpenNow,isSoulNightWorkReady,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,stepSoulProjection,tryUseBossSummonTickets
+
+end)()
+-- ===== part 11: toc_part11.lua =====
+__r = (function(...)
+local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState=E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState
+local equipBestGearSet,farmBeastHide,farmSpiritSilk,findSmithyPrompt,gatherSpiritWood,getChar,getForgeMatDeficits,getMobPos,hasFlightClearance,hasUrgentUpdate1Work=E.equipBestGearSet,E.farmBeastHide,E.farmSpiritSilk,E.findSmithyPrompt,E.gatherSpiritWood,E.getChar,E.getForgeMatDeficits,E.getMobPos,E.hasFlightClearance,E.hasUrgentUpdate1Work
+local isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos=E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos
+local leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,setCombatAirAim,sphereCollidable,state=E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
+local stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function runForgeMatGatherCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoGatherForgeMats)or not R.ForgeRequest or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then
 return false
 end
@@ -9052,14 +9051,14 @@ return bodyPos+dv.Unit*tether
 end
 return pt
 end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local function avoidBodyTouch(curPos,destPos)if not bodyPos or not curPos or not destPos then return destPos end local dToDest=(destPos-bodyPos).Magnitude
-if dToDest<12 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)end
+if dToDest<18 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)end
 if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
-return Vector3.new(bodyPos.X+outV.Unit.X*15,destPos.Y,bodyPos.Z+outV.Unit.Z*15)end
+return Vector3.new(bodyPos.X+outV.Unit.X*22,destPos.Y,bodyPos.Z+outV.Unit.Z*22)end
 if(curPos-bodyPos).Magnitude<5.5 then return destPos end local seg=destPos-curPos
  local segLen=seg.Magnitude
 if segLen>2 then local t=math.clamp((bodyPos-curPos):Dot(seg)/(segLen*segLen),0,1)local closest=curPos+seg*t
-if(closest-bodyPos).Magnitude<10.5 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
-return Vector3.new(bodyPos.X+side.X*16,destPos.Y,bodyPos.Z+side.Z*16)end
+if(closest-bodyPos).Magnitude<16 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
+return Vector3.new(bodyPos.X+side.X*22,destPos.Y,bodyPos.Z+side.Z*22)end
 end
 return destPos
 end local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local safeGoal=avoidBodyTouch(hrp.Position,clampToTether(goalPos))
@@ -9108,12 +9107,17 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return dist3D
-end local function holdSafeRing(hrpNow)local maxRing=math.min(tether*0.55,110)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 30
-if bodyPos and bDist>maxRing then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
-moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*36,bodyPos.Y,bodyPos.Z+outV.Unit.Z*36),false,"regroup")return true
+end local function holdSafeRing(hrpNow)local maxRing=math.min(tether*0.58,130)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
+if bodyPos and(bDist>maxRing or bDist<38)then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 68
+moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad),false,"regroup")return true
 end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 return false
+end
+if bodyPos and not wantDayEcho then local _,hum0,hrp0=getChar()if hum0 and hrp0 and(hrp0.Position-bodyPos).Magnitude<45 then local out0=Vector3.new(hrp0.Position.X-bodyPos.X,0,hrp0.Position.Z-bodyPos.Z)if out0.Magnitude<0.4 then out0=Vector3.new(1,0,0)end local standSpot=clampToTether(Vector3.new(bodyPos.X+out0.Unit.X*60,bodyPos.Y,bodyPos.Z+out0.Unit.Z*60))local stEnd=os.clock()+2.8
+while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()<stEnd do local _,hmI,rI=getChar()if not hmI or not rI or(rI.Position-bodyPos).Magnitude>=52 then break end
+hmI.WalkSpeed=math.max(hmI.WalkSpeed,44)hmI:MoveTo(standSpot)task.wait(0.08)end
+end
 end
 state.statusText="Soul Ferrying: Waiting for Lost Soul (Night)..."local lastFerryInvoke=0
 while not shouldStopFerry()do

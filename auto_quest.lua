@@ -17790,13 +17790,12 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
             local function avoidBodyTouch(curPos, destPos)
                 if not bodyPos or not curPos or not destPos then return destPos end
-                -- Only deflect after leaving ArmDistance (5 studs) or if destination itself sits on top of bodyPos (ReturnRadius = 4)
                 local dToDest = (destPos - bodyPos).Magnitude
-                if dToDest < 12 then
+                if dToDest < 18 then
                     local outV = Vector3.new(destPos.X - bodyPos.X, 0, destPos.Z - bodyPos.Z)
                     if outV.Magnitude < 0.2 then outV = Vector3.new(curPos.X - bodyPos.X, 0, curPos.Z - bodyPos.Z) end
                     if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
-                    return Vector3.new(bodyPos.X + outV.Unit.X * 15, destPos.Y, bodyPos.Z + outV.Unit.Z * 15)
+                    return Vector3.new(bodyPos.X + outV.Unit.X * 22, destPos.Y, bodyPos.Z + outV.Unit.Z * 22)
                 end
                 if (curPos - bodyPos).Magnitude < 5.5 then return destPos end
                 local seg = destPos - curPos
@@ -17804,11 +17803,11 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 if segLen > 2 then
                     local t = math.clamp((bodyPos - curPos):Dot(seg) / (segLen * segLen), 0, 1)
                     local closest = curPos + seg * t
-                    if (closest - bodyPos).Magnitude < 10.5 then
+                    if (closest - bodyPos).Magnitude < 16 then
                         local flatSeg = Vector3.new(seg.X, 0, seg.Z)
                         local side = flatSeg.Magnitude > 0.1 and Vector3.new(-flatSeg.Z, 0, flatSeg.X).Unit or Vector3.new(1, 0, 0)
                         if (curPos - bodyPos):Dot(side) < 0 then side = -side end
-                        return Vector3.new(bodyPos.X + side.X * 16, destPos.Y, bodyPos.Z + side.Z * 16)
+                        return Vector3.new(bodyPos.X + side.X * 22, destPos.Y, bodyPos.Z + side.Z * 22)
                     end
                 end
                 return destPos
@@ -17939,17 +17938,36 @@ local function runSoulCultivationCycle(allowWhenPaused)
             end
 
             local function holdSafeRing(hrpNow)
-                local maxRing = math.min(tether * 0.55, 110)
-                local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or 30
-                if bodyPos and bDist > maxRing then
+                local maxRing = math.min(tether * 0.58, 130)
+                local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or 60
+                if bodyPos and (bDist > maxRing or bDist < 38) then
                     local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
-                    if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
-                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * 36, bodyPos.Y, bodyPos.Z + outV.Unit.Z * 36), false, "regroup")
+                    if outV.Magnitude < 0.4 then outV = Vector3.new(1, 0, 0) end
+                    local tgtRad = (bDist < 38) and 60 or 68
+                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * tgtRad, bodyPos.Y, bodyPos.Z + outV.Unit.Z * tgtRad), false, "regroup")
                     return true
                 end
                 setCombatAirAim(nil)
                 if isFlyingNow() then pcall(ensureFlight, false) end
                 return false
+            end
+
+            -- Immediately step out to 60 studs away from bodyPos (strictly outward!) so Lost Souls spawn far from bodyPos!
+            if bodyPos and not wantDayEcho then
+                local _, hum0, hrp0 = getChar()
+                if hum0 and hrp0 and (hrp0.Position - bodyPos).Magnitude < 45 then
+                    local out0 = Vector3.new(hrp0.Position.X - bodyPos.X, 0, hrp0.Position.Z - bodyPos.Z)
+                    if out0.Magnitude < 0.4 then out0 = Vector3.new(1, 0, 0) end
+                    local standSpot = clampToTether(Vector3.new(bodyPos.X + out0.Unit.X * 60, bodyPos.Y, bodyPos.Z + out0.Unit.Z * 60))
+                    local stEnd = os.clock() + 2.8
+                    while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() < stEnd do
+                        local _, hmI, rI = getChar()
+                        if not hmI or not rI or (rI.Position - bodyPos).Magnitude >= 52 then break end
+                        hmI.WalkSpeed = math.max(hmI.WalkSpeed, 44)
+                        hmI:MoveTo(standSpot)
+                        task.wait(0.08)
+                    end
+                end
             end
 
             state.statusText = "Soul Ferrying: Waiting for Lost Soul (Night)..."

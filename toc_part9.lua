@@ -1,96 +1,12 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local BOSS_DROP_DEFS,BOSS_MAX_HP_RATIO,CAVE_ENTRANCE_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,SETTINGS_BOOL_KEYS,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline=E.BOSS_DROP_DEFS,E.BOSS_MAX_HP_RATIO,E.CAVE_ENTRANCE_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.SETTINGS_BOOL_KEYS,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline
-local autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkill,castSkillFast,classifyTitleTarget,combatResourcesReady,ensureCaveState=E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkill,E.castSkillFast,E.classifyTitleTarget,E.combatResourcesReady,E.ensureCaveState
-local ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots,evadeLethalBossIfNeeded,findMatchingMob,fireSwordManifestVolley,gatherHerbs,getBreakthroughInfoCached=E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots,E.evadeLethalBossIfNeeded,E.findMatchingMob,E.fireSwordManifestVolley,E.gatherHerbs,E.getBreakthroughInfoCached
-local getChar,getCombatGroundExclude,getFlightSkillId,getMobPos,getQuestStateCached,getUnlockedStations,isBossMob,isCavePos,isFlightBusyOrResidual,isFlyingNow=E.getChar,E.getCombatGroundExclude,E.getFlightSkillId,E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.isBossMob,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow
-local isInCaveNow,isInTrialOrBreakthrough,isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,queueBossRecovery,rayFloor,refreshSkillMeta=E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.queueBossRecovery,E.rayFloor,E.refreshSkillMeta
-local resolveMobFallback,resolvePath,safeCombatGroundPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state=E.resolveMobFallback,E.resolvePath,E.safeCombatGroundPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state
-local stepCombatMeleeAndSkills,stopCombatBuffs,talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
-local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
-if state.bossFilter[def.mob]==nil then
-state.bossFilter[def.mob]=(def.defaultOn==true)end
-end
-state.bisSetEnabled=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
-if state.bisSetEnabled[sk]==nil then
-state.bisSetEnabled[sk]=true
-end
-end
-end
-local function getSettingsFilePath()if isfolder and pcall(function()return isfolder("dex-explorer/bridge-files")end)and isfolder("dex-explorer/bridge-files")then
-return "dex-explorer/bridge-files/toc_settings.json"end
-if isfile and pcall(function()return isfile("dex-explorer/bridge-files/toc_auto_quest.lua")end)and isfile("dex-explorer/bridge-files/toc_auto_quest.lua")then
-return "dex-explorer/bridge-files/toc_settings.json"end
-return "toc_settings.json"end
-local function saveUserSettings()if not writefile then return end
-ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
-forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
-payload[k]=state[k]==true
-end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
-pcall(writefile,getSettingsFilePath(),encoded)end
-end
-local function loadUserSettings()ensureBossFilterDefaults()if not(isfile and readfile)then return end local path=getSettingsFilePath()if not pcall(isfile,path)or not isfile(path)then return end local okR,raw=pcall(readfile,path)if not okR or type(raw)~="string"or #raw<2 then return end local okD,dec=pcall(function()return HttpService:JSONDecode(raw)end)if not okD or type(dec)~="table"then return end
-for _,k in ipairs(SETTINGS_BOOL_KEYS)do
-if type(dec[k])=="boolean"then
-if k~="autoQuest"or getgenv().__TocStartPaused~=true then
-state[k]=dec[k]end
-end
-end local loadedChestVer=tonumber(dec.chestCfgVer)or 0
-if loadedChestVer<2 then
-state.skipLowChestsAtEndgame=false
-state.chestCfgVer=2
-else
-state.chestCfgVer=loadedChestVer
-end
-if dec.bossHuntMode=="Selected"or dec.bossHuntMode=="Missing"then
-state.bossHuntMode=dec.bossHuntMode
-end
-if type(dec.bossFilter)=="table"then
-for _,def in ipairs(BOSS_DROP_DEFS)do
-if type(dec.bossFilter[def.mob])=="boolean"then
-state.bossFilter[def.mob]=dec.bossFilter[def.mob]end
-end
-end
-if type(dec.bisSetEnabled)=="table"then
-for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
-if type(dec.bisSetEnabled[sk])=="boolean"then
-state.bisSetEnabled[sk]=dec.bisSetEnabled[sk]end
-end
-end
-if dec.noclipMode=="Smart"or dec.noclipMode=="Always"or dec.noclipMode=="Off"then
-state.noclipMode=dec.noclipMode
-elseif type(dec.autoNoclip)=="boolean"then
-state.noclipMode=dec.autoNoclip and "Always"or "Smart"end
-state.autoNoclip=(state.noclipMode=="Always")if type(dec.qiPillChoice)=="string"then local qPd=PILL_BY_ID[dec.qiPillChoice]state.qiPillChoice=(dec.qiPillChoice=="Auto"or(qPd and(qPd.stat=="Qi"or qPd.stat=="Both")))and dec.qiPillChoice or "Auto"end
-if type(dec.bodyPillChoice)=="string"then local bPd=PILL_BY_ID[dec.bodyPillChoice]state.bodyPillChoice=(dec.bodyPillChoice=="Auto"or(bPd and(bPd.stat=="Physique"or bPd.stat=="Both")))and dec.bodyPillChoice or "Auto"end
-if dec.endgameStatMode=="Auto"or dec.endgameStatMode=="Qi"or dec.endgameStatMode=="Physique"then
-state.endgameStatMode=dec.endgameStatMode
-end
-if type(dec.endgameQiStation)=="string"and dec.endgameQiStation~=""then
-state.endgameQiStation=dec.endgameQiStation
-end
-if type(dec.endgameBodyStation)=="string"and dec.endgameBodyStation~=""then
-state.endgameBodyStation=dec.endgameBodyStation
-end
-if type(dec.chestFilter)=="table"then
-state.chestFilter=state.chestFilter or{}for _,def in ipairs(CHEST_TIER_DEFS)do
-if type(dec.chestFilter[def.key])=="boolean"then
-state.chestFilter[def.key]=dec.chestFilter[def.key]end
-end
-end
-if dec.forgeRunePreset=="Balanced"or dec.forgeRunePreset=="Cultivation"or dec.forgeRunePreset=="Combat"then
-state.forgeRunePreset=dec.forgeRunePreset
-end
-if dec.combatWeaponKind=="Sword"or dec.combatWeaponKind=="Dagger"or dec.combatWeaponKind=="Spear"or dec.combatWeaponKind=="Greatsword"then
-state.combatWeaponKind=dec.combatWeaponKind
-end
-if type(dec.replayDate)=="string"then state.replayDate=dec.replayDate end
-if type(dec.replayCounts)=="table"then state.replayCounts=dec.replayCounts end local todayStr=os.date("!%Y-%m-%d")if state.replayDate~=todayStr then
-state.replayDate=todayStr
-state.replayCounts={}state.replayCooldowns={}end
-if loadedChestVer<2 then
-saveUserSettings()end
-end
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local BOSS_MAX_HP_RATIO,CAVE_ENTRANCE_POS,R,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes=E.BOSS_MAX_HP_RATIO,E.CAVE_ENTRANCE_POS,E.R,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes
+local canEntryBreakthrough,castSkill,castSkillFast,classifyTitleTarget,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual=E.canEntryBreakthrough,E.castSkill,E.castSkillFast,E.classifyTitleTarget,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual
+local equipBestRoots,evadeLethalBossIfNeeded,findMatchingMob,fireSwordManifestVolley,gatherHerbs,getBreakthroughInfoCached,getChar,getCombatGroundExclude,getFlightSkillId,getMobPos=E.equipBestRoots,E.evadeLethalBossIfNeeded,E.findMatchingMob,E.fireSwordManifestVolley,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getFlightSkillId,E.getMobPos
+local getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isBossMob,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isBossMob,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
+local isInWaterForDash,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,queueBossRecovery,rayFloor,refreshSkillMeta,resolveMobFallback,resolvePath=E.isInWaterForDash,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.queueBossRecovery,E.rayFloor,E.refreshSkillMeta,E.resolveMobFallback,E.resolvePath
+local safeCombatGroundPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs=E.safeCombatGroundPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs
+local talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
 local function isMobAirborne(mHrp,gEx,mob)if mob and(mob:GetAttribute("MobCombatStyle")=="Dragon"or mob:GetAttribute("MobId")=="AzureDragon")then
 return true,nil
 end
@@ -783,6 +699,70 @@ end
 end
 if bestMob then return bestMob end
 return{mob=myMaxR>=9 and "DrownedShade"or "CorpsePuppet",inCave=true,pos=myMaxR>=9 and Vector3.new(-25380,524,703)or Vector3.new(-24560,520,915),name=myMaxR>=9 and "Drowned Shade"or "Corpse Puppet"}end
-E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureBossFilterDefaults,E.ensureSmithyState,E.fightMobs=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureBossFilterDefaults,ensureSmithyState,fightMobs
-E.findFastPathMobCluster,E.findSmithyPrompt,E.getQuestById,E.getUpdate1Snapshot,E.isInSmithyNow,E.loadUserSettings,E.pickForgeSnap,E.processQuest=findFastPathMobCluster,findSmithyPrompt,getQuestById,getUpdate1Snapshot,isInSmithyNow,loadUserSettings,pickForgeSnap,processQuest
-E.saveUserSettings,E.stepCombatAirSteer,E.unpackRemoteOk=saveUserSettings,stepCombatAirSteer,unpackRemoteOk
+local function grindPathAndLaw()if isInTrialOrBreakthrough()then return false end
+autoUpgradePathsAndLaws(state._needUndyingGate==nil)pcall(autoUpgradeMeridians)local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local fistLv=tonumber(lp:GetAttribute("PathLevel_Fist"))or 0 local swordLv=tonumber(lp:GetAttribute("PathLevel_Sword"))or 0
+ local daggerLv=tonumber(lp:GetAttribute("PathLevel_Dagger"))or 0 local spearLv=tonumber(lp:GetAttribute("PathLevel_Spear"))or 0 local saberLv=tonumber(lp:GetAttribute("PathLevel_Saber"))or 0 local lawLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local wantGate=(state.autoPathLaw and((qR==10 and(lawLv<3 or fistLv<16 or state._needLooseGate))or(pR==10 and(fistLv<13 or state._needUndyingGate))))
+ local wantTurbo=state.autoPathTurbo==true and(fistLv<20 or lawLv<9)if not(wantGate or wantTurbo)then return false end local needFistFirst=(qR==10 and(fistLv<16 or state._needLooseGate))or fistLv<13
+ local targetPath,targetCap="Fist",16
+if not needFistFirst and state._needUndyingGate then
+state._wepCraftCd=state._wepCraftCd or{}local nowC=os.clock()local cands={}if swordLv<9 and lp:GetAttribute("WeaponKind")=="Sword"then cands[#cands+1]={p="Sword",cap=9}end
+if daggerLv<8 then cands[#cands+1]={p="Dagger",cap=8}end
+if spearLv<8 then cands[#cands+1]={p="Spear",cap=8}end
+if saberLv<8 then cands[#cands+1]={p="Saber",cap=8}end
+if swordLv<12 then cands[#cands+1]={p="Sword",cap=12}end
+if swordLv<16 then cands[#cands+1]={p="Sword",cap=16}end
+cands[#cands+1]={p="Fist",cap=20}local gEnv=getgenv and getgenv().__TocEnv local prepWep=gEnv and gEnv.ensurePathWeaponReady
+for _,c in ipairs(cands)do
+if c.p=="Fist"then
+targetPath,targetCap=c.p,c.cap
+break
+elseif(state._wepCraftCd[c.p]or 0)<=nowC then local okW,resW=pcall(function()return prepWep and prepWep(c.p)end)if okW and resW==true then
+targetPath,targetCap=c.p,c.cap
+break
+else
+state._wepCraftCd[c.p]=os.clock()+75
+if c.p=="Sword"then
+targetPath,targetCap="Sword",c.cap
+break
+end
+end
+elseif c.p=="Sword"then
+targetPath,targetCap="Sword",c.cap
+break
+end
+end
+end local cluster=findFastPathMobCluster()if not cluster or(not cluster.mob and not cluster.mobs)then return false end local deadline=os.clock()+180
+ local lastInlineUp=os.clock()local function fmtObj()local pLv=tonumber(lp:GetAttribute("PathLevel_"..targetPath))or 0 local pIn=tonumber(lp:GetAttribute("PathInsight_"..targetPath))or 0 local lLv=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0 local mp=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MeridianPoints")and tonumber(lp.Stats.MeridianPoints.Value)or 0
+return string.format("%s Lv.%d/%d (%d) | Law Lv.%d | MPts:%d",targetPath,pLv,targetCap,pIn,lLv,mp)end
+state.questText=state._needUndyingGate and("Meridian Grind ("..targetPath.."+Law)")or "Path & Law Turbo Grind"state.objText=fmtObj()fightMobs({mob=cluster.mob,mobs=cluster.mobs,inCave=cluster.inCave,targetPosition=cluster.pos,scoreFn=cluster.scoreFn,pathFocus=targetPath,text="Grind: "..tostring(cluster.name),},function()local nowT=os.clock()if not state.running or not state.autoQuest or isInTrialOrBreakthrough()or nowT>=deadline then
+return true
+end local wantWepKind=(targetPath=="Saber"and "Greatsword")or(targetPath~="Fist"and targetPath)or nil
+if wantWepKind~=nil and lp:GetAttribute("WeaponKind")~=wantWepKind then
+if state._wearAlertSetAt==nil or os.clock()-state._wearAlertSetAt>5 then
+state._wearAlertSetAt=os.clock()local fs=state._forgeSnap
+if fs and type(fs.items)=="table"then
+for _,it in ipairs(fs.items)do local ed=type(it)=="table"and it.edge
+if type(it)=="table"and it.equipped and it.slot=="Weapon"and(it.broken or(type(ed)=="table"and(ed.row=="Shattered"or(tonumber(ed.left)or 1)<=0)))then
+state._wearUrgent="Shattered"break
+end
+end
+end
+end
+end
+if state.autoMendWeapon and state._wearUrgent~=nil then return true end
+if nowT-lastInlineUp>=15 then
+lastInlineUp=nowT
+pcall(autoUpgradePathsAndLaws,false)pcall(autoUpgradeMeridians)state.objText=fmtObj()if wantGate and not state._needLooseGate and not state._needUndyingGate then
+return true
+end local curLv=tonumber(lp:GetAttribute("PathLevel_"..targetPath))or 0
+if targetPath~="Fist"and curLv>=targetCap then
+return true
+end
+end
+if state.autoBossHunt and hasReadyOpBossHunt(true,wantGate)then return true end
+if state.autoChests and not wantGate and hasReadyMapChest(true,false,nil,true)then return true end
+return false
+end,nil)autoUpgradePathsAndLaws(true)pcall(autoUpgradeMeridians)return true
+end
+E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradePathsAndLaws,E.ensureSmithyState,E.fightMobs,E.findSmithyPrompt=SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradePathsAndLaws,ensureSmithyState,fightMobs,findSmithyPrompt
+E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.isInSmithyNow,E.pickForgeSnap,E.processQuest,E.stepCombatAirSteer,E.unpackRemoteOk=getQuestById,getUpdate1Snapshot,grindPathAndLaw,isInSmithyNow,pickForgeSnap,processQuest,stepCombatAirSteer,unpackRemoteOk
