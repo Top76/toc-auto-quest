@@ -18106,8 +18106,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         })
                     end
                 end
-                -- Hard anti-softlock: if wedged under a hollow rock overhang (e.g. Rock_04) for >= 3.0s, drop flight & walk backward along open normal!
-                if stuckSec >= 3.0 and (blocked ~= nil or sphereCollidable(hrp.Position + Vector3.new(0, 1.6, 0), Vector3.new(0, 14, 0), 1.1, soulNavEx) ~= nil) then
+                -- Hard anti-softlock: if wedged on an overhang or ankle-height root (e.g. Rock_04 / NurbsPath) for >= 3.2s, jump & step out!
+                if stuckSec >= 3.2 then
                     setCombatAirAim(nil)
                     if isFlyingNow() then pcall(ensureFlight, false) end
                     soulEscCycle += 1
@@ -18127,7 +18127,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 if state.autoFlight then
                     if preferGround then
                         local hopT = (isWaiting or isDevouring) and 0.65 or 1.5
-                        needFly = dist3D > 45 or vGap > 10 or (blocked ~= nil and stuckSec >= hopT)
+                        needFly = dist3D > 45 or vGap > 10 or (blocked ~= nil and stuckSec >= hopT) or stuckSec >= 1.35
                         if isFlyingNow() and not needFly and distFlat <= 26 and vGap <= 10 and not blocked then
                             setCombatAirAim(nil)
                             ensureFlight(false)
