@@ -15,8 +15,8 @@ markers = [
     "\nlocal function refreshSkillMeta(",
     "\nlocal function isMobAirborne(",
     "\nlocal function tryUseBossSummonTickets(",
-    "\nlocal function runForgeMatGatherCycle(",
-    "\nlocal function runBossReplays(",
+    "\nlocal function runGhostMarketBuyer(",
+    "\nlocal function fmtMult(",
 ]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"

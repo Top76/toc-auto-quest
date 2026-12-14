@@ -17450,6 +17450,7 @@ end
 
 local function returnSoulToBody(bodyPos)
     setCombatAirAim(nil)
+    if lp:GetAttribute("SoulTrial") ~= nil then return false end
     if lp:GetAttribute("SoulProjected") ~= true then return true end
     local retStart = os.clock()
     local bPos = findMySoulBodyPos() or bodyPos
@@ -17571,6 +17572,7 @@ end
 isSoulNightWorkReady = function()
     if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked") ~= true then return false end
     if lp:GetAttribute("InFallenRift") == true then return false end
+    if lp:GetAttribute("SoulTrial") == "SeveredCord" or lp:GetAttribute("SoulTrial") == "SoulFurnace" then return true end
     local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
     local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
     local cap = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
@@ -17594,6 +17596,32 @@ end
 local function runSoulCultivationCycle(allowWhenPaused)
     if (not allowWhenPaused and not state.autoSoulCultivation) or not R.SoulCultRequest or isInTrialOrBreakthrough() then return false end
     if lp:GetAttribute("SoulCultivationUnlocked") ~= true or lp:GetAttribute("InFallenRift") == true then return false end
+    local activeTrialAttr = tostring(lp:GetAttribute("SoulTrial") or "")
+    if activeTrialAttr == "SeveredCord" then
+        state.statusText = "Soul Breakthrough: Walking Severed Cord back to body..."
+        local scEnd = os.clock() + 88
+        while state.running and tostring(lp:GetAttribute("SoulTrial") or "") == "SeveredCord" and os.clock() < scEnd do
+            touchLoopBeat()
+            local bP = (state._activeSoulTrial and typeof(state._activeSoulTrial.body) == "Vector3" and state._activeSoulTrial.body) or findMySoulBodyPos()
+            if bP then
+                travelTo(bP, function()
+                    return not state.running or tostring(lp:GetAttribute("SoulTrial") or "") ~= "SeveredCord" or os.clock() >= scEnd
+                end, true, true)
+            end
+            task.wait(0.15)
+        end
+        return true
+    elseif activeTrialAttr == "SoulFurnace" then
+        state.statusText = "Soul Breakthrough: Tempering in Soul Furnace..."
+        local sfEnd = os.clock() + 65
+        while state.running and tostring(lp:GetAttribute("SoulTrial") or "") == "SoulFurnace" and os.clock() < sfEnd do
+            touchLoopBeat()
+            task.wait(0.2)
+        end
+        return true
+    elseif activeTrialAttr ~= "" then
+        return false
+    end
     local nightNow = isSoulNightNow()
     local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
     local hasDayWork = (soulStage >= 2 and findNearestLiveSoulEcho() ~= nil)
@@ -17660,6 +17688,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
     local wantNightFerry = nightNow and needMoreEss and R.SoulRequest ~= nil
     local wantDayEcho = (not nightNow) and needMoreEss and (liveEcho ~= nil) and R.SoulRequest ~= nil
     if (wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected") == true)
+        and lp:GetAttribute("SoulTrial") == nil
         and (allowWhenPaused or state.soulOnlyFocusMode or not (state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())) then
         local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
         local preProjPos = nil
@@ -18124,33 +18153,38 @@ local function runSoulCultivationCycle(allowWhenPaused)
             end
             if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
             state._activeSoulTrial = nil
-            local bOk, bRes = safeInvoke(R.SoulCultRequest, 5.5, "Breakthrough")
+            local bOk, bRes, bMsg = safeInvoke(R.SoulCultRequest, 5.5, "Breakthrough")
             if bOk and (bRes == true or (type(bRes) == "table" and bRes.ok ~= false)) then
                 didAny = true
                 state.statusText = "Soul Breakthrough: Trial Started!"
                 local wtB = os.clock()
-                while os.clock() - wtB < 5 and not state._activeSoulTrial and state.running do
+                while os.clock() - wtB < 5 and lp:GetAttribute("SoulTrial") == nil and not state._activeSoulTrial and state.running do
                     task.wait(0.15)
                 end
-                local tr = state._activeSoulTrial
-                if tr and tr.id == "SeveredCord" and typeof(tr.body) == "Vector3" then
+                local tName = tostring(lp:GetAttribute("SoulTrial") or (state._activeSoulTrial and state._activeSoulTrial.id) or "")
+                if tName == "SeveredCord" then
                     state.statusText = "Soul Breakthrough: Walking Severed Cord back to body..."
                     local scEnd = os.clock() + 88
-                    while state.running and state._activeSoulTrial and os.clock() < scEnd do
+                    while state.running and (tostring(lp:GetAttribute("SoulTrial") or "") == "SeveredCord" or (state._activeSoulTrial and state._activeSoulTrial.id == "SeveredCord")) and os.clock() < scEnd do
                         touchLoopBeat()
-                        travelTo(tr.body, function()
-                            return not state.running or not state._activeSoulTrial or os.clock() >= scEnd
-                        end, true, true)
-                        task.wait(0.2)
+                        local bP = (state._activeSoulTrial and typeof(state._activeSoulTrial.body) == "Vector3" and state._activeSoulTrial.body) or findMySoulBodyPos()
+                        if bP then
+                            travelTo(bP, function()
+                                return not state.running or (tostring(lp:GetAttribute("SoulTrial") or "") ~= "SeveredCord" and not state._activeSoulTrial) or os.clock() >= scEnd
+                            end, true, true)
+                        end
+                        task.wait(0.15)
                     end
-                elseif tr and tr.id == "SoulFurnace" then
+                elseif tName == "SoulFurnace" then
                     state.statusText = "Soul Breakthrough: Tempering in Soul Furnace..."
                     local sfEnd = os.clock() + 65
-                    while state.running and state._activeSoulTrial and os.clock() < sfEnd do
+                    while state.running and (tostring(lp:GetAttribute("SoulTrial") or "") == "SoulFurnace" or (state._activeSoulTrial and state._activeSoulTrial.id == "SoulFurnace")) and os.clock() < sfEnd do
                         touchLoopBeat()
                         task.wait(0.2)
                     end
                 end
+            elseif bOk and bRes == false and bMsg then
+                state.statusText = "Soul Breakthrough: " .. tostring(bMsg)
             end
         else
             state.statusText = string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!", soulStage, soulStage + 1)
@@ -19707,7 +19741,13 @@ local function startMainLoop()
                     state.statusText = "Soul-Only: Waiting to exit Fallen Rift..."
                     task.wait(1.0)
                 elseif isSoulNightWorkReady and isSoulNightWorkReady() then
-                    pcall(runSoulCultivationCycle, false)
+                    local okSc, errSc = pcall(runSoulCultivationCycle, false)
+                    if not okSc then
+                        state.statusText = "Soul Cycle Error: " .. tostring(errSc):sub(1, 60)
+                        local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                        if gD then pcall(gD, "SYS", "LUA_ERR", { msg = tostring(errSc), status = "runSoulCultivationCycle" }) end
+                    end
+                    task.wait(0.25)
                 elseif sCap > 0 and sEss >= sCap and sStage ~= 1 and sStage ~= 3 and sStage < 6 then
                     state.statusText = string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!", sStage, sStage + 1)
                     task.wait(1.5)
