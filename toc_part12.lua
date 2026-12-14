@@ -1,5 +1,5 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage=game:GetService("ReplicatedStorage")
+local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,areAllSoulUpgradesMaxed,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState=E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.areAllSoulUpgradesMaxed,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState
 local equipBestGearSet,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy,getUnspentSoulTalentPoints,hasFlightClearance,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow=E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow
 local isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,needsMoreSoulEssence,rayFloor=E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.needsMoreSoulEssence,E.rayFloor
@@ -34,13 +34,60 @@ end
 end
 return nil
 end
+do local soulNcSaved={}local soulNcOn=false
+trackConn(RunService.Stepped:Connect(function()local wantNc=state.running and state.soulNoclipSnap==true and lp:GetAttribute("SoulProjected")==true local c=lp.Character
+if wantNc and c then
+soulNcOn=true
+for _,p in ipairs(c:GetDescendants())do
+if p:IsA("BasePart")then
+if soulNcSaved[p]==nil then soulNcSaved[p]=p.CanCollide end
+if p.CanCollide then p.CanCollide=false end
+end
+end local hrpN=c:FindFirstChild("HumanoidRootPart")if hrpN then
+if hrpN.Position.Y<12 then local vel=hrpN.AssemblyLinearVelocity
+hrpN.CFrame=CFrame.new(hrpN.Position.X,42,hrpN.Position.Z)hrpN.AssemblyLinearVelocity=Vector3.new(vel.X,math.max(0,vel.Y),vel.Z)end
+end
+elseif soulNcOn then
+soulNcOn=false
+for p,orig in pairs(soulNcSaved)do
+if p and p.Parent then pcall(function()p.CanCollide=orig end)end
+end
+soulNcSaved={}end
+end))end
+local function trySoulShortSnap(targetPos,bodyPos,allowNearBody,snapMaxDist)if state.soulNoclipSnap~=true or lp:GetAttribute("SoulProjected")~=true or typeof(targetPos)~="Vector3"then return false end local nowS=os.clock()if nowS<(state._soulSnapBackoffUntil or 0)or nowS<(state._soulSnapNextAt or 0)then return false end local _,_,hrp=getChar()if not hrp then return false end local prevSnap=state._soulLastSnap
+if prevSnap and(nowS-prevSnap.at)<=0.85 and(nowS-prevSnap.at)>=0.08 then
+if(hrp.Position-prevSnap.to).Magnitude>18 and(hrp.Position-prevSnap.from).Magnitude<(prevSnap.to-prevSnap.from).Magnitude*0.5 then
+state._soulSnapRbCount=((nowS-(state._soulSnapRbAt or 0))<=6 and(state._soulSnapRbCount or 0)or 0)+1
+state._soulSnapRbAt=nowS
+state._soulLastSnap=nil
+if state._soulSnapRbCount>=2 then
+state._soulSnapBackoffUntil=nowS+30
+state._soulSnapRbCount=0
+return false
+end
+end
+end local maxD=snapMaxDist or 60 local dist=(targetPos-hrp.Position).Magnitude
+if dist>maxD or dist<2.0 then return false end
+if not allowNearBody and bodyPos and(targetPos-bodyPos).Magnitude<20 then return false end local landY=targetPos.Y
+if not allowNearBody then local exS=buildNavExcludes()local fl=rayFloor(targetPos+Vector3.new(0,8,0),-20,exS)if fl and fl.Material~=Enum.Material.Water and landY<fl.Position.Y+2.6 then
+landY=fl.Position.Y+2.6
+end
+end local destP=Vector3.new(targetPos.X,landY,targetPos.Z)local fromP=hrp.Position local rot=hrp.CFrame-hrp.CFrame.Position
+hrp.AssemblyLinearVelocity=Vector3.zero
+hrp.CFrame=CFrame.new(destP)*rot
+state._soulSnapNextAt=nowS+0.16
+state._soulLastSnap={from=fromP,to=destP,at=nowS}return true
+end
 local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
 if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
  local bPos=findMySoulBodyPos()or bodyPos
 if bPos then local _,hum,hrp=getChar()if hum and hrp then local gEx=buildNavExcludes()local t0=os.clock()local lastP,stillAt,lastRetStuckAt=hrp.Position,t0,0
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<12 do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
-bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
+bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
+if d3<=60 and trySoulShortSnap(bPos,bPos,true,60)then
+task.wait(0.15)continue
+end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
 stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck and os.clock()-lastRetStuckAt>=2.5 then
 lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -112,8 +159,10 @@ end local bodyP=findMySoulBodyPos()if bPos then local nowB=os.clock()local dodgi
 if dodging then
 if nowB-lastWindAt>1.2 then dodgeSide=-dodgeSide;lastWindAt=nowB end local perp=Vector3.new(-dirB.Z*dodgeSide,0,dirB.X*dodgeSide)goalP=hrp.Position+perp*26+Vector3.new(0,distB<24 and 18 or 2,0)state.statusText=string.format("Beast Awakening: Dodging Charge (%d/5 touched)...",b and b.touches or 0)else
 state.statusText=string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...",b and b.touches or 0)end
-if bodyP and(goalP-bodyP).Magnitude<18 then local outB=Vector3.new(goalP.X-bodyP.X,0,goalP.Z-bodyP.Z)outB=outB.Magnitude>0.2 and outB.Unit or Vector3.new(1,0,0)goalP=Vector3.new(bodyP.X+outB.X*24,goalP.Y,bodyP.Z+outB.Z*24)end local dv=goalP-hrp.Position
- local needFlyB=state.autoFlight and(dodging and distB<24 or dv.Magnitude>26 or math.abs(dv.Y)>6 or sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(dv.Magnitude,24),1.2,navExB)~=nil)if needFlyB then
+if bodyP and(goalP-bodyP).Magnitude<18 then local outB=Vector3.new(goalP.X-bodyP.X,0,goalP.Z-bodyP.Z)outB=outB.Magnitude>0.2 and outB.Unit or Vector3.new(1,0,0)goalP=Vector3.new(bodyP.X+outB.X*24,goalP.Y,bodyP.Z+outB.Z*24)end
+if not dodging and trySoulShortSnap(goalP,bodyP,false,60)then
+task.wait(0.08)continue
+end local dv=goalP-hrp.Position local needFlyB=state.autoFlight and(dodging and distB<24 or dv.Magnitude>26 or math.abs(dv.Y)>6 or sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(dv.Magnitude,24),1.2,navExB)~=nil)if needFlyB then
 if not isFlyingNow()then pcall(ensureFlight,true)end
 if isFlyingNow()then
 setCombatAirAim(dv.Magnitude>0.3 and dv.Unit or nil)stepCombatAirSteer(hrp,hum,goalP,3.5,navExB,46)else
@@ -277,7 +326,7 @@ return Vector3.new(bodyPos.X+side.X*26,destPos.Y,bodyPos.Z+side.Z*26)end
 end
 return destPos
 end local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local trueDist=(goalPos-hrp.Position).Magnitude
- local navGoal=goalPos local pH=hrp.Position local inTrueHall=(pH.X>=965 and pH.X<=1035 and pH.Z>=-200 and pH.Z<=-136 and pH.Y>=84 and pH.Y<=122)local goalInTrueHall=(goalPos.X>=965 and goalPos.X<=1035 and goalPos.Z>=-200 and goalPos.Z<=-136 and goalPos.Y>=84 and goalPos.Y<=122)if inTrueHall and not goalInTrueHall then
+ local navGoal=goalPos local pH=hrp.Position local ncDirect=(state.soulNoclipSnap==true and lp:GetAttribute("SoulProjected")==true)local inTrueHall=(not ncDirect)and(pH.X>=965 and pH.X<=1035 and pH.Z>=-200 and pH.Z<=-136 and pH.Y>=84 and pH.Y<=122)local goalInTrueHall=(not ncDirect)and(goalPos.X>=965 and goalPos.X<=1035 and goalPos.Z>=-200 and goalPos.Z<=-136 and goalPos.Y>=84 and goalPos.Y<=122)if inTrueHall and not goalInTrueHall then
 navGoal=(math.abs(pH.X-1000)>10)and Vector3.new(1000,91.5,math.min(pH.Z,-148))or Vector3.new(1000,91.5,-118)elseif not inTrueHall and goalInTrueHall and(pH.Z<-128 or math.abs(pH.X-1000)>18)then
 navGoal=Vector3.new(1000,91.5,-118)elseif phaseTag=="echo"and not inTrueHall and not goalInTrueHall and(goalPos-pH).Magnitude>45 and(goalPos.Y>pH.Y+22 or(pH.Z>-135 and goalPos.Z<-145 and pH.X>=930 and pH.X<=1060))and pH.Y<182 then
 navGoal=Vector3.new(pH.X+(goalPos.X-pH.X)*0.25,math.max(goalPos.Y,190),pH.Z+(goalPos.Z-pH.Z)*0.25)end local safeGoal=avoidBodyTouch(hrp.Position,clampToTether(navGoal))local dv=safeGoal-hrp.Position local dist3D=dv.Magnitude local flatDv=Vector3.new(dv.X,0,dv.Z)local distFlat=flatDv.Magnitude local vGap=math.abs(dv.Y)local nowS=os.clock()local isGuiding=(phaseTag=="guide")local isDevouring=(phaseTag=="devour")
@@ -362,7 +411,7 @@ if ferry and(tonumber(ferry.endsAt)or 0)>workspace:GetServerTimeNow()and typeof(
 didAny=true
 activeStep=true
 if ferry.phase=="waiting"then
-state.statusText="Soul Ferrying: Approaching Lost Soul..."local distS=moveSoulToward(ferry.pos,true,"waiting")if distS<=12.5 and os.clock()-lastFerryInvoke>=1.1 then
+state.statusText="Soul Ferrying: Approaching Lost Soul..."local snapW=trySoulShortSnap(ferry.pos,bodyPos,false,60)local distS=snapW and(select(3,getChar())and(ferry.pos-select(3,getChar()).Position).Magnitude or 0)or moveSoulToward(ferry.pos,true,"waiting")if distS<=12.5 and os.clock()-lastFerryInvoke>=1.1 then
 lastFerryInvoke=os.clock()local repNow=tonumber(lp:GetAttribute("Reputation"))or 0 local ferryAct=(repNow<=0 or(snap and snap.path=="Demonic"))and "devour"or "guide"pcall(safeInvoke,R.SoulCultRequest,4.0,"Ferry",ferry.id,ferryAct)end
 elseif ferry.phase=="guide"and typeof(ferry.gate)=="Vector3"then local nearWraithPos,nearWDist=nil,36
 for _,wr in pairs(ferry.wraiths or{})do local wp=type(wr)=="table"and wr.pos or wr
@@ -374,12 +423,16 @@ end
 end
 end
 if nearWraithPos then
-state.statusText="Soul Ferrying: Banishing Wraith..."moveSoulToward(nearWraithPos,true,"wraith",ferry.pos)elseif(hrp.Position-ferry.pos).Magnitude>22 then
+state.statusText="Soul Ferrying: Banishing Wraith..."if not trySoulShortSnap(nearWraithPos,bodyPos,false,60)then
+moveSoulToward(nearWraithPos,true,"wraith",ferry.pos)end
+elseif(hrp.Position-ferry.pos).Magnitude>22 then
 state.statusText="Soul Ferrying: Regrouping to Lost Soul..."moveSoulToward(ferry.pos,true,"regroup",ferry.pos)else
 state.statusText="Soul Ferrying: Guiding Lost Soul to Gate (+120)..."local toGate=ferry.gate-ferry.pos local leadPt=toGate.Magnitude>11 and(ferry.pos+toGate.Unit*12)or ferry.gate
 moveSoulToward(leadPt,false,"guide",ferry.pos)end
 elseif ferry.phase=="devour"then
-state.statusText="Soul Ferrying: Chasing Lost Soul..."moveSoulToward(ferry.pos,true,"devour")end
+state.statusText="Soul Ferrying: Chasing Lost Soul..."if not trySoulShortSnap(ferry.pos,bodyPos,false,60)then
+moveSoulToward(ferry.pos,true,"devour")end
+end
 elseif soulStage>=2 and state._soulEchoMap then local bestEc,bestED=nil,tether local nowE=os.clock()for eid,ec in pairs(state._soulEchoMap)do
 if ec.exp and ec.exp<=nowE then
 state._soulEchoMap[eid]=nil
@@ -389,7 +442,7 @@ end
 end
 if bestEc then
 activeStep=true
-state.statusText="Soul Echo: Moving to Boss Echo..."if moveSoulToward(bestEc.pos,true,"echo")<=10 and os.clock()-lastEchoInvoke>=1.12 then
+state.statusText="Soul Echo: Moving to Boss Echo..."local snapE=trySoulShortSnap(bestEc.pos,bodyPos,false,60)local distEc=snapE and(select(3,getChar())and(bestEc.pos-select(3,getChar()).Position).Magnitude or 0)or moveSoulToward(bestEc.pos,true,"echo")if distEc<=10 and os.clock()-lastEchoInvoke>=1.12 then
 lastEchoInvoke=os.clock()local eOk,eRes=safeInvoke(R.SoulCultRequest,4.0,"Echo",bestEc.id)bestEc._tries=(bestEc._tries or 0)+1
 if(eOk and(eRes==true or(type(eRes)=="table"and eRes.ok~=false)))or bestEc._tries>=3 then
 state._soulEchoMap[bestEc.id]=nil

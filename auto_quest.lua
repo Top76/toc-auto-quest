@@ -187,6 +187,7 @@ local state = {
     autoDiagLog = (_prevSt == nil) and true or (_prevSt.autoDiagLog ~= false),
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
     soulOnlyFocusMode = (_prevSt and _prevSt.soulOnlyFocusMode == true) or false,
+    soulNoclipSnap = not (_prevSt and _prevSt.soulNoclipSnap == false),
     autoVoidTear = not (_prevSt and _prevSt.autoVoidTear == false),
     autoRelics = not (_prevSt and _prevSt.autoRelics == false),
     autoEvolveBloodlines = (_prevSt and _prevSt.autoEvolveBloodlines == true) or false,
@@ -13113,7 +13114,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
 }
 
@@ -17669,6 +17670,80 @@ local function findMySoulBodyPos()
     return nil
 end
 
+do
+    local soulNcSaved = {}
+    local soulNcOn = false
+    trackConn(RunService.Stepped:Connect(function()
+        local wantNc = state.running and state.soulNoclipSnap == true and lp:GetAttribute("SoulProjected") == true
+        local c = lp.Character
+        if wantNc and c then
+            soulNcOn = true
+            for _, p in ipairs(c:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    if soulNcSaved[p] == nil then soulNcSaved[p] = p.CanCollide end
+                    if p.CanCollide then p.CanCollide = false end
+                end
+            end
+            local hrpN = c:FindFirstChild("HumanoidRootPart")
+            if hrpN then
+                if hrpN.Position.Y < 12 then
+                    local vel = hrpN.AssemblyLinearVelocity
+                    hrpN.CFrame = CFrame.new(hrpN.Position.X, 42, hrpN.Position.Z)
+                    hrpN.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(0, vel.Y), vel.Z)
+                end
+            end
+        elseif soulNcOn then
+            soulNcOn = false
+            for p, orig in pairs(soulNcSaved) do
+                if p and p.Parent then pcall(function() p.CanCollide = orig end) end
+            end
+            soulNcSaved = {}
+        end
+    end))
+end
+
+local function trySoulShortSnap(targetPos, bodyPos, allowNearBody, snapMaxDist)
+    if state.soulNoclipSnap ~= true or lp:GetAttribute("SoulProjected") ~= true or typeof(targetPos) ~= "Vector3" then return false end
+    local nowS = os.clock()
+    if nowS < (state._soulSnapBackoffUntil or 0) or nowS < (state._soulSnapNextAt or 0) then return false end
+    local _, _, hrp = getChar()
+    if not hrp then return false end
+    -- Rubberband detector: if server snapped us back >18 studs toward pre-snap pos within 0.85s twice in 6s, pause snap 30s
+    local prevSnap = state._soulLastSnap
+    if prevSnap and (nowS - prevSnap.at) <= 0.85 and (nowS - prevSnap.at) >= 0.08 then
+        if (hrp.Position - prevSnap.to).Magnitude > 18 and (hrp.Position - prevSnap.from).Magnitude < (prevSnap.to - prevSnap.from).Magnitude * 0.5 then
+            state._soulSnapRbCount = ((nowS - (state._soulSnapRbAt or 0)) <= 6 and (state._soulSnapRbCount or 0) or 0) + 1
+            state._soulSnapRbAt = nowS
+            state._soulLastSnap = nil
+            if state._soulSnapRbCount >= 2 then
+                state._soulSnapBackoffUntil = nowS + 30
+                state._soulSnapRbCount = 0
+                return false
+            end
+        end
+    end
+    local maxD = snapMaxDist or 60
+    local dist = (targetPos - hrp.Position).Magnitude
+    if dist > maxD or dist < 2.0 then return false end
+    if not allowNearBody and bodyPos and (targetPos - bodyPos).Magnitude < 20 then return false end
+    local landY = targetPos.Y
+    if not allowNearBody then
+        local exS = buildNavExcludes()
+        local fl = rayFloor(targetPos + Vector3.new(0, 8, 0), -20, exS)
+        if fl and fl.Material ~= Enum.Material.Water and landY < fl.Position.Y + 2.6 then
+            landY = fl.Position.Y + 2.6
+        end
+    end
+    local destP = Vector3.new(targetPos.X, landY, targetPos.Z)
+    local fromP = hrp.Position
+    local rot = hrp.CFrame - hrp.CFrame.Position
+    hrp.AssemblyLinearVelocity = Vector3.zero
+    hrp.CFrame = CFrame.new(destP) * rot
+    state._soulSnapNextAt = nowS + 0.16
+    state._soulLastSnap = { from = fromP, to = destP, at = nowS }
+    return true
+end
+
 local function returnSoulToBody(bodyPos)
     setCombatAirAim(nil)
     if lp:GetAttribute("SoulTrial") ~= nil then return false end
@@ -17688,6 +17763,10 @@ local function returnSoulToBody(bodyPos)
                 bPos = findMySoulBodyPos() or bPos
                 local dv = bPos - hrp.Position
                 local d3 = dv.Magnitude
+                if d3 <= 60 and trySoulShortSnap(bPos, bPos, true, 60) then
+                    task.wait(0.15)
+                    continue
+                end
                 local vGap = math.abs(dv.Y)
                 if (hrp.Position - lastP).Magnitude >= 2.2 then
                     lastP = hrp.Position
@@ -17865,6 +17944,10 @@ local function runBeastAwakeningTrial()
                 local outB = Vector3.new(goalP.X - bodyP.X, 0, goalP.Z - bodyP.Z)
                 outB = outB.Magnitude > 0.2 and outB.Unit or Vector3.new(1, 0, 0)
                 goalP = Vector3.new(bodyP.X + outB.X * 24, goalP.Y, bodyP.Z + outB.Z * 24)
+            end
+            if not dodging and trySoulShortSnap(goalP, bodyP, false, 60) then
+                task.wait(0.08)
+                continue
             end
             local dv = goalP - hrp.Position
             local needFlyB = state.autoFlight and (dodging and distB < 24 or dv.Magnitude > 26 or math.abs(dv.Y) > 6 or sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(dv.Magnitude, 24), 1.2, navExB) ~= nil)
@@ -18226,8 +18309,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 local trueDist = (goalPos - hrp.Position).Magnitude
                 local navGoal = goalPos
                 local pH = hrp.Position
-                local inTrueHall = (pH.X >= 965 and pH.X <= 1035 and pH.Z >= -200 and pH.Z <= -136 and pH.Y >= 84 and pH.Y <= 122)
-                local goalInTrueHall = (goalPos.X >= 965 and goalPos.X <= 1035 and goalPos.Z >= -200 and goalPos.Z <= -136 and goalPos.Y >= 84 and goalPos.Y <= 122)
+                local ncDirect = (state.soulNoclipSnap == true and lp:GetAttribute("SoulProjected") == true)
+                local inTrueHall = (not ncDirect) and (pH.X >= 965 and pH.X <= 1035 and pH.Z >= -200 and pH.Z <= -136 and pH.Y >= 84 and pH.Y <= 122)
+                local goalInTrueHall = (not ncDirect) and (goalPos.X >= 965 and goalPos.X <= 1035 and goalPos.Z >= -200 and goalPos.Z <= -136 and goalPos.Y >= 84 and goalPos.Y <= 122)
                 if inTrueHall and not goalInTrueHall then
                     navGoal = (math.abs(pH.X - 1000) > 10) and Vector3.new(1000, 91.5, math.min(pH.Z, -148)) or Vector3.new(1000, 91.5, -118)
                 elseif not inTrueHall and goalInTrueHall and (pH.Z < -128 or math.abs(pH.X - 1000) > 18) then
@@ -18445,7 +18529,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     activeStep = true
                     if ferry.phase == "waiting" then
                         state.statusText = "Soul Ferrying: Approaching Lost Soul..."
-                        local distS = moveSoulToward(ferry.pos, true, "waiting")
+                        local snapW = trySoulShortSnap(ferry.pos, bodyPos, false, 60)
+                        local distS = snapW and (select(3, getChar()) and (ferry.pos - select(3, getChar()).Position).Magnitude or 0) or moveSoulToward(ferry.pos, true, "waiting")
                         if distS <= 12.5 and os.clock() - lastFerryInvoke >= 1.1 then
                             lastFerryInvoke = os.clock()
                             local repNow = tonumber(lp:GetAttribute("Reputation")) or 0
@@ -18467,7 +18552,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         end
                         if nearWraithPos then
                             state.statusText = "Soul Ferrying: Banishing Wraith..."
-                            moveSoulToward(nearWraithPos, true, "wraith", ferry.pos)
+                            if not trySoulShortSnap(nearWraithPos, bodyPos, false, 60) then
+                                moveSoulToward(nearWraithPos, true, "wraith", ferry.pos)
+                            end
                         elseif (hrp.Position - ferry.pos).Magnitude > 22 then
                             state.statusText = "Soul Ferrying: Regrouping to Lost Soul..."
                             moveSoulToward(ferry.pos, true, "regroup", ferry.pos)
@@ -18479,7 +18566,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         end
                     elseif ferry.phase == "devour" then
                         state.statusText = "Soul Ferrying: Chasing Lost Soul..."
-                        moveSoulToward(ferry.pos, true, "devour")
+                        if not trySoulShortSnap(ferry.pos, bodyPos, false, 60) then
+                            moveSoulToward(ferry.pos, true, "devour")
+                        end
                     end
                 elseif soulStage >= 2 and state._soulEchoMap then
                     -- Stage 2+: Claim nearby Boss Echoes within tether!
@@ -18496,7 +18585,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     if bestEc then
                         activeStep = true
                         state.statusText = "Soul Echo: Moving to Boss Echo..."
-                        if moveSoulToward(bestEc.pos, true, "echo") <= 10 and os.clock() - lastEchoInvoke >= 1.12 then
+                        local snapE = trySoulShortSnap(bestEc.pos, bodyPos, false, 60)
+                        local distEc = snapE and (select(3, getChar()) and (bestEc.pos - select(3, getChar()).Position).Magnitude or 0) or moveSoulToward(bestEc.pos, true, "echo")
+                        if distEc <= 10 and os.clock() - lastEchoInvoke >= 1.12 then
                             lastEchoInvoke = os.clock()
                             local eOk, eRes = safeInvoke(R.SoulCultRequest, 4.0, "Echo", bestEc.id)
                             bestEc._tries = (bestEc._tries or 0) + 1
@@ -19916,6 +20007,7 @@ local function createGui()
                 saveUserSettings(); buildUpdate1Tab(false)
             end)
         end
+        addU1Toggle("Soul Noclip + Short Snap (<=60m)", "soulNoclipSnap")
         addU1Toggle("Auto VoidTear Portal Travel (24 Spots)", "autoVoidTear")
         addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)", "autoRelics", function() state._lastRelicSwapAt = 0 end)
         addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)", "autoEvolveBloodlines")
