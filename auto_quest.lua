@@ -16774,7 +16774,7 @@ local function runSoulEchoBossHunt()
         end
     end
     if killed > 0 and lastKillPos then
-        local anchorP = (swordKills >= 1) and Vector3.new(1055, 92, -110) or lastKillPos
+        local anchorP = (swordKills >= 1) and SECT_HALL_LAND or lastKillPos
         state._pendingBossEchoPos = { pos = anchorP, exp = os.clock() + 540, major = hasMajor }
         state.lastSoulCultCheck = 0
         return true
@@ -17833,10 +17833,12 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 end
                 if openHrp then
                     if wantDayEcho and liveEcho then
-                        local echoTether = math.max(120, (tonumber(lp:GetAttribute("SoulStageTether")) or 600) - 80)
-                        if (openHrp.Position - liveEcho.pos).Magnitude > echoTether then
-                            state.statusText = "Soul Echo: Moving near Boss Echo..."
-                            travelTo(liveEcho.pos + Vector3.new(12, 2, 12), function()
+                        local nearAnchor = ((liveEcho.pos - SECT_HALL_LAND).Magnitude < 12)
+                        local maxEchoD = nearAnchor and 40 or math.max(120, (tonumber(lp:GetAttribute("SoulStageTether")) or 600) - 80)
+                        if (openHrp.Position - liveEcho.pos).Magnitude > maxEchoD or not hasFlightClearance(openHrp.Position, navExChk) then
+                            state.statusText = "Soul Echo: Moving to open Echo anchor..."
+                            local tgtEchoA = nearAnchor and SECT_HALL_LAND or (liveEcho.pos + Vector3.new(12, 2, 12))
+                            travelTo(tgtEchoA, function()
                                 return not state.running or (not allowWhenPaused and not state.autoQuest) or isInTrialOrBreakthrough()
                             end)
                         end
@@ -17984,7 +17986,16 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local function moveSoulToward(goalPos, allowBoost, phaseTag, anchorPos)
                 local _, hum, hrp = getChar()
                 if not hum or not hrp or not goalPos then return 999 end
-                local safeGoal = avoidBodyTouch(hrp.Position, clampToTether(goalPos))
+                local trueDist = (goalPos - hrp.Position).Magnitude
+                local navGoal = goalPos
+                local inHall = isInsideSectHall(hrp.Position)
+                local goalInHall = isInsideSectHall(goalPos)
+                if inHall and not goalInHall then
+                    navGoal = (hrp.Position.Z < -132) and SECT_HALL_DOOR[2] or SECT_HALL_DOOR[1]
+                elseif not inHall and goalInHall and (hrp.Position.Z < -118 or math.abs(hrp.Position.X - 1000) > 22) then
+                    navGoal = SECT_HALL_DOOR[1]
+                end
+                local safeGoal = avoidBodyTouch(hrp.Position, clampToTether(navGoal))
                 local dv = safeGoal - hrp.Position
                 local dist3D = dv.Magnitude
                 local flatDv = Vector3.new(dv.X, 0, dv.Z)
@@ -17994,7 +18005,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 local isGuiding = (phaseTag == "guide")
                 local isDevouring = (phaseTag == "devour")
                 local isWaiting = (phaseTag == "waiting")
-                local preferGround = (isGuiding or isDevouring or isWaiting or phaseTag == "wraith" or phaseTag == "regroup")
+                local isEchoNav = (phaseTag == "echo")
+                local preferGround = (not isEchoNav) and (isGuiding or isDevouring or isWaiting or phaseTag == "wraith" or phaseTag == "regroup") or inHall
                 if (hrp.Position - soulLastPos).Magnitude >= 2.2 or (isGuiding and anchorPos and (hrp.Position - anchorPos).Magnitude <= 22) then
                     soulLastPos = hrp.Position
                     soulStillAt = nowS
@@ -18097,14 +18109,14 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
                         stepCombatAirSteer(hrp, hum, steerPt, 3.5, soulNavEx, allowBoost and 42 or 999)
-                        return dist3D
+                        return trueDist
                     end
                 end
                 setCombatAirAim(nil)
                 hum.WalkSpeed = math.max(hum.WalkSpeed, isGuiding and 34 or (isDevouring and 46 or 44))
                 hum:MoveTo(safeGoal)
                 if blocked or stuck then hum.Jump = true end
-                return dist3D
+                return trueDist
             end
 
             local function holdSafeRing(hrpNow, humNow)
@@ -18220,7 +18232,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     if bestEc then
                         activeStep = true
                         state.statusText = "Soul Echo: Moving to Boss Echo..."
-                        if moveSoulToward(bestEc.pos, true, "waiting") <= 10 and os.clock() - lastEchoInvoke >= 1.12 then
+                        if moveSoulToward(bestEc.pos, true, "echo") <= 10 and os.clock() - lastEchoInvoke >= 1.12 then
                             lastEchoInvoke = os.clock()
                             local eOk, eRes = safeInvoke(R.SoulCultRequest, 4.0, "Echo", bestEc.id)
                             bestEc._tries = (bestEc._tries or 0) + 1
@@ -18234,7 +18246,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         if qSpot then
                             activeStep = true
                             state.statusText = "Soul Echo: Scanning " .. tostring(qSpot.id or "Boss") .. " Echo..."
-                            local dQ = moveSoulToward(qSpot.pos, true, "waiting")
+                            local dQ = moveSoulToward(qSpot.pos, true, "echo")
                             if dQ <= 140 then
                                 qSpot._nearAt = qSpot._nearAt or os.clock()
                                 if os.clock() - qSpot._nearAt >= 2.2 then qSpot.visited = true end
