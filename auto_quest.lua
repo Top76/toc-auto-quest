@@ -17416,7 +17416,7 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
 end
 
 local SOUL_TALENT_PRIORITY = { "Ferryman", "KeenEars", "StillSea", "QuickReturn", "LongCord", "EyeSeeker", "SteadyHeart" }
-local SOUL_OPEN_PLAIN = Vector3.new(-1200, 106, 150)
+local SOUL_OPEN_PLAIN = Vector3.new(-1290, 101, 20)
 
 local function getSoulClockHour()
     local scMod = ReplicatedStorage:FindFirstChild("SoulCultivation") and ReplicatedStorage.SoulCultivation:FindFirstChild("Config")
@@ -17494,9 +17494,12 @@ local function returnSoulToBody(bodyPos)
                     if not isFlyingNow() then ensureFlight(true) end
                     if isFlyingNow() then
                         local steerPt = bPos + Vector3.new(0, 2.2, 0)
-                        if blocked or stuck then
-                            local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 26 or 14)
-                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 14, climbY, hrp.Position.Z + dv.Unit.Z * 14)
+                        if bPos.Y - hrp.Position.Y > 6 then
+                            -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
+                            steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
+                        elseif blocked or stuck then
+                            local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
+                            steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
                         end
                         local toS = steerPt - hrp.Position
                         setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
@@ -17952,17 +17955,29 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 return false
             end
 
-            -- Immediately step out to 60 studs away from bodyPos (strictly outward!) so Lost Souls spawn far from bodyPos!
+            -- Immediately step out to 56 studs away from bodyPos along the FLATTEST unobstructed direction (never off a cliff!)
             if bodyPos and not wantDayEcho then
                 local _, hum0, hrp0 = getChar()
                 if hum0 and hrp0 and (hrp0.Position - bodyPos).Magnitude < 45 then
                     local out0 = Vector3.new(hrp0.Position.X - bodyPos.X, 0, hrp0.Position.Z - bodyPos.Z)
-                    if out0.Magnitude < 0.4 then out0 = Vector3.new(1, 0, 0) end
-                    local standSpot = clampToTether(Vector3.new(bodyPos.X + out0.Unit.X * 60, bodyPos.Y, bodyPos.Z + out0.Unit.Z * 60))
+                    if out0.Magnitude < 0.4 then out0 = Vector3.new(0, 0, 1) else out0 = out0.Unit end
+                    local rt0 = Vector3.new(-out0.Z, 0, out0.X)
+                    local bestOut, bestCost = out0, 1e9
+                    for _, cd in ipairs({ out0, (out0 + rt0).Unit, (out0 - rt0).Unit, rt0, -rt0 }) do
+                        local fl30 = rayFloor(bodyPos + cd * 30 + Vector3.new(0, 40, 0), -100, soulNavEx)
+                        local fl60 = rayFloor(bodyPos + cd * 56 + Vector3.new(0, 40, 0), -100, soulNavEx)
+                        local wHit = sphereCollidable(bodyPos + Vector3.new(0, 3, 0), cd * 56, 1.2, soulNavEx)
+                        if fl30 and fl60 and fl30.Material ~= Enum.Material.Water and fl60.Material ~= Enum.Material.Water then
+                            local dyMax = math.max(math.abs(fl30.Position.Y - bodyPos.Y), math.abs(fl60.Position.Y - bodyPos.Y))
+                            local cost = dyMax + (wHit and 80 or 0)
+                            if cost < bestCost then bestCost = cost; bestOut = cd end
+                        end
+                    end
+                    local standSpot = clampToTether(Vector3.new(bodyPos.X + bestOut.X * 56, bodyPos.Y, bodyPos.Z + bestOut.Z * 56))
                     local stEnd = os.clock() + 2.8
                     while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() < stEnd do
                         local _, hmI, rI = getChar()
-                        if not hmI or not rI or (rI.Position - bodyPos).Magnitude >= 52 then break end
+                        if not hmI or not rI or (rI.Position - bodyPos).Magnitude >= 50 then break end
                         hmI.WalkSpeed = math.max(hmI.WalkSpeed, 44)
                         hmI:MoveTo(standSpot)
                         task.wait(0.08)
@@ -19705,7 +19720,7 @@ local function startMainLoop()
                         local _, _, yHrp = getChar()
                         if yHrp and isYellowSpringsPos(yHrp.Position) then pcall(ensureYellowSpringsState, false) end
                         if isInCaveNow() then pcall(ensureCaveState, false) end
-                        local plainPos = (gS and gS.SOUL_OPEN_PLAIN) or Vector3.new(-1200, 106, 150)
+                        local plainPos = (gS and gS.SOUL_OPEN_PLAIN) or Vector3.new(-1290, 101, 20)
                         local _, hmS, hrpS = getChar()
                         if hrpS and (hrpS.Position - plainPos).Magnitude > 35 then
                             state.statusText = "Soul-Only: Moving to flat open plain for Night..."

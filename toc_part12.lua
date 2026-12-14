@@ -433,7 +433,7 @@ end
 end
 if not didEchoBoss then
 if isInSmithyNow()then pcall(ensureSmithyState,false)end local _,_,yHrp=getChar()if yHrp and isYellowSpringsPos(yHrp.Position)then pcall(ensureYellowSpringsState,false)end
-if isInCaveNow()then pcall(ensureCaveState,false)end local plainPos=(gS and gS.SOUL_OPEN_PLAIN)or Vector3.new(-1200,106,150)local _,hmS,hrpS=getChar()if hrpS and(hrpS.Position-plainPos).Magnitude>35 then
+if isInCaveNow()then pcall(ensureCaveState,false)end local plainPos=(gS and gS.SOUL_OPEN_PLAIN)or Vector3.new(-1290,101,20)local _,hmS,hrpS=getChar()if hrpS and(hrpS.Position-plainPos).Magnitude>35 then
 state.statusText="Soul-Only: Moving to flat open plain for Night..."pcall(travelTo,plainPos,function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or(isSoulNightWorkReady and isSoulNightWorkReady())end)else
 if isFlyingNow()then pcall(ensureFlight,false)end
 pcall(equipBestGearSet,"Soul",false)if not isActivelyTraining()and hmS then local cS=lp.Character local toolS=cS and(cS:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering"))if toolS then
