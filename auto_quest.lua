@@ -17443,6 +17443,7 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
                 state._soulEchoMap[payload.id] = nil
             end
         elseif kind == "trial" and type(payload) == "table" then
+            state._furnaceHolding = nil
             state._activeSoulTrial = {
                 id = payload.id,
                 body = typeof(payload.body) == "Vector3" and payload.body or nil,
@@ -17450,6 +17451,12 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
             }
         elseif kind == "trialEnd" then
             state._activeSoulTrial = nil
+            if state._furnaceHolding ~= nil then
+                state._furnaceHolding = nil
+                if R.SoulCultRequest then
+                    task.spawn(function() pcall(function() R.SoulCultRequest:InvokeServer("FurnaceHold", false) end) end)
+                end
+            end
         elseif kind == "dive" or kind == "DiveStart" or (type(payload) == "table" and type(payload.thoughts) == "table") then
             state._soulDiveSession = payload
             if state.autoSoulCultivation and R.SoulCultRequest and type(payload) == "table" and type(payload.thoughts) == "table" then
@@ -17494,7 +17501,20 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
                 local lowV = tonumber(payload.low)
                 local highV = tonumber(payload.high)
                 local midV = (lowV and highV) and ((lowV + highV) * 0.5) or (tonumber(payload.center or payload.target or 0.5) or 0.5)
-                pcall(function() R.SoulCultRequest:InvokeServer("FurnaceHold", heatV < midV) end)
+                local wantHold = state._furnaceHolding
+                if wantHold == nil then
+                    wantHold = (heatV < midV)
+                elseif heatV < midV - 0.025 then
+                    wantHold = true
+                elseif heatV > midV + 0.025 then
+                    wantHold = false
+                end
+                if wantHold ~= state._furnaceHolding then
+                    state._furnaceHolding = wantHold
+                    task.spawn(function()
+                        pcall(function() R.SoulCultRequest:InvokeServer("FurnaceHold", wantHold) end)
+                    end)
+                end
             end
         end
     end))
