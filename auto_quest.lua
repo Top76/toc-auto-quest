@@ -4688,15 +4688,34 @@ local function tryVoidTearFastTravel(dest, stopCond)
     if isFlyingNow() then ensureFlight(false) end
     state.statusText = "Void Tear Portal -> " .. tostring(bestId)
     local startPos = hrp.Position
+    local startLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+    if startLook.Magnitude < 0.1 then startLook = Vector3.new(0, 0, -1) else startLook = startLook.Unit end
+    local portalPos, portalFwd = nil, startLook
+    local vtFxConn = nil
+    local vtFxEv = Remotes:FindFirstChild("VoidTearFX")
+    if vtFxEv and vtFxEv:IsA("RemoteEvent") then
+        vtFxConn = vtFxEv.OnClientEvent:Connect(function(act, cf)
+            if act == "Open" and typeof(cf) == "CFrame" then
+                local p = cf.Position
+                if (p - startPos).Magnitude < 45 then
+                    portalPos = p
+                    local lv = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+                    if lv.Magnitude > 0.1 then portalFwd = lv.Unit end
+                end
+            end
+        end)
+    end
     local okCall, okSrv = safeInvoke(vtRem, 5.0, "Open", bestId)
     if not okCall or not okSrv then
+        if vtFxConn then pcall(function() vtFxConn:Disconnect() end) end
         state.statusText = prevStatus
         return false
     end
-    -- Wait briefly for Void Tear portal to materialize & step forward into it
+    -- Walk directly onto the exact VoidTear portal center (never sprint past it!)
     local t0 = os.clock()
     local jumped = false
-    while state.running and state.autoQuest and os.clock() - t0 < 3.5 do
+    local oscStep = 0
+    while state.running and state.autoQuest and os.clock() - t0 < 3.8 do
         if stopCond and stopCond() then break end
         touchLoopBeat()
         local _, hmN, hrpN = getChar()
@@ -4705,9 +4724,32 @@ local function tryVoidTearFastTravel(dest, stopCond)
             jumped = true
             break
         end
-        hmN:MoveTo(hrpN.Position + hrpN.CFrame.LookVector * 12)
+        if not portalPos then
+            local rf = workspace:FindFirstChild("RiftPortals")
+            if rf then
+                local bestD = 45
+                for _, ch in ipairs(rf:GetChildren()) do
+                    local okP, p = pcall(function() return ch:IsA("BasePart") and ch.Position or ch:GetPivot().Position end)
+                    if okP and typeof(p) == "Vector3" then
+                        local d = (p - startPos).Magnitude
+                        if d < bestD then bestD = d; portalPos = p end
+                    end
+                end
+            end
+        end
+        local tgtP = portalPos or (startPos + startLook * 8)
+        local flatD = Vector2.new(hrpN.Position.X - tgtP.X, hrpN.Position.Z - tgtP.Z).Magnitude
+        if flatD > 2.8 then
+            hmN:MoveTo(Vector3.new(tgtP.X, hrpN.Position.Y, tgtP.Z))
+        else
+            oscStep = oscStep + 1
+            local sign = ((math.floor(oscStep / 4) % 2) == 0) and 1 or -1
+            local nudge = portalFwd * (sign * 2.4)
+            hmN:MoveTo(Vector3.new(tgtP.X + nudge.X, hrpN.Position.Y, tgtP.Z + nudge.Z))
+        end
         task.wait(0.08)
     end
+    if vtFxConn then pcall(function() vtFxConn:Disconnect() end) end
     state.statusText = prevStatus
     diagLog("MOVE", jumped and "WARP_OK" or "WARP_MISS", {
         warp = "VoidTear", destId = tostring(bestId),
