@@ -8529,16 +8529,16 @@ local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110
 local GHOST_MARKET_BLOCKED={BloodBurningPill=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")local gF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
 if not(amE and gF)then return false end local readyIn=math.max(0,(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)-workspace:GetServerTimeNow())
- local miniOk=os.clock()>=(state._soulMiniBossEchoAt or 0)local targets,hasMajor={},false local function collectTargets(priMap)for _,m in ipairs(amE:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=priMap[mid]or 0
-if pri>0 then local mh=m:FindFirstChildOfClass("Humanoid")local mp=m:FindFirstChild("HumanoidRootPart")and m.HumanoidRootPart.Position
-if mh and mh.Health>0 and mp and mp.X<14000 and not isCavePos(mp)and m:GetAttribute("RootedInWard")~=true then
+ local miniOk=os.clock()>=(state._soulMiniBossEchoAt or 0)local targets,hasMajor={},false local FALLBACK_ECHO_POS={AzureDragon=Vector3.new(1002,94,-60),SwordPatriarch=Vector3.new(1000,93,-124),SwordMasterBao=Vector3.new(1236,232,-232),GiftedSwordDisciple=Vector3.new(1001,79,107),BanditBossZheng=Vector3.new(14,115,-203),RogueSectLeader=Vector3.new(-214,103,-334),SpiritWolf=Vector3.new(-1006,66,275),}local function collectTargets(priMap)
+for _,m in ipairs(amE:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=priMap[mid]or 0
+if pri>0 then local mh=m:FindFirstChildOfClass("Humanoid")local mp=(m:FindFirstChild("HumanoidRootPart")and m.HumanoidRootPart.Position)or FALLBACK_ECHO_POS[mid]if mh and mh.Health>0 and mp and mp.X<14000 and not isCavePos(mp)and m:GetAttribute("RootedInWard")~=true then
 table.insert(targets,{mob=m,hum=mh,id=mid,pos=mp,pri=pri})if pri>=2 then hasMajor=true end
 end
 end
 end
-end local clkH=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour())or 12 local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil local miniWindowOk=(clkH<(hasQR and 16.0 or 13.8))collectTargets({AzureDragon=4,SwordPatriarch=3,SwordMasterBao=2})if miniOk and(hasMajor or miniWindowOk)then
+end local clkH=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour())or 12 local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil local miniWindowOk=(clkH<(hasQR and 16.0 or 13.8))collectTargets({AzureDragon=4,SwordPatriarch=3,SwordMasterBao=2})if miniOk and(hasMajor or(hasQR and miniWindowOk))then
 collectTargets({GiftedSwordDisciple=1})end
-if #targets==0 and miniOk and miniWindowOk and readyIn<=40 then
+if #targets==0 and hasQR and miniOk and miniWindowOk and readyIn<=40 then
 collectTargets({BanditBossZheng=1,RogueSectLeader=1,SpiritWolf=1})end
 if #targets==0 then return false end
 table.sort(targets,function(a,b)return a.pri>b.pri end)

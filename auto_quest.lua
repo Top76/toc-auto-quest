@@ -16716,13 +16716,22 @@ local function runSoulEchoBossHunt()
     local readyIn = math.max(0, (tonumber(lp:GetAttribute("SoulReadyAt")) or 0) - workspace:GetServerTimeNow())
     local miniOk = os.clock() >= (state._soulMiniBossEchoAt or 0)
     local targets, hasMajor = {}, false
+    local FALLBACK_ECHO_POS = {
+        AzureDragon = Vector3.new(1002, 94, -60),
+        SwordPatriarch = Vector3.new(1000, 93, -124),
+        SwordMasterBao = Vector3.new(1236, 232, -232),
+        GiftedSwordDisciple = Vector3.new(1001, 79, 107),
+        BanditBossZheng = Vector3.new(14, 115, -203),
+        RogueSectLeader = Vector3.new(-214, 103, -334),
+        SpiritWolf = Vector3.new(-1006, 66, 275),
+    }
     local function collectTargets(priMap)
         for _, m in ipairs(amE:GetChildren()) do
             local mid = tostring(m:GetAttribute("MobId") or "")
             local pri = priMap[mid] or 0
             if pri > 0 then
                 local mh = m:FindFirstChildOfClass("Humanoid")
-                local mp = m:FindFirstChild("HumanoidRootPart") and m.HumanoidRootPart.Position
+                local mp = (m:FindFirstChild("HumanoidRootPart") and m.HumanoidRootPart.Position) or FALLBACK_ECHO_POS[mid]
                 if mh and mh.Health > 0 and mp and mp.X < 14000 and not isCavePos(mp) and m:GetAttribute("RootedInWard") ~= true then
                     table.insert(targets, { mob = m, hum = mh, id = mid, pos = mp, pri = pri })
                     if pri >= 2 then hasMajor = true end
@@ -16735,11 +16744,11 @@ local function runSoulEchoBossHunt()
     local miniWindowOk = (clkH < (hasQR and 16.0 or 13.8))
     -- Cluster 1: Sword Sect Peak (AzureDragon 400 + SwordPatriarch 150 + SwordMasterBao 150 + 1 GiftedSwordDisciple 60)
     collectTargets({ AzureDragon = 4, SwordPatriarch = 3, SwordMasterBao = 2 })
-    if miniOk and (hasMajor or miniWindowOk) then
+    if miniOk and (hasMajor or (hasQR and miniWindowOk)) then
         collectTargets({ GiftedSwordDisciple = 1 })
     end
-    -- Only hunt Western MiniBosses if Sword Sect cluster is empty AND projection is nearly ready
-    if #targets == 0 and miniOk and miniWindowOk and readyIn <= 40 then
+    -- Only hunt lone Western MiniBosses when QuickReturn is owned (2.5m CD) so we never waste 5m CD on a lone MiniBoss
+    if #targets == 0 and hasQR and miniOk and miniWindowOk and readyIn <= 40 then
         collectTargets({ BanditBossZheng = 1, RogueSectLeader = 1, SpiritWolf = 1 })
     end
     if #targets == 0 then return false end
