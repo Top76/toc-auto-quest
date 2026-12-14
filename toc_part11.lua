@@ -460,14 +460,14 @@ elseif activeTrialAttr~=""then
 return false
 end local nightNow=isSoulNightNow()local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1 local hasDayWork=(soulStage>=2 and findNearestLiveSoulEcho()~=nil)or(soulStage>=3 and workspace:GetServerTimeNow()>=(tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0)and os.clock()>=(state._nextSoulDiveAt or 0))or(soulStage>=5 and hasActiveSoulGaze())local minGap=(nightNow or lp:GetAttribute("SoulProjected")==true or hasDayWork)and 6 or 35
 if not allowWhenPaused and os.clock()-(state.lastSoulCultCheck or 0)<minGap then return false end
-state.lastSoulCultCheck=os.clock()local okS,s1,s2=safeInvoke(R.SoulCultRequest,5.5,"State")local snap=(okS and type(s2)=="table"and s2)or(okS and type(s1)=="table"and s1)or{}local didAny=false local tPts=tonumber(lp:GetAttribute("SoulTalentPoints"))or 0
+state.lastSoulCultCheck=os.clock()local repAttr=tonumber(lp:GetAttribute("Reputation"))or 0 local snap={path=(repAttr<0 and "Demonic")or(repAttr>0 and "Righteous")or "Neutral"}local didAny=false local tPts=tonumber(lp:GetAttribute("SoulTalentPoints"))or 0
 if tPts>0 then local ownT=tostring(lp:GetAttribute("SoulTalents")or "")for _,tid in ipairs(SOUL_TALENT_PRIORITY)do
 if tPts<=0 then break end
 if not ownT:find(tid,1,true)then local tOk,tRes=safeInvoke(R.SoulCultRequest,4.5,"PickTalent",tid)if tOk and(tRes==true or(type(tRes)=="table"and tRes.ok~=false))then
 tPts-=1
 didAny=true
 state.statusText="Soul Talent: "..tid
-task.wait(0.15)end
+task.wait(1.1)end
 end
 end
 end local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local ess=tonumber(lp:GetAttribute("SoulEssence"))or tonumber(snap.essence)or 0

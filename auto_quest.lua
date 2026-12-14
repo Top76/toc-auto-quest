@@ -17631,8 +17631,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
     if not allowWhenPaused and os.clock() - (state.lastSoulCultCheck or 0) < minGap then return false end
     state.lastSoulCultCheck = os.clock()
 
-    local okS, s1, s2 = safeInvoke(R.SoulCultRequest, 5.5, "State")
-    local snap = (okS and type(s2) == "table" and s2) or (okS and type(s1) == "table" and s1) or {}
+    -- Read live LocalPlayer attributes directly (avoid invoking "State" right before "Breakthrough"/"Dive" which triggers server "One moment..." rate-limit!)
+    local repAttr = tonumber(lp:GetAttribute("Reputation")) or 0
+    local snap = { path = (repAttr < 0 and "Demonic") or (repAttr > 0 and "Righteous") or "Neutral" }
 
     local didAny = false
     -- 0. Auto-Pick Soul Talents (Ferryman -> KeenEars -> StillSea -> QuickReturn -> LongCord)
@@ -17647,7 +17648,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     tPts -= 1
                     didAny = true
                     state.statusText = "Soul Talent: " .. tid
-                    task.wait(0.15)
+                    task.wait(1.1)
                 end
             end
         end
