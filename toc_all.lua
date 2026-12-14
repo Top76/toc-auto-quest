@@ -9003,12 +9003,13 @@ end
 local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
 if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
  local bPos=findMySoulBodyPos()or bodyPos
-if bPos then local _,hum,hrp=getChar()if hum and hrp then local gEx=buildNavExcludes()local t0=os.clock()local lastP,stillAt=hrp.Position,t0
+if bPos then local _,hum,hrp=getChar()if hum and hrp then local gEx=buildNavExcludes()local t0=os.clock()local lastP,stillAt,lastRetStuckAt=hrp.Position,t0,0
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<12 do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
 bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
-stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck and os.clock()-lastRetStuckAt>=2.5 then
+lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
 end
@@ -9016,7 +9017,8 @@ if d3<=10.5 and not blocked and vGap<=4.5 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)task.wait(0.1)elseif state.autoFlight and(d3>12 or vGap>4.0 or blocked or stuck or isFlyingNow())then
 if not isFlyingNow()then ensureFlight(true)end
-if isFlyingNow()then local steerPt=bPos+Vector3.new(0,2.2,0)if bPos.Y-hrp.Position.Y>6 then
+if isFlyingNow()then local steerPt=bPos+Vector3.new(0,2.2,0)if(bPos-SECT_HALL_LAND).Magnitude<35 and hrp.Position.Z<-130 and hrp.Position.Y<185 then
+steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*10,192,hrp.Position.Z+dv.Unit.Z*10)elseif bPos.Y-hrp.Position.Y>6 then
 steerPt=Vector3.new(hrp.Position.X-dv.Unit.X*4,bPos.Y+12,hrp.Position.Z-dv.Unit.Z*4)elseif blocked or stuck then local climbY=math.max(hrp.Position.Y,bPos.Y)+(stuck and 22 or 12)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*8,climbY,hrp.Position.Z+dv.Unit.Z*8)end local toS=steerPt-hrp.Position
 setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,gEx,48)else
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
@@ -9184,17 +9186,17 @@ end
 return pt
 end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local lastStuckLogAt=0 local function avoidBodyTouch(curPos,destPos)if not bodyPos or not curPos or not destPos then return destPos end local curFlat=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)
  local dCur=curFlat.Magnitude local dToDest=(destPos-bodyPos).Magnitude
-if dCur<15 and dCur>=4.2 then local outC=dCur>0.2 and curFlat.Unit or Vector3.new(1,0,0)local toDest=Vector3.new(destPos.X-curPos.X,0,destPos.Z-curPos.Z)if toDest.Magnitude<0.2 or toDest.Unit:Dot(outC)<0.35 then
-return Vector3.new(bodyPos.X+outC.X*32,destPos.Y,bodyPos.Z+outC.Z*32)end
+if dCur<14 and dCur>=4.2 then local outC=dCur>0.2 and curFlat.Unit or Vector3.new(1,0,0)local toDest=Vector3.new(destPos.X-curPos.X,0,destPos.Z-curPos.Z)if toDest.Magnitude<0.2 or toDest.Unit:Dot(outC)<0.35 then
+return Vector3.new(bodyPos.X+outC.X*28,destPos.Y,bodyPos.Z+outC.Z*28)end
 end
-if dToDest<24 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=curFlat end
+if dToDest<20 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=curFlat end
 if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
-return Vector3.new(bodyPos.X+outV.Unit.X*30,destPos.Y,bodyPos.Z+outV.Unit.Z*30)end
+return Vector3.new(bodyPos.X+outV.Unit.X*26,destPos.Y,bodyPos.Z+outV.Unit.Z*26)end
 if(curPos-bodyPos).Magnitude<5.5 then return destPos end local seg=destPos-curPos
  local segLen=seg.Magnitude
 if segLen>2 then local t=math.clamp((bodyPos-curPos):Dot(seg)/(segLen*segLen),0,1)local closest=curPos+seg*t
-if(closest-bodyPos).Magnitude<22 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
-return Vector3.new(bodyPos.X+side.X*30,destPos.Y,bodyPos.Z+side.Z*30)end
+if(closest-bodyPos).Magnitude<18 then local flatSeg=Vector3.new(seg.X,0,seg.Z)local side=flatSeg.Magnitude>0.1 and Vector3.new(-flatSeg.Z,0,flatSeg.X).Unit or Vector3.new(1,0,0)if(curPos-bodyPos):Dot(side)<0 then side=-side end
+return Vector3.new(bodyPos.X+side.X*26,destPos.Y,bodyPos.Z+side.Z*26)end
 end
 return destPos
 end local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,hum,hrp=getChar()if not hum or not hrp or not goalPos then return 999 end local trueDist=(goalPos-hrp.Position).Magnitude
@@ -9210,6 +9212,13 @@ end local stuckSec=(dist3D>6 and not(isGuiding and anchorPos and(hrp.Position-an
 lastStuckLogAt=nowS local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor(dist3D),target=safeGoal,blocked=blocked,status=tostring(state.statusText or "Soul stuck"),})end
+end
+if stuckSec>=3.0 and(blocked~=nil or sphereCollidable(hrp.Position+Vector3.new(0,1.6,0),Vector3.new(0,14,0),1.1,soulNavEx)~=nil)then
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+soulEscCycle+=1 local angE=(soulEscCycle*1.15)local backD=(blocked and typeof(blocked.Normal)=="Vector3"and Vector3.new(blocked.Normal.X,0,blocked.Normal.Z).Magnitude>0.2)and Vector3.new(blocked.Normal.X,0,blocked.Normal.Z).Unit
+or Vector3.new(math.cos(angE),0,math.sin(angE))local outPt=avoidBodyTouch(hrp.Position,clampToTether(hrp.Position+backD*28))hum.WalkSpeed=math.max(hum.WalkSpeed,46)hum:MoveTo(outPt)hum.Jump=true
+if stuckSec>=4.2 then soulStillAt=nowS-1.2 end
+return trueDist
 end local needFly=false
 if state.autoFlight then
 if preferGround then local hopT=(isWaiting or isDevouring)and 0.65 or 1.5
@@ -9248,9 +9257,9 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return trueDist
-end local function holdSafeRing(hrpNow,humNow)local wideT=(tether>=400)local minRing=wideT and 68 or 42 local tgtRad=wideT and 92 or 65 local maxRing=math.min(tether*0.55,wideT and 145 or 115)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or tgtRad
-if bodyPos and bDist>maxRing+25 then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end
-moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y+2,bodyPos.Z+outV.Unit.Z*tgtRad),true,"echo")return true
+end local function holdSafeRing(hrpNow,humNow)local minRing,tgtRad,maxRing=42,60,math.min(tether*0.55,88)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or tgtRad
+if bodyPos and bDist>125 then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end
+moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*96,bodyPos.Y+4,bodyPos.Z+outV.Unit.Z*96),true,"echo")return true
 end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 if bodyPos and(bDist>maxRing or bDist<minRing)and humNow then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end
@@ -9258,7 +9267,7 @@ humNow.WalkSpeed=math.max(humNow.WalkSpeed,42)humNow:MoveTo(Vector3.new(bodyPos.
 end
 return false
 end
-if bodyPos and not wantDayEcho then local _,hum0,hrp0=getChar()local stepDist0=(tether>=400)and 72 or 56
+if bodyPos and not wantDayEcho then local _,hum0,hrp0=getChar()local stepDist0=56
 if hum0 and hrp0 and(hrp0.Position-bodyPos).Magnitude<stepDist0-10 then local out0=Vector3.new(hrp0.Position.X-bodyPos.X,0,hrp0.Position.Z-bodyPos.Z)if out0.Magnitude<0.4 then out0=Vector3.new(0,0,1)else out0=out0.Unit end local rt0=Vector3.new(-out0.Z,0,out0.X)local bestOut,bestCost=out0,1e9
 for _,cd in ipairs({out0,(out0+rt0).Unit,(out0-rt0).Unit,rt0,-rt0})do local fl30=rayFloor(bodyPos+cd*34+Vector3.new(0,40,0),-100,soulNavEx)local fl60=rayFloor(bodyPos+cd*stepDist0+Vector3.new(0,40,0),-100,soulNavEx)local wHit=sphereCollidable(bodyPos+Vector3.new(0,3,0),cd*stepDist0,1.2,soulNavEx)if fl30 and fl60 and fl30.Material~=Enum.Material.Water and fl60.Material~=Enum.Material.Water then
  local dyMax=math.max(math.abs(fl30.Position.Y-bodyPos.Y),math.abs(fl60.Position.Y-bodyPos.Y))local cost=dyMax+(wHit and 80 or 0)if cost<bestCost then bestCost=cost;bestOut=cd end
