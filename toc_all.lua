@@ -9156,9 +9156,9 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return dist3D
-end local function holdSafeRing(hrpNow,humNow)local maxRing=math.min(tether*0.58,220)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
+end local function holdSafeRing(hrpNow,humNow)local maxRing=math.min(tether*0.55,115)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
-if bodyPos and(bDist>maxRing or bDist<38)and humNow then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 90
+if bodyPos and(bDist>maxRing or bDist<38)and humNow then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 65
 humNow.WalkSpeed=math.max(humNow.WalkSpeed,40)humNow:MoveTo(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad))return true
 end
 return false
