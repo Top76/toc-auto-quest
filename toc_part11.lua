@@ -376,11 +376,10 @@ table.insert(targets,{mob=m,hum=mh,id=mid,pos=mp,pri=pri})if pri>=2 then hasMajo
 end
 end
 end
-end
-collectTargets({AzureDragon=4,SwordPatriarch=3,SwordMasterBao=2,GiftedSwordDisciple=miniOk and 1 or 0})if #targets==0 and miniOk and readyIn<=40 then local clkH=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour())or 12 local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil
-if clkH<(hasQR and 16.0 or 13.8)then
+end local clkH=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour())or 12 local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil local miniWindowOk=(clkH<(hasQR and 16.0 or 13.8))collectTargets({AzureDragon=4,SwordPatriarch=3,SwordMasterBao=2})if miniOk and(hasMajor or miniWindowOk)then
+collectTargets({GiftedSwordDisciple=1})end
+if #targets==0 and miniOk and miniWindowOk and readyIn<=40 then
 collectTargets({BanditBossZheng=1,RogueSectLeader=1,SpiritWolf=1})end
-end
 if #targets==0 then return false end
 table.sort(targets,function(a,b)return a.pri>b.pri end)
  local killed,miniDone,sweepEnd=0,false,os.clock()+75

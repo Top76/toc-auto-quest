@@ -16730,15 +16730,17 @@ local function runSoulEchoBossHunt()
             end
         end
     end
+    local clkH = (getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour()) or 12
+    local hasQR = tostring(lp:GetAttribute("SoulTalents") or ""):find("QuickReturn", 1, true) ~= nil
+    local miniWindowOk = (clkH < (hasQR and 16.0 or 13.8))
     -- Cluster 1: Sword Sect Peak (AzureDragon 400 + SwordPatriarch 150 + SwordMasterBao 150 + 1 GiftedSwordDisciple 60)
-    collectTargets({ AzureDragon = 4, SwordPatriarch = 3, SwordMasterBao = 2, GiftedSwordDisciple = miniOk and 1 or 0 })
+    collectTargets({ AzureDragon = 4, SwordPatriarch = 3, SwordMasterBao = 2 })
+    if miniOk and (hasMajor or miniWindowOk) then
+        collectTargets({ GiftedSwordDisciple = 1 })
+    end
     -- Only hunt Western MiniBosses if Sword Sect cluster is empty AND projection is nearly ready
-    if #targets == 0 and miniOk and readyIn <= 40 then
-        local clkH = (getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour()) or 12
-        local hasQR = tostring(lp:GetAttribute("SoulTalents") or ""):find("QuickReturn", 1, true) ~= nil
-        if clkH < (hasQR and 16.0 or 13.8) then
-            collectTargets({ BanditBossZheng = 1, RogueSectLeader = 1, SpiritWolf = 1 })
-        end
+    if #targets == 0 and miniOk and miniWindowOk and readyIn <= 40 then
+        collectTargets({ BanditBossZheng = 1, RogueSectLeader = 1, SpiritWolf = 1 })
     end
     if #targets == 0 then return false end
     table.sort(targets, function(a, b) return a.pri > b.pri end)
@@ -17952,6 +17954,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local soulEscUntil = 0
             local soulEscPt = nil
             local soulEscCycle = 0
+            local lastStuckLogAt = 0
 
             local function avoidBodyTouch(curPos, destPos)
                 if not bodyPos or not curPos or not destPos then return destPos end
@@ -17999,7 +18002,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 local stuckSec = (dist3D > 6 and not (isGuiding and anchorPos and (hrp.Position - anchorPos).Magnitude <= 22)) and (nowS - soulStillAt) or 0
                 local stuck = stuckSec >= 0.85
                 local blocked = dist3D > 5.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 30), 1.3, soulNavEx)
-                if stuck then
+                if stuck and (nowS - lastStuckLogAt >= 2.5) then
+                    lastStuckLogAt = nowS
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                     if gD then
                         pcall(gD, "SOUL", "SOUL_STUCK", {
@@ -18015,7 +18019,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 local needFly = false
                 if state.autoFlight then
                     if preferGround then
-                        needFly = dist3D > 45 or vGap > 10 or (blocked ~= nil and stuckSec >= 1.5)
+                        local hopT = (isWaiting or isDevouring) and 0.65 or 1.5
+                        needFly = dist3D > 45 or vGap > 10 or (blocked ~= nil and stuckSec >= hopT)
                         if isFlyingNow() and not needFly and distFlat <= 26 and vGap <= 10 and not blocked then
                             setCombatAirAim(nil)
                             ensureFlight(false)

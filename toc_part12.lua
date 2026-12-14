@@ -216,7 +216,7 @@ if dv.Magnitude>tether then
 return bodyPos+dv.Unit*tether
 end
 return pt
-end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local function avoidBodyTouch(curPos,destPos)if not bodyPos or not curPos or not destPos then return destPos end local dToDest=(destPos-bodyPos).Magnitude
+end local soulNavEx=buildNavExcludes()local soulLastPos=select(3,getChar())and select(3,getChar()).Position or Vector3.zero local soulStillAt=os.clock()local soulEscUntil=0 local soulEscPt=nil local soulEscCycle=0 local lastStuckLogAt=0 local function avoidBodyTouch(curPos,destPos)if not bodyPos or not curPos or not destPos then return destPos end local dToDest=(destPos-bodyPos).Magnitude
 if dToDest<18 then local outV=Vector3.new(destPos.X-bodyPos.X,0,destPos.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(curPos.X-bodyPos.X,0,curPos.Z-bodyPos.Z)end
 if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
 return Vector3.new(bodyPos.X+outV.Unit.X*22,destPos.Y,bodyPos.Z+outV.Unit.Z*22)end
@@ -232,13 +232,14 @@ end local function moveSoulToward(goalPos,allowBoost,phaseTag,anchorPos)local _,
 if(hrp.Position-soulLastPos).Magnitude>=2.2 or(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22)then
 soulLastPos=hrp.Position
 soulStillAt=nowS
-end local stuckSec=(dist3D>6 and not(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22))and(nowS-soulStillAt)or 0 local stuck=stuckSec>=0.85 local blocked=dist3D>5.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,30),1.3,soulNavEx)if stuck then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+end local stuckSec=(dist3D>6 and not(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22))and(nowS-soulStillAt)or 0 local stuck=stuckSec>=0.85 local blocked=dist3D>5.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,30),1.3,soulNavEx)if stuck and(nowS-lastStuckLogAt>=2.5)then
+lastStuckLogAt=nowS local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor(dist3D),target=safeGoal,blocked=blocked,status=tostring(state.statusText or "Soul stuck"),})end
 end local needFly=false
 if state.autoFlight then
-if preferGround then
-needFly=dist3D>45 or vGap>10 or(blocked~=nil and stuckSec>=1.5)if isFlyingNow()and not needFly and distFlat<=26 and vGap<=10 and not blocked then
+if preferGround then local hopT=(isWaiting or isDevouring)and 0.65 or 1.5
+needFly=dist3D>45 or vGap>10 or(blocked~=nil and stuckSec>=hopT)if isFlyingNow()and not needFly and distFlat<=26 and vGap<=10 and not blocked then
 setCombatAirAim(nil)ensureFlight(false)end
 else
 needFly=dist3D>16 or vGap>5 or(blocked~=nil)or stuck or isFlyingNow()end
