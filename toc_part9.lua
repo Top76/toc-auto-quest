@@ -317,7 +317,15 @@ end
 elseif isFlyingNow()then local toPosV=pos-hrp.Position local steerAim=(effAerialKite and toPosV.Magnitude>9.0)and toPosV.Unit or(distToMob3D>0.5 and aimV.Unit or nil)setCombatAirAim(steerAim)stepCombatAirSteer(hrp,hum,pos,effAerialKite and 14 or meleeDist,gEx,effAerialKite and 60 or nil)if effAerialKite then
 if distToMob3D<=105 then
 engaged=true
-ensureFloatingSwordForm(false)local fsInfoK=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword local fsCdK=math.max(4.5,(fsInfoK and tonumber(fsInfoK.cooldown)or 0)+0.25)if lp:GetAttribute("SwordManifest")~=true and lp:GetAttribute("Skill_FloatingSword_Active")~=true
+ensureFloatingSwordForm(false)local fsActiveNow=(lp:GetAttribute("SwordManifest")==true or lp:GetAttribute("Skill_FloatingSword_Active")==true)if fsActiveNow then
+state._fsWasActive=true
+elseif state._fsWasActive then
+state._fsWasActive=false
+state._fsEndedAt=now
+end local fsInfoK=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword local fsCdK=math.max(7.5,(fsInfoK and tonumber(fsInfoK.cooldown)or 0)+0.35)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+if not fsActiveNow
+and now>=fsCdUntil
+and now-(state._fsEndedAt or 0)>=fsCdK
 and now-(state.lastSkillUse["FloatingSword"]or 0)>fsCdK then
 castSkillFast("FloatingSword",mHrp.Position,mHrp)end
 fireSwordManifestVolley(now,mHrp,atkSt)if not bossBlocking and lp:GetAttribute("IsFlightBoosting")~=true then
