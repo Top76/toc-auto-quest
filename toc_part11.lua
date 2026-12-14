@@ -692,6 +692,13 @@ if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()<btRea
 state.statusText=string.format("Soul Breakthrough: Settling (%ds)...",math.ceil(btReadyAt-workspace:GetServerTimeNow()))return didAny
 end
 if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
+if not isActivelyTraining()then local cB,hB,rB=getChar()if cB and hB and rB then
+if isFlyingNow()then pcall(ensureFlight,false)end local toolB=cB:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if toolB then
+if toolB.Parent~=cB then pcall(function()hB:EquipTool(toolB)end)end
+pcall(function()toolB:Activate()end)local wtM=os.clock()while os.clock()-wtM<2.2 and not isActivelyTraining()and state.running do task.wait(0.1)end
+end
+end
+end
 state._activeSoulTrial=nil local bOk,bRes,bMsg=safeInvoke(R.SoulCultRequest,5.5,"Breakthrough")if bOk and(bRes==true or(type(bRes)=="table"and bRes.ok~=false))then
 didAny=true
 state.statusText="Soul Breakthrough: Trial Started!"local wtB=os.clock()while os.clock()-wtB<5 and lp:GetAttribute("SoulTrial")==nil and not state._activeSoulTrial and state.running do
