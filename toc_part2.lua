@@ -494,6 +494,7 @@ end
 if flyCtx.landingMode then
 if finalFlatDist>exitRadius then
 flyCtx.landingMode=false
+flyCtx.landingEnteredAt=0
 flyCtx.hoverDescendSince=0
 flyCtx.landingStallSince=0
 flyCtx.landingMinY=nil
@@ -502,6 +503,7 @@ flyCtx.landingCommitted=false
 end
 elseif not inCave and cur.Y<landDest.Y-12 then local roofBlock=rayCeiling(cur,math.min(90,(landDest.Y-cur.Y)+4),groundExclude)if roofBlock then
 flyCtx.landingMode=false
+flyCtx.landingEnteredAt=0
 flyCtx.landingCommitted=false
 flyCtx.hoverDescendSince=0
 flyCtx.landingStallSince=0
@@ -510,6 +512,7 @@ end
 end
 elseif canStartLand then
 flyCtx.landingMode=true
+flyCtx.landingEnteredAt=now
 flyCtx.landingCommitted=true
 flyCtx.vertCmd=0
 end
@@ -526,7 +529,7 @@ setFlightBKey(false)setFlightWKey(false)hm:MoveTo(finalFlatDist>4.5 and Vector3.
 if not inCave then
 if flyCtx.roofedDest then
 needDismount=dropClear and(cur.Y>=landDest.Y-3.5)and((finalFlatDist<=13.5 and cur.Y<=landDest.Y+13.5 and(horizSpd<=38 or finalFlatDist<=6.5))or(finalFlatDist<=14.5 and cur.Y<=landDest.Y+9.5 and horizSpd<=48))elseif usingFlight then
-needDismount=dropClear and(cur.Y>=landDest.Y-3.5)and((finalFlatDist<=13.5 and cur.Y<=landDest.Y+28 and(horizSpd<=62 or finalFlatDist<=7.5))or(finalFlatDist<=14.5 and cur.Y<=landDest.Y+11.5 and horizSpd<=68))else
+needDismount=dropClear and(cur.Y>=landDest.Y-3.5)and((finalFlatDist<=14.5 and cur.Y<=landDest.Y+28 and(horizSpd<=65 or finalFlatDist<=8.0))or(finalFlatDist<=20 and cur.Y<=landDest.Y+11.5 and horizSpd<=78))else
 needDismount=dropClear and(cur.Y>=landDest.Y-3.5)and(finalFlatDist<=14 and cur.Y<=landDest.Y+14 and horizSpd<=58)end
 else
 needDismount=(finalFlatDist<=13 and cur.Y<=landDest.Y+9.5 and horizSpd<=55)or(floorUnder~=nil and finalFlatDist<=16 and cur.Y<=floorUnder+6.5 and math.abs(floorUnder-landDest.Y)<=10)end local slideDir=nil
@@ -566,7 +569,10 @@ end
 else
 flyCtx.landingStallSince=0
 flyCtx.landingMinY=nil
-lp:SetAttribute("FlightUpHeld",nil)lp:SetAttribute("FlightDownHeld",nil)end
+lp:SetAttribute("FlightUpHeld",nil)lp:SetAttribute("FlightDownHeld",nil)if not onHighSurface and dropClear and finalFlatDist<=38 and(flyCtx.landingEnteredAt or 0)>0 and(now-flyCtx.landingEnteredAt)>=2.2 then
+needDismount=true
+end
+end
 if needDismount and not flyCtx.dismountPending and now-flyCtx.lastFlightToggle>0.55 then
 clearFlightAttrs()flyCtx.landedOnce=true
 flyCtx.landedAt=now

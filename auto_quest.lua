@@ -2764,6 +2764,7 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
     if flyCtx.landingMode then
         if finalFlatDist > exitRadius then
             flyCtx.landingMode = false
+            flyCtx.landingEnteredAt = 0
             flyCtx.hoverDescendSince = 0
             flyCtx.landingStallSince = 0
             flyCtx.landingMinY = nil
@@ -2774,6 +2775,7 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
             local roofBlock = rayCeiling(cur, math.min(90, (landDest.Y - cur.Y) + 4), groundExclude)
             if roofBlock then
                 flyCtx.landingMode = false
+                flyCtx.landingEnteredAt = 0
                 flyCtx.landingCommitted = false
                 flyCtx.hoverDescendSince = 0
                 flyCtx.landingStallSince = 0
@@ -2782,6 +2784,7 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
         end
     elseif canStartLand then
         flyCtx.landingMode = true
+        flyCtx.landingEnteredAt = now
         flyCtx.landingCommitted = true
         flyCtx.vertCmd = 0
     end
@@ -2835,8 +2838,8 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
             )
         elseif usingFlight then
             needDismount = dropClear and (cur.Y >= landDest.Y - 3.5) and (
-                (finalFlatDist <= 13.5 and cur.Y <= landDest.Y + 28 and (horizSpd <= 62 or finalFlatDist <= 7.5))
-                or (finalFlatDist <= 14.5 and cur.Y <= landDest.Y + 11.5 and horizSpd <= 68)
+                (finalFlatDist <= 14.5 and cur.Y <= landDest.Y + 28 and (horizSpd <= 65 or finalFlatDist <= 8.0))
+                or (finalFlatDist <= 20 and cur.Y <= landDest.Y + 11.5 and horizSpd <= 78)
             )
         else
             needDismount = dropClear and (cur.Y >= landDest.Y - 3.5)
@@ -2915,6 +2918,10 @@ local function handleFlightLandOrDismount(cur, root, hm, landDest, isFinalLeg, i
         flyCtx.landingMinY = nil
         lp:SetAttribute("FlightUpHeld", nil)
         lp:SetAttribute("FlightDownHeld", nil)
+        -- Prevent endless ground-level circling around flat destinations (e.g. SectIsle Shrine) when already near target Y!
+        if not onHighSurface and dropClear and finalFlatDist <= 38 and (flyCtx.landingEnteredAt or 0) > 0 and (now - flyCtx.landingEnteredAt) >= 2.2 then
+            needDismount = true
+        end
     end
     if needDismount and not flyCtx.dismountPending and now - flyCtx.lastFlightToggle > 0.55 then
         clearFlightAttrs()
@@ -3711,6 +3718,17 @@ local function getSectGateVeils()
     state._sectGateCache = veils
     state._sectGateCacheAt = now
     return veils
+end
+
+local function isInsideSectGateVeil(pos)
+    if typeof(pos) ~= "Vector3" then return false end
+    for _, vPos in ipairs(getSectGateVeils()) do
+        local hD = Vector2.new(pos.X - vPos.X, pos.Z - vPos.Z).Magnitude
+        if hD < 16 and pos.Y >= vPos.Y - 14 and pos.Y < vPos.Y + 20 then
+            return true
+        end
+    end
+    return false
 end
 
 -- Lock Sect Token & Gate Seal while Auto Quest is active so clicks/hotkeys never accidentally invoke SectRequest("token"/"gate")
@@ -18277,7 +18295,7 @@ local function findNearestLiveSoulEcho()
     for eid, ec in pairs(state._soulEchoMap) do
         if not ec or (ec.exp and ec.exp <= nowE) or typeof(ec.pos) ~= "Vector3" then
             state._soulEchoMap[eid] = nil
-        elseif ec.pos.X < 14000 and not isCavePos(ec.pos) then
+        elseif ec.pos.X < 14000 and not isCavePos(ec.pos) and not isInsideSectGateVeil(ec.pos) then
             local d = hrpE and (hrpE.Position - ec.pos).Magnitude or 0
             if d < bestD then bestD = d; bestEc = ec end
         end
@@ -18318,7 +18336,7 @@ isSoulNightWorkReady = function()
     end
     local clkH = getSoulClockHour()
     local pendE = state._pendingBossEchoPos
-    local hasPendEcho = (pendE ~= nil and os.clock() < (pendE.exp or 0))
+    local hasPendEcho = (pendE ~= nil and os.clock() < (pendE.exp or 0) and not isInsideSectGateVeil(pendE.pos))
     local safeDayEchoWindow = (clkH >= 5.0 and clkH < getSafeDayEchoEnd(hasPendEcho and pendE.major))
     if soulStage >= 2 and needEss and projReady and safeDayEchoWindow and (findNearestLiveSoulEcho() ~= nil or hasPendEcho) then
         return true
@@ -19003,7 +19021,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     for eid, ec in pairs(state._soulEchoMap) do
                         if ec.exp and ec.exp <= nowE then
                             state._soulEchoMap[eid] = nil
-                        elseif bodyPos and (ec.pos - bodyPos).Magnitude <= tether then
+                        elseif bodyPos and (ec.pos - bodyPos).Magnitude <= tether and not isInsideSectGateVeil(ec.pos) then
                             local dE = (hrp.Position - ec.pos).Magnitude
                             if dE < bestED then bestED = dE; bestEc = ec end
                         end

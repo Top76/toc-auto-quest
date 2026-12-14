@@ -162,6 +162,14 @@ state._sectGateCache=veils
 state._sectGateCacheAt=now
 return veils
 end
+local function isInsideSectGateVeil(pos)if typeof(pos)~="Vector3"then return false end
+for _,vPos in ipairs(getSectGateVeils())do local hD=Vector2.new(pos.X-vPos.X,pos.Z-vPos.Z).Magnitude
+if hD<16 and pos.Y>=vPos.Y-14 and pos.Y<vPos.Y+20 then
+return true
+end
+end
+return false
+end
 do local lockedConns={}local function isSectToolObj(t)return t and t:IsA("Tool")and(t:GetAttribute("SectTool")==true or t.Name=="Sect Token"or t.Name=="Gate Seal")end local function syncSectToolsLock(shouldLock)
  local ch=lp.Character local bp=lp:FindFirstChildOfClass("Backpack")local hum=ch and ch:FindFirstChildOfClass("Humanoid")for _,box in ipairs({ch,bp})do
 if box then
@@ -883,4 +891,4 @@ return true,bestLand
 end
 E.adjustTargetAvoidSectGates,E.analyzePhaseStrategy,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagRecordRouteLeg,E.diagRecordSkillCast=adjustTargetAvoidSectGates,analyzePhaseStrategy,diagBuildSummary,diagClear,diagFlush,diagLog,diagRecordRouteLeg,diagRecordSkillCast
 E.diagRecordSkillReject,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.getSectGateVeils,E.invokeShrineActionAt=diagRecordSkillReject,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint,findOpenLandingNearRoof,getPromptPos,getSectGateVeils,invokeShrineActionAt
-E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
+E.isInsideSectGateVeil,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=isInsideSectGateVeil,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
