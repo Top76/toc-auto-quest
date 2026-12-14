@@ -179,6 +179,7 @@ local state = {
     combatWeaponKind = (_prevSt and (_prevSt.combatWeaponKind == "Sword" or _prevSt.combatWeaponKind == "Dagger" or _prevSt.combatWeaponKind == "Spear" or _prevSt.combatWeaponKind == "Greatsword"))
         and _prevSt.combatWeaponKind or "Sword",
     autoBuyMerchantForgeMats = not (_prevSt and _prevSt.autoBuyMerchantForgeMats == false),
+    autoBuySupplies = not (_prevSt and _prevSt.autoBuySupplies == false),
     autoGhostMarket = not (_prevSt and _prevSt.autoGhostMarket == false),
     ghostMarketAllowDemonic = not (_prevSt and _prevSt.ghostMarketAllowDemonic == false),
     ghostMarketBuyMode = (_prevSt and (_prevSt.ghostMarketBuyMode == "All" or _prevSt.ghostMarketBuyMode == "Essentials" or _prevSt.ghostMarketBuyMode == "Safe"))
@@ -8225,7 +8226,7 @@ local function hasAffordableManualUpgrade()
     if isInTrialOrBreakthrough() then return false end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and lp.Stats.SpiritStones.Value or 0
     local nowClk = os.clock()
-    if (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and stones >= 100000 then
+    if (state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and stones >= 100000 then
         local lastSup = state.lastMerchantSuppliesAt or 0
         local resetAt = state.merchantSuppliesResetAt or 0
         if (lastSup == 0) or (resetAt > 0 and nowClk >= resetAt and (nowClk - lastSup) >= 35) or ((nowClk - lastSup) >= 480) then
@@ -8277,7 +8278,7 @@ end
 
 local function checkMerchantForManuals(forceVisit)
     if lp:GetAttribute("InFallenRift") == true then return false end
-    if (not state.autoManuals and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats) or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return end
+    if (not state.autoManuals and not state.autoBuySupplies and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats) or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and lp.Stats.SpiritStones.Value or 0
     if stones < 20000 then return end
 
@@ -8292,7 +8293,7 @@ local function checkMerchantForManuals(forceVisit)
     local mpPos = (mp and mp.Parent and mp.Parent.Position) or Vector3.new(-1110, 158, 672)
     local near = (hrp.Position - mpPos).Magnitude <= 7.5 and math.abs(hrp.Position.Y - mpPos.Y) <= 5
     local nowM = os.clock()
-    local wantForgeVisit = (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)
+    local wantForgeVisit = (state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)
         and stones >= 50000
         and nowM >= (state.merchantSuppliesResetAt or 0)
         and (nowM - (state.lastMerchantSuppliesAt or 0) >= 90)
@@ -8479,7 +8480,8 @@ local function checkMerchantForManuals(forceVisit)
             state.merchantSuppliesResetAt = os.clock() + rst + 3
         end
     end
-    if (state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and type(data.supplies) == "table" and stones >= 50000 then
+    if (state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and type(data.supplies) == "table" and stones >= 50000 then
+        local buyAllSupplies = (state.autoBuySupplies == true)
         local wantForgeMats = {
             SpiritSilk = { prio = 100, cap = 9999 },
             RefinedTemperingStone = { prio = 98, cap = 9999 },
@@ -8499,9 +8501,11 @@ local function checkMerchantForManuals(forceVisit)
         end
         local supOffers = {}
         for _, offer in ipairs(data.supplies.offers or {}) do
-            if type(offer) == "table" then
+            if type(offer) == "table" and offer.id then
                 local cfg = wantForgeMats[getMatKey(offer)]
-                if cfg then
+                if buyAllSupplies then
+                    table.insert(supOffers, { offer = offer, cfg = { prio = cfg and cfg.prio or 60, cap = 9999999 } })
+                elseif cfg then
                     table.insert(supOffers, { offer = offer, cfg = cfg })
                 end
             end
@@ -8514,9 +8518,10 @@ local function checkMerchantForManuals(forceVisit)
             local price = tonumber(offer.price) or math.huge
             -- Strict Jade Protection: only buy SpiritStone offers (offer.currency == nil or "SpiritStones"/"Stones", never table/Jade!)
             local curOk = (offer.currency == nil) or (type(offer.currency) == "string" and (offer.currency == "" or offer.currency == "SpiritStones" or offer.currency == "Stones"))
-            local needQty = math.max(0, cfg.cap - ownedM)
-            if left > 0 and needQty > 0 and curOk and price <= stones then
-                local qty = math.min(left, needQty, math.floor((stones * 0.35) / math.max(price, 1)))
+            local needQty = buyAllSupplies and left or math.max(0, cfg.cap - ownedM)
+            if left > 0 and needQty > 0 and curOk and price > 0 and price <= stones then
+                local maxBudget = buyAllSupplies and (stones * 0.85) or (stones * 0.35)
+                local qty = math.min(left, needQty, math.floor(maxBudget / math.max(price, 1)))
                 if qty > 0 then
                     task.wait(0.6)
                     local bOk, sOk, bMsg
@@ -8528,7 +8533,7 @@ local function checkMerchantForManuals(forceVisit)
                     end
                     if bOk and sOk then
                         stones -= price * qty
-                        state.statusText = string.format("Merchant Bought %dx %s", qty, tostring(offer.displayName or offer.name or offer.id))
+                        state.statusText = string.format("Supplies Bought %dx %s", qty, tostring(offer.displayName or offer.name or offer.id))
                         task.wait(0.3)
                     end
                 end
@@ -13503,7 +13508,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
     "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
-    "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
+    "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats", "autoBuySupplies",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
     "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
@@ -20461,7 +20466,8 @@ local function createGui()
         end
 
         mkLbl(pg, nxt(), "Smart Shops & Endgame Events:", 20, nil, Color3.fromRGB(228, 200, 255), true)
-        addU1Toggle("Merchant Forge Mats (Refined/Silk)", "autoBuyMerchantForgeMats", function() state.lastMerchantCheck = 0 end)
+        addU1Toggle("Auto Buy Supplies (All SpiritStones, No Jade)", "autoBuySupplies", function() state.lastMerchantCheck = 0; state.lastMerchantSuppliesAt = 0; state.merchantSuppliesResetAt = 0 end)
+        addU1Toggle("Merchant Forge Mats (Capped Fallback)", "autoBuyMerchantForgeMats", function() state.lastMerchantCheck = 0 end)
         addU1Toggle("Auto Ghost Market (No Jade)", "autoGhostMarket", function() state.lastGhostMarketCheck = 0 end)
         do
             local gmMode = state.ghostMarketBuyMode or ((state.ghostMarketAllowDemonic == false) and "Safe" or "Essentials")
