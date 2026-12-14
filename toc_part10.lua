@@ -546,7 +546,7 @@ if wantR=="SoulEssence"then return false end
 return type(it.stats)=="table"and(tonumber(it.stats[wantR])or 0)>0
 end
 local function refineBiSItem(it,hasJadePick,gradeMap,mats,targetCap,minJadeForBless)if type(it)~="table"or not it.uid or not R.ForgeRequest then return false end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
- local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=tonumber(targetCap)or(isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3))local jadeFloor=tonumber(minJadeForBless)or 12
+ local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=tonumber(targetCap)or(isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3))if state.autoJadeRefine~=true then targetRef=math.min(targetRef,6)end local jadeFloor=tonumber(minJadeForBless)or 12
 if curRef>=targetRef then return false end local didRefine=false
 for _ =1,10 do
 if not state.running or curRef>=targetRef then break end local jade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local refStones=tonumber(mats.RefinedTemperingStone)or 0 local tempStones=tonumber(mats.TemperingStone)or 0
@@ -554,7 +554,7 @@ if tempStones<=0 then break end local blessOn=false local stoneArg=nil
 if curRef>=3 and curRef<7 and refStones>0 then
 stoneArg="Refined"end
 if curRef>=6 then
-if not isChaosFlawless or not hasJadePick or jade<jadeFloor then
+if state.autoJadeRefine~=true or not isChaosFlawless or not hasJadePick or jade<jadeFloor then
 break
 end
 blessOn=true
@@ -686,8 +686,8 @@ end
 end local seenUid={}for _,setKey in ipairs(BIS_SET_ORDER)do local bMap=bestBySet[setKey]if bMap then local isCore=BIS_CORE_SETS[setKey]==true
 if isCore or coreAllAt6 then local slotSeq=(setKey=="Combat")and BIS_REFINE_SLOTS_COMBAT or BIS_SLOTS
 for _,slotName in ipairs(slotSeq)do local bestIt=bMap[slotName]if bestIt and bestIt.uid and not seenUid[bestIt.uid]and isItemRelevantForSet(bestIt,setKey)and not isSetAlreadyAtCap(setKey,slotName,bMap)then local gN=gradeIdxById[bestIt.grade]or tonumber(bestIt.grade)or 0 local qN=getQualityRank(bestIt.quality)local curRef=tonumber(bestIt.refine)or 0 local isCF=(gN>=6 and qN>=5)if(qR<11)or isCF then
- local maxTarget=isCF and(isCore and 10 or(coreAllAt10 and 10 or 6))or(tempSt>=20 and 6 or 3)local minJade=isCore and 12 or 120
-if curRef<maxTarget and(curRef<6 or(isCF and hasJadePick and curJade>=minJade))then
+ local maxTarget=isCF and(isCore and 10 or(coreAllAt10 and 10 or 6))or(tempSt>=20 and 6 or 3)if state.autoJadeRefine~=true then maxTarget=math.min(maxTarget,6)end local minJade=isCore and 12 or 120
+if curRef<maxTarget and(curRef<6 or(state.autoJadeRefine==true and isCF and hasJadePick and curJade>=minJade))then
 seenUid[bestIt.uid]=true
 table.insert(plan,{item=bestIt,setKey=setKey,targetCap=maxTarget,minJade=minJade})end
 end

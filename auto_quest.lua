@@ -172,6 +172,7 @@ local state = {
     autoForge = (_prevSt and _prevSt.autoForge == true) or false,
     autoForgeMinigame = not (_prevSt and _prevSt.autoForgeMinigame == false),
     autoBiSForge = (_prevSt and _prevSt.autoBiSForge == true) or false,
+    autoJadeRefine = (_prevSt and _prevSt.autoJadeRefine == true) or false,
     autoGatherForgeMats = (_prevSt and _prevSt.autoGatherForgeMats == true) or false,
     autoSwapGearSet = not (_prevSt and _prevSt.autoSwapGearSet == false),
     autoSalvageTrash = not (_prevSt and _prevSt.autoSalvageTrash == false),
@@ -13500,7 +13501,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
     "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
-    "autoBiSForge", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
+    "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
     "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
@@ -15944,6 +15945,7 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
     local curRef = tonumber(it.refine) or 0
     local isChaosFlawless = (g >= 6 and q >= 5)
     local targetRef = tonumber(targetCap) or (isChaosFlawless and 10 or ((tonumber(mats.TemperingStone) or 0) >= 20 and 6 or 3))
+    if state.autoJadeRefine ~= true then targetRef = math.min(targetRef, 6) end
     local jadeFloor = tonumber(minJadeForBless) or 12
     if curRef >= targetRef then return false end
     local didRefine = false
@@ -15959,7 +15961,7 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
             stoneArg = "Refined"
         end
         if curRef >= 6 then
-            if not isChaosFlawless or not hasJadePick or jade < jadeFloor then
+            if state.autoJadeRefine ~= true or not isChaosFlawless or not hasJadePick or jade < jadeFloor then
                 break
             end
             blessOn = true
@@ -16212,8 +16214,9 @@ local function runForgeUpgradeCycle(allowWhenPaused)
                             -- At Realm 11+, never waste stones refining non-Chaos / non-Flawless gear!
                             if (qR < 11) or isCF then
                                 local maxTarget = isCF and (isCore and 10 or (coreAllAt10 and 10 or 6)) or (tempSt >= 20 and 6 or 3)
+                                if state.autoJadeRefine ~= true then maxTarget = math.min(maxTarget, 6) end
                                 local minJade = isCore and 12 or 120
-                                if curRef < maxTarget and (curRef < 6 or (isCF and hasJadePick and curJade >= minJade)) then
+                                if curRef < maxTarget and (curRef < 6 or (state.autoJadeRefine == true and isCF and hasJadePick and curJade >= minJade)) then
                                     seenUid[bestIt.uid] = true
                                     table.insert(plan, { item = bestIt, setKey = setKey, targetCap = maxTarget, minJade = minJade })
                                 end
@@ -20402,6 +20405,7 @@ local function createGui()
 
         mkLbl(pg, nxt(), "BiS 5-Set Forge & Dynamic Gear Swap:", 20, nil, Color3.fromRGB(168, 224, 255), true)
         addU1Toggle("Auto BiS 5-Set Chaos Forge (+10)", "autoBiSForge", function() state.lastForgeCheck = 0 end)
+        addU1Toggle("Use Jade for +7..+10 Refine", "autoJadeRefine", function() state.lastForgeCheck = 0 end)
         local rBiSSets = mkRow(pg, nxt(), 22)
         for idxBS, bsName in ipairs({"Fortune", "Combat", "Soul", "Qi", "Body"}) do
             state.bisSetEnabled = type(state.bisSetEnabled) == "table" and state.bisSetEnabled or {}
