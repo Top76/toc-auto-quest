@@ -238,7 +238,20 @@ while state.running and(allowWhenPaused or state.autoQuest)and hasActiveSoulGaze
 touchLoopBeat()if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end local _,gHum,gHrp=getChar()local gBody=findMySoulBodyPos()if gHrp and gHum then local flatG=Vector3.new(gHrp.Position.X-gz.pos.X,0,gHrp.Position.Z-gz.pos.Z).Magnitude
 if flatG>math.max(10,(gz.radius or 40)-10)then
 state.statusText="Soul Cultivation: Entering Xuanmu's Gaze..."local tgtG=gz.pos+Vector3.new(0,1.5,0)if gBody and(tgtG-gBody).Magnitude<18 then tgtG=gz.pos+Vector3.new(-14,1.5,0)end
-travelTo(tgtG,function()return not state.running or not hasActiveSoulGaze()end)else
+if lp:GetAttribute("SoulProjected")==true and state.soulNoclipSnap==true then
+if not trySoulShortSnap(tgtG,gBody,false,60)then local dvG=tgtG-gHrp.Position
+if state.autoFlight and(dvG.Magnitude>16 or math.abs(dvG.Y)>4)then
+if not isFlyingNow()then pcall(ensureFlight,true)end
+if isFlyingNow()then local steerG=adjustTargetAvoidSectGates(gHrp.Position,tgtG,true)local toG=steerG-gHrp.Position
+setCombatAirAim(toG.Magnitude>0.3 and toG.Unit or nil)stepCombatAirSteer(gHrp,gHum,steerG,3.5,nil,42)else
+gHum.WalkSpeed=math.max(gHum.WalkSpeed,46)gHum:MoveTo(tgtG)end
+else
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+gHum.WalkSpeed=math.max(gHum.WalkSpeed,46)gHum:MoveTo(tgtG)end
+end
+else
+travelTo(tgtG,function()return not state.running or not hasActiveSoulGaze()end)end
+else
 if isFlyingNow()then pcall(ensureFlight,false)end
 state.statusText=string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0)end
 end

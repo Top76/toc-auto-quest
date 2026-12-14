@@ -13809,7 +13809,7 @@ local function fightMobs(obj, stopCond, questId)
         {id = "DragonVeinRush", cd = 5.2},
         {id = "QiBallBarrage", cd = 8.2},
         {id = "SoulReap", cd = 20.2},
-        {id = "QiBlast", cd = 2.2},
+        {id = "QiBlast", cd = 6.2},
     }
     if pathFocus == "Fist" then
         COMBAT_SKILLS = {
@@ -13839,7 +13839,7 @@ local function fightMobs(obj, stopCond, questId)
             {id = "RiftSlash", cd = 10.2},
             {id = "BonePatriarchPalm", cd = 16.2},
             {id = "SoulReap", cd = 20.2},
-            {id = "QiBlast", cd = 2.2},
+            {id = "QiBlast", cd = 6.2},
         }
     end
 
@@ -14019,7 +14019,7 @@ local function fightMobs(obj, stopCond, questId)
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "SoulReap", cd = 8.2, range = 120, trashOnly = true},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = 5.2, range = 98},
+                                {id = "QiBlast", cd = 6.4, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
@@ -18542,7 +18542,30 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         state.statusText = "Soul Cultivation: Entering Xuanmu's Gaze..."
                         local tgtG = gz.pos + Vector3.new(0, 1.5, 0)
                         if gBody and (tgtG - gBody).Magnitude < 18 then tgtG = gz.pos + Vector3.new(-14, 1.5, 0) end
-                        travelTo(tgtG, function() return not state.running or not hasActiveSoulGaze() end)
+                        if lp:GetAttribute("SoulProjected") == true and state.soulNoclipSnap == true then
+                            if not trySoulShortSnap(tgtG, gBody, false, 60) then
+                                local dvG = tgtG - gHrp.Position
+                                if state.autoFlight and (dvG.Magnitude > 16 or math.abs(dvG.Y) > 4) then
+                                    if not isFlyingNow() then pcall(ensureFlight, true) end
+                                    if isFlyingNow() then
+                                        local steerG = adjustTargetAvoidSectGates(gHrp.Position, tgtG, true)
+                                        local toG = steerG - gHrp.Position
+                                        setCombatAirAim(toG.Magnitude > 0.3 and toG.Unit or nil)
+                                        stepCombatAirSteer(gHrp, gHum, steerG, 3.5, nil, 42)
+                                    else
+                                        gHum.WalkSpeed = math.max(gHum.WalkSpeed, 46)
+                                        gHum:MoveTo(tgtG)
+                                    end
+                                else
+                                    setCombatAirAim(nil)
+                                    if isFlyingNow() then pcall(ensureFlight, false) end
+                                    gHum.WalkSpeed = math.max(gHum.WalkSpeed, 46)
+                                    gHum:MoveTo(tgtG)
+                                end
+                            end
+                        else
+                            travelTo(tgtG, function() return not state.running or not hasActiveSoulGaze() end)
+                        end
                     else
                         if isFlyingNow() then pcall(ensureFlight, false) end
                         state.statusText = string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0)
