@@ -367,7 +367,7 @@ end
 end
 local GHOST_MARKET_SAFE_ESSENTIALS={SummoningTalisman=105,SecretFragment=100,SealedMap=92,}
 local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,FateStealingDice=82,StolenRootEssence=78,}
-local GHOST_MARKET_BLOCKED={BloodBurningPill=true,HeavenDefyingPill=true,HeavenDeceivingCharm=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
+local GHOST_MARKET_HARD_BLOCKED={BloodBurningPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")local gF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
 if not(amE and gF)then return false end local readyIn=math.max(0,(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)-workspace:GetServerTimeNow())
  local miniOk=os.clock()>=(state._soulMiniBossEchoAt or 0)local targets,hasMajor={},false local FALLBACK_ECHO_POS={AzureDragon=Vector3.new(1002,94,-60),SwordPatriarch=Vector3.new(1000,93,-124),SwordMasterBao=Vector3.new(1236,232,-232),GiftedSwordDisciple=Vector3.new(1001,79,107),BanditBossZheng=Vector3.new(14,115,-203),RogueSectLeader=Vector3.new(-214,103,-334),SpiritWolf=Vector3.new(-1006,66,275),}local function collectTargets(priMap)
@@ -440,10 +440,17 @@ ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(t
 end
 end
 if not(ok and sOk and type(data)=="table")then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0
- local allowDemonic=(state.ghostMarketAllowDemonic==true)local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
+ local gmMode=state.ghostMarketBuyMode or((state.ghostMarketAllowDemonic==false)and "Safe"or "Essentials")local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
 if type(bucket)=="table"then
 for _,o in ipairs(bucket)do
-if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or(allowDemonic and GHOST_MARKET_DEMONIC_ESSENTIALS[o.id])or nil
+if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_HARD_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local prio=nil
+if gmMode=="All"then
+prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or GHOST_MARKET_DEMONIC_ESSENTIALS[o.id]or 50
+elseif gmMode=="Essentials"then
+prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or GHOST_MARKET_DEMONIC_ESSENTIALS[o.id]or nil
+else
+prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or nil
+end
 if isSpiritStones and prio then
 table.insert(offers,{o=o,prio=prio})end
 end

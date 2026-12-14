@@ -181,6 +181,8 @@ local state = {
     autoBuyMerchantForgeMats = not (_prevSt and _prevSt.autoBuyMerchantForgeMats == false),
     autoGhostMarket = not (_prevSt and _prevSt.autoGhostMarket == false),
     ghostMarketAllowDemonic = not (_prevSt and _prevSt.ghostMarketAllowDemonic == false),
+    ghostMarketBuyMode = (_prevSt and (_prevSt.ghostMarketBuyMode == "All" or _prevSt.ghostMarketBuyMode == "Essentials" or _prevSt.ghostMarketBuyMode == "Safe"))
+        and _prevSt.ghostMarketBuyMode or ((_prevSt and _prevSt.ghostMarketAllowDemonic == false) and "Safe" or "Essentials"),
     autoWinterFortune = not (_prevSt and _prevSt.autoWinterFortune == false),
     autoSectShop = not (_prevSt and _prevSt.autoSectShop == false),
     autoFallenRift = (_prevSt == nil) and true or (_prevSt.autoFallenRift == true),
@@ -13549,6 +13551,7 @@ local function saveUserSettings()
         bossFilter = state.bossFilter,
         forgeRunePreset = state.forgeRunePreset or "Balanced",
         combatWeaponKind = state.combatWeaponKind or "Sword",
+        ghostMarketBuyMode = state.ghostMarketBuyMode or "Essentials",
         bisSetEnabled = state.bisSetEnabled,
         replayDate = state.replayDate,
         replayCounts = state.replayCounts,
@@ -13587,6 +13590,11 @@ local function loadUserSettings()
     end
     if dec.bossHuntMode == "Selected" or dec.bossHuntMode == "Missing" then
         state.bossHuntMode = dec.bossHuntMode
+    end
+    if dec.ghostMarketBuyMode == "All" or dec.ghostMarketBuyMode == "Essentials" or dec.ghostMarketBuyMode == "Safe" then
+        state.ghostMarketBuyMode = dec.ghostMarketBuyMode
+    else
+        state.ghostMarketBuyMode = (state.ghostMarketAllowDemonic == false) and "Safe" or "Essentials"
     end
     if type(dec.bossFilter) == "table" then
         for _, def in ipairs(BOSS_DROP_DEFS) do
@@ -17124,13 +17132,9 @@ local GHOST_MARKET_DEMONIC_ESSENTIALS = {
     FateStealingDice = 82,       -- Fate reroll utility
     StolenRootEssence = 78,      -- Root Essence
 }
-local GHOST_MARKET_BLOCKED = {
-    -- Traps & useless endgame SpiritStones items
-    BloodBurningPill = true,      -- TRAP: -20% Qi Deviation debuff for 30m
-    HeavenDefyingPill = true,     -- Useless at Realm 11 max (-15 Rep)
-    HeavenDeceivingCharm = true,  -- Useless at Realm 11 max (-15 Rep)
-    SoulDevouringPill = true,     -- Low value negative-Rep pill
-    -- Jade traps / cosmetics
+local GHOST_MARKET_HARD_BLOCKED = {
+    -- Trap item (-20% Qi Deviation debuff for 30m) + Jade items/cosmetics
+    BloodBurningPill = true,
     BloodTemperingStone = true,
     ReplicaOfTheNight = true,
     InkReplicaOfTheNight = true,
@@ -17281,7 +17285,7 @@ local function runGhostMarketBuyer(allowWhenPaused)
     end
     if not (ok and sOk and type(data) == "table") then return false end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and tonumber(lp.Stats.SpiritStones.Value) or 0
-    local allowDemonic = (state.ghostMarketAllowDemonic == true)
+    local gmMode = state.ghostMarketBuyMode or ((state.ghostMarketAllowDemonic == false) and "Safe" or "Essentials")
     local boughtAny = false
     local walkedToStall = false
     local offers = {}
@@ -17293,12 +17297,19 @@ local function runGhostMarketBuyer(allowWhenPaused)
     for _, bucket in ipairs(offerBuckets) do
         if type(bucket) == "table" then
             for _, o in ipairs(bucket) do
-                if type(o) == "table" and o.id and o.sell ~= true and tostring(o.action or "Buy") == "Buy" and not GHOST_MARKET_BLOCKED[o.id] then
+                if type(o) == "table" and o.id and o.sell ~= true and tostring(o.action or "Buy") == "Buy" and not GHOST_MARKET_HARD_BLOCKED[o.id] then
                     local cur = tostring(o.currency or "")
                     local curLo = cur:lower()
                     local isSpiritStones = (cur == "SpiritStones" or cur == "Stones" or curLo:find("stone", 1, true) ~= nil)
                         and (curLo:find("jade", 1, true) == nil)
-                    local prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or (allowDemonic and GHOST_MARKET_DEMONIC_ESSENTIALS[o.id]) or nil
+                    local prio = nil
+                    if gmMode == "All" then
+                        prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or GHOST_MARKET_DEMONIC_ESSENTIALS[o.id] or 50
+                    elseif gmMode == "Essentials" then
+                        prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or GHOST_MARKET_DEMONIC_ESSENTIALS[o.id] or nil
+                    else
+                        prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or nil
+                    end
                     if isSpiritStones and prio then
                         table.insert(offers, { o = o, prio = prio })
                     end
@@ -20451,13 +20462,20 @@ local function createGui()
 
         mkLbl(pg, nxt(), "Smart Shops & Endgame Events:", 20, nil, Color3.fromRGB(228, 200, 255), true)
         addU1Toggle("Merchant Forge Mats (Refined/Silk)", "autoBuyMerchantForgeMats", function() state.lastMerchantCheck = 0 end)
-        addU1Toggle("Auto Ghost Market (All SpiritStones)", "autoGhostMarket", function() state.lastGhostMarketCheck = 0 end)
+        addU1Toggle("Auto Ghost Market (No Jade)", "autoGhostMarket", function() state.lastGhostMarketCheck = 0 end)
         do
-            local demOn = state.ghostMarketAllowDemonic == true
-            local bGm = mkBtn(pg, nxt(), demOn and "Ghost Market: Essentials + Demonic (No Traps/Jade)" or "Ghost Market: Safe Essentials Only (Rep 0)", 22,
-                demOn and Color3.fromRGB(142, 74, 52) or Color3.fromRGB(54, 96, 126), nil, 10)
+            local gmMode = state.ghostMarketBuyMode or ((state.ghostMarketAllowDemonic == false) and "Safe" or "Essentials")
+            local gmLbl = (gmMode == "All") and "Ghost Market: Buy ALL SpiritStones (No Jade/Trap)"
+                or ((gmMode == "Essentials") and "Ghost Market: Essentials + Demonic (No Jade)"
+                or "Ghost Market: Safe Essentials Only (Rep 0)")
+            local gmCol = (gmMode == "All") and Color3.fromRGB(56, 134, 92)
+                or ((gmMode == "Essentials") and Color3.fromRGB(142, 74, 52)
+                or Color3.fromRGB(54, 96, 126))
+            local bGm = mkBtn(pg, nxt(), gmLbl, 22, gmCol, nil, 10)
             bGm.Activated:Connect(function()
-                state.ghostMarketAllowDemonic = not demOn
+                local nextM = (gmMode == "Essentials") and "All" or ((gmMode == "All") and "Safe" or "Essentials")
+                state.ghostMarketBuyMode = nextM
+                state.ghostMarketAllowDemonic = (nextM ~= "Safe")
                 state.lastGhostMarketCheck = 0
                 saveUserSettings(); buildUpdate1Tab(false)
             end)

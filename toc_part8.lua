@@ -685,7 +685,7 @@ return "dex-explorer/bridge-files/toc_settings.json"end
 return "toc_settings.json"end
 local function saveUserSettings()if not writefile then return end
 ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
-forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",ghostMarketBuyMode=state.ghostMarketBuyMode or "Essentials",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
 payload[k]=state[k]==true
 end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
 pcall(writefile,getSettingsFilePath(),encoded)end
@@ -706,6 +706,10 @@ end
 if dec.bossHuntMode=="Selected"or dec.bossHuntMode=="Missing"then
 state.bossHuntMode=dec.bossHuntMode
 end
+if dec.ghostMarketBuyMode=="All"or dec.ghostMarketBuyMode=="Essentials"or dec.ghostMarketBuyMode=="Safe"then
+state.ghostMarketBuyMode=dec.ghostMarketBuyMode
+else
+state.ghostMarketBuyMode=(state.ghostMarketAllowDemonic==false)and "Safe"or "Essentials"end
 if type(dec.bossFilter)=="table"then
 for _,def in ipairs(BOSS_DROP_DEFS)do
 if type(dec.bossFilter[def.mob])=="boolean"then
