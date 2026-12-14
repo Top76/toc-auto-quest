@@ -512,8 +512,7 @@ end local blockRoofFly=(not trappedOnRoof)and(landedForRoof or(hasRoofWaypoints 
 (now<(flyCtx.caveFlapUntil or 0))or(cur.X<-24640 and cur.Z>1080)or(rayCeiling(cur+Vector3.new(0,2,0),16,groundExclude)~=nil))local allowFlightNow=state.autoFlight and(not inCave or(state.autoCaveFlight and not caveLowPocket))and not useCFrame and not isInTrialOrBreakthrough()and not blockRoofFly and not postLandLock local airClimbHb=forceAirMount or(dest.Y-cur.Y>12)
  local mountDist=inCave and 62 or(airClimbHb and 22 or(flyWasActive and 115 or 58))local flatMountDist=inCave and 56 or(airClimbHb and 18 or(flyWasActive and 110 or 54))local verticalDropOnly=(not trappedOnRoof)and(not inCave)and(not airClimbHb)and flatDist<=65 and cur.Y>=landDest.Y-12
 if allowFlightNow
-and(not verticalDropOnly)and(fullDist>mountDist or flatDist>flatMountDist or airClimbHb or trappedOnRoof)and not mountPending and now-flyCtx.lastFlightToggle>1.4
-and hasFlightClearance(cur,wallExclude,inCave,groundExclude)then
+and(not verticalDropOnly)and(fullDist>mountDist or flatDist>flatMountDist or airClimbHb or trappedOnRoof)and not mountPending and now-flyCtx.lastFlightToggle>1.4 and now>=(state._flightCdUntil or 0)and hasFlightClearance(cur,wallExclude,inCave,groundExclude)then
 flyCtx.lastFlightToggle=now
 mountPending=true
 task.spawn(function()pcall(function()ensureFlight(true)end)mountPending=false

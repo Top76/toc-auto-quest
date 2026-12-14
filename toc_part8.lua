@@ -126,8 +126,11 @@ if lp:GetAttribute("Skill_SoulflameDomain_Active")==true then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
-if swordFocus and inCombat and not state._manaGuardActive then local metaS=refreshSkillMeta(false)if metaS and metaS.owned and metaS.owned.FloatingSword and lp:GetAttribute("Skill_FloatingSword_Active")~=true
-and os.clock()-(state.lastSkillUse["FloatingSword"]or 0)>6.5 then
+if swordFocus and inCombat and not state._manaGuardActive then local metaS=refreshSkillMeta(false)local nowS=os.clock()local fsActS=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActS then state._fsWasActive=true
+elseif state._fsWasActive then state._fsWasActive=false;state._fsEndedAt=nowS end local fsCdS=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+if metaS and metaS.owned and metaS.owned.FloatingSword and not fsActS
+and nowS>=fsCdS and nowS-(state._fsEndedAt or 0)>=7.5
+and nowS-(state.lastSkillUse["FloatingSword"]or 0)>7.5 then
 castSkillFast("FloatingSword",hrp.Position)end
 end
 return
@@ -167,8 +170,14 @@ if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
 end local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
-if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(6.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.25)if lp:GetAttribute("Skill_FloatingSword_Active")~=true and lp:GetAttribute("SwordManifest")~=true
-and os.clock()-(state.lastSkillUse["FloatingSword"]or 0)>fsCd then
+if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
+state._fsWasActive=true
+elseif state._fsWasActive then
+state._fsWasActive=false
+state._fsEndedAt=nowF
+end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(7.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.35)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+if not fsActB and nowF>=fsCdUntil and nowF-(state._fsEndedAt or 0)>=fsCd
+and nowF-(state.lastSkillUse["FloatingSword"]or 0)>fsCd then
 castSkillFast("FloatingSword",hrp.Position)end
 end
 if not groundedOk then return end
@@ -282,8 +291,7 @@ basePwr=4.2
 effAoe=24
 effBurst=true
 elseif sk.id=="QiBlast"then
-cd=4.1
-basePwr=2.0
+cd=math.max(cd,8.2)basePwr=2.0
 effBurst=true
 effFiller=false
 end

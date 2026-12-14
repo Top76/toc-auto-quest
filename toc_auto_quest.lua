@@ -132,9 +132,9 @@ end))end
 local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillResEv:IsA("RemoteEvent")then
 table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
 if ok==false and type(msg)=="string"then local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillReject
-if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 7.2)or(sk=="QiBlast"and 2.8)or 1.8
+if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 7.2)or(sk=="QiBlast"and 4.5)or 1.8
 state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+extraCd)if sk=="Flight"or sk=="SwordFlight"then
-state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+1.4)end
+state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+3.5)end
 elseif sk=="AirJump"then
 state._airJumpBlockedUntil=math.max(state._airJumpBlockedUntil or 0,os.clock()+10.0)elseif sk=="Block"and(lm:find("guard",1,true)or lm:find("tired",1,true))then
 state.guardBrokenUntil=math.max(state.guardBrokenUntil or 0,os.clock()+1.2)state.combatBlocking=false
@@ -606,7 +606,7 @@ task.wait(0.04)end local _,humW,hrpW=getChar()if not isFlightBusyOrResidual(humW
 return true
 end
 end
-state._dismountActive=true local ok=pcall(function()clearFlightAttrs()local stopTry=0 local function sendStopRemotes()stopTry=stopTry+1 local sfActive=lp:GetAttribute("Skill_SwordFlight_Active")==true or lp:GetAttribute("SwordFlightBusy")==true local flActive=lp:GetAttribute("Skill_Flight_Active")==true or lp:GetAttribute("FlightStartPending")~=nil
+state._dismountActive=true local wasFlyingBefore=isFlyingNow()local ok=pcall(function()clearFlightAttrs()local stopTry=0 local function sendStopRemotes()stopTry=stopTry+1 local sfActive=lp:GetAttribute("Skill_SwordFlight_Active")==true or lp:GetAttribute("SwordFlightBusy")==true local flActive=lp:GetAttribute("Skill_Flight_Active")==true or lp:GetAttribute("FlightStartPending")~=nil
 if flActive or lp:GetAttribute("IsFlightBoosting")==true then
 pcall(function()R.RequestSkill:FireServer("Flight","BoostStop")end)end
 if sfActive and flActive then
@@ -636,6 +636,8 @@ end
 task.wait(0.03)end
 _,hum,hrp=getChar()unstickAnchor(hum,hrp,true)end)state._dismountActive=false
 if not ok then local _,hErr,rErr=getChar()unstickAnchor(hErr,rErr,true)end
+if wasFlyingBefore and not isFlyingNow()then
+state._flightCdUntil=math.max(state._flightCdUntil or 0,os.clock()+3.0)end
 return not isFlyingNow()end
 if not wantActive then
 return dismountAll()end local inCave=isInCaveNow()if not state.autoFlight or isInTrialOrBreakthrough()then
@@ -660,7 +662,9 @@ return false
 end local canHopAir=hum.FloorMaterial~=Enum.Material.Air
 and hum:GetStateEnabled(Enum.HumanoidStateType.Jumping)and(not inCave or rayCeiling(hrp.Position,8.8,wallEx)==nil)if canHopAir then
 hum.Jump=true
-task.spawn(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)task.wait(0.05)VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)local jt=os.clock()while hum.FloorMaterial~=Enum.Material.Air and os.clock()-jt<0.28 do
+if fid=="SwordFlight"then
+task.spawn(function()if isFlyingNow()or hum.FloorMaterial==Enum.Material.Air then return end
+VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)task.wait(0.05)VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)end local jt=os.clock()while hum.FloorMaterial~=Enum.Material.Air and os.clock()-jt<0.28 do
 task.wait(0.02)end
 if fid=="SwordFlight"then
 if hum.FloorMaterial==Enum.Material.Air then local apexWait=(not inCave or rayCeiling(hrp.Position,11,wallEx)==nil)and 0.11 or 0.05

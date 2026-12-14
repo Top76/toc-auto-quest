@@ -497,10 +497,10 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 local nowR = os.clock()
                 state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, nowR)
                 state._skillCdUntil = state._skillCdUntil or {}
-                local extraCd = (sk == "FloatingSword" and 7.2) or (sk == "QiBlast" and 2.8) or 1.8
+                local extraCd = (sk == "FloatingSword" and 7.2) or (sk == "QiBlast" and 4.5) or 1.8
                 state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, nowR + extraCd)
                 if sk == "Flight" or sk == "SwordFlight" then
-                    state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 1.4)
+                    state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 3.5)
                 end
             elseif sk == "AirJump" then
                 state._airJumpBlockedUntil = math.max(state._airJumpBlockedUntil or 0, os.clock() + 10.0)
@@ -1433,6 +1433,7 @@ local function ensureFlight(wantActive)
             end
         end
         state._dismountActive = true
+        local wasFlyingBefore = isFlyingNow()
         local ok = pcall(function()
             clearFlightAttrs()
             local stopTry = 0
@@ -1503,6 +1504,9 @@ local function ensureFlight(wantActive)
             local _, hErr, rErr = getChar()
             unstickAnchor(hErr, rErr, true)
         end
+        if wasFlyingBefore and not isFlyingNow() then
+            state._flightCdUntil = math.max(state._flightCdUntil or 0, os.clock() + 3.0)
+        end
         return not isFlyingNow()
     end
     if not wantActive then
@@ -1547,11 +1551,14 @@ local function ensureFlight(wantActive)
         and (not inCave or rayCeiling(hrp.Position, 8.8, wallEx) == nil)
     if canHopAir then
         hum.Jump = true
-        task.spawn(function()
-            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-            task.wait(0.05)
-            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
-        end)
+        if fid == "SwordFlight" then
+            task.spawn(function()
+                if isFlyingNow() or hum.FloorMaterial == Enum.Material.Air then return end
+                VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+                task.wait(0.05)
+                VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+            end)
+        end
         local jt = os.clock()
         while hum.FloorMaterial ~= Enum.Material.Air and os.clock() - jt < 0.28 do
             task.wait(0.02)
@@ -6180,7 +6187,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
             if allowFlightNow
                 and (not verticalDropOnly)
                 and (fullDist > mountDist or flatDist > flatMountDist or airClimbHb or trappedOnRoof)
-                and not mountPending and now - flyCtx.lastFlightToggle > 1.4
+                and not mountPending and now - flyCtx.lastFlightToggle > 1.4 and now >= (state._flightCdUntil or 0)
                 and hasFlightClearance(cur, wallExclude, inCave, groundExclude) then
                 flyCtx.lastFlightToggle = now
                 mountPending = true
@@ -12523,8 +12530,14 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
         end
         if swordFocus and inCombat and not state._manaGuardActive then
             local metaS = refreshSkillMeta(false)
-            if metaS and metaS.owned and metaS.owned.FloatingSword and lp:GetAttribute("Skill_FloatingSword_Active") ~= true
-                and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > 6.5 then
+            local nowS = os.clock()
+            local fsActS = (lp:GetAttribute("Skill_FloatingSword_Active") == true or lp:GetAttribute("SwordManifest") == true)
+            if fsActS then state._fsWasActive = true
+            elseif state._fsWasActive then state._fsWasActive = false; state._fsEndedAt = nowS end
+            local fsCdS = state._skillCdUntil and state._skillCdUntil["FloatingSword"] or 0
+            if metaS and metaS.owned and metaS.owned.FloatingSword and not fsActS
+                and nowS >= fsCdS and nowS - (state._fsEndedAt or 0) >= 7.5
+                and nowS - (state.lastSkillUse["FloatingSword"] or 0) > 7.5 then
                 castSkillFast("FloatingSword", hrp.Position)
             end
         end
@@ -12590,10 +12603,19 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
     if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive then
         local wantOrigFS = (preferOrigSword == true) or ((not bossFight) and targetRatio < 0.65)
         ensureFloatingSwordForm(wantOrigFS)
+        local nowF = os.clock()
+        local fsActB = (lp:GetAttribute("Skill_FloatingSword_Active") == true or lp:GetAttribute("SwordManifest") == true)
+        if fsActB then
+            state._fsWasActive = true
+        elseif state._fsWasActive then
+            state._fsWasActive = false
+            state._fsEndedAt = nowF
+        end
         local fsInfo = meta.byId and meta.byId.FloatingSword
-        local fsCd = math.max(6.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.25)
-        if lp:GetAttribute("Skill_FloatingSword_Active") ~= true and lp:GetAttribute("SwordManifest") ~= true
-            and os.clock() - (state.lastSkillUse["FloatingSword"] or 0) > fsCd then
+        local fsCd = math.max(7.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.35)
+        local fsCdUntil = state._skillCdUntil and state._skillCdUntil["FloatingSword"] or 0
+        if not fsActB and nowF >= fsCdUntil and nowF - (state._fsEndedAt or 0) >= fsCd
+            and nowF - (state.lastSkillUse["FloatingSword"] or 0) > fsCd then
             castSkillFast("FloatingSword", hrp.Position)
         end
     end
@@ -12822,7 +12844,7 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                             effAoe = 24
                             effBurst = true
                         elseif sk.id == "QiBlast" then
-                            cd = 4.1
+                            cd = math.max(cd, 8.2)
                             basePwr = 2.0
                             effBurst = true
                             effFiller = false
@@ -13865,8 +13887,7 @@ local function fightMobs(obj, stopCond, questId)
         {id = "PineFellingFist", cd = 6.2},
         {id = "DragonVeinRush", cd = 5.2},
         {id = "QiBallBarrage", cd = 8.2},
-        {id = "SoulReap", cd = 20.2},
-        {id = "QiBlast", cd = 6.2},
+        {id = "QiBlast", cd = 8.2},
     }
     if pathFocus == "Fist" then
         COMBAT_SKILLS = {
@@ -13895,8 +13916,7 @@ local function fightMobs(obj, stopCond, questId)
             {id = "AzureSword", cd = 9.2},
             {id = "RiftSlash", cd = 10.2},
             {id = "BonePatriarchPalm", cd = 16.2},
-            {id = "SoulReap", cd = 20.2},
-            {id = "QiBlast", cd = 6.2},
+            {id = "QiBlast", cd = 8.2},
         }
     end
 
@@ -14074,9 +14094,8 @@ local function fightMobs(obj, stopCond, questId)
                         or ((pathFocus == "Dagger" or pathFocus == "Spear" or pathFocus == "Saber") and ((tonumber(lp:GetAttribute("LawLevel_Thunder")) or 0) < 9 and {{id = "HeavenlyThunder", cd = 8.2, range = 108}} or {})
                             or {
                                 {id = "RiftSlash", cd = 10.2, range = 260},
-                                {id = "SoulReap", cd = 8.2, range = 120, trashOnly = true},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = 6.4, range = 98},
+                                {id = "QiBlast", cd = 8.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
