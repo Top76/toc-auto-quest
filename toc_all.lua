@@ -9232,8 +9232,8 @@ for idx =0,#cands-1 do local ci=((idx+soulEscCycle)%#cands)+1 local cDir=cands[c
 bestScore=sc
 bestDir=cDir
 bestDist=math.max(10,math.min(20,clrD))end
-end local escY=hrp.Position.Y+(ceilHit and-2.2 or 0.8)local flEsc=rayFloor(hrp.Position+bestDir*bestDist+Vector3.new(0,6,0),-20,soulNavEx)if flEsc and escY<flEsc.Position.Y+3.0 then escY=flEsc.Position.Y+3.0 end
-soulEscPt=clampToTether(Vector3.new(hrp.Position.X+bestDir.X*bestDist,escY,hrp.Position.Z+bestDir.Z*bestDist))soulEscUntil=nowS+(ceilHit and 1.15 or 0.90)steerPt=soulEscPt
+end local escY=ceilHit and(hrp.Position.Y-2.2)or math.max(hrp.Position.Y+18,safeGoal.Y+14)local flEsc=rayFloor(hrp.Position+bestDir*bestDist+Vector3.new(0,12,0),-30,soulNavEx)if flEsc and escY<flEsc.Position.Y+4.0 then escY=flEsc.Position.Y+4.0 end
+soulEscPt=clampToTether(Vector3.new(hrp.Position.X+bestDir.X*bestDist,escY,hrp.Position.Z+bestDir.Z*bestDist))soulEscUntil=nowS+(ceilHit and 1.15 or 1.25)steerPt=soulEscPt
 else local climbY=math.min(math.max(hrp.Position.Y,safeGoal.Y)+(stuck and 16 or 12),safeGoal.Y+22)local stepF=(blocked and blocked.Distance<=8)and-5 or 6
 steerPt=Vector3.new(hrp.Position.X+fwd.X*stepF,climbY,hrp.Position.Z+fwd.Z*stepF)end
 elseif(not soulEscPt or nowS>=soulEscUntil)and dist3D>14 then local flHere=rayFloor(hrp.Position+Vector3.new(0,6,0),-24,soulNavEx)local aheadPt=hrp.Position+dv.Unit*math.min(dist3D,12)local flAhead=rayFloor(aheadPt+Vector3.new(0,8,0),-26,soulNavEx)local maxFloor=math.max(flHere and flHere.Position.Y or-1e9,flAhead and flAhead.Position.Y or-1e9)if maxFloor>-1e8 and steerPt.Y<maxFloor+4.5 then
@@ -9245,6 +9245,9 @@ end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return trueDist
 end local function holdSafeRing(hrpNow,humNow)local maxRing=math.min(tether*0.55,115)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or 60
+if bodyPos and bDist>maxRing+25 then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end
+moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*65,bodyPos.Y+2,bodyPos.Z+outV.Unit.Z*65),true,"echo")return true
+end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 if bodyPos and(bDist>maxRing or bDist<38)and humNow then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local tgtRad=(bDist<38)and 60 or 65
 humNow.WalkSpeed=math.max(humNow.WalkSpeed,40)humNow:MoveTo(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad))return true
