@@ -17673,7 +17673,7 @@ end
 do
     local soulNcSaved = {}
     local soulNcOn = false
-    trackConn(RunService.Stepped:Connect(function()
+    table.insert(state.conns, RunService.Stepped:Connect(function()
         local wantNc = state.running and state.soulNoclipSnap == true and lp:GetAttribute("SoulProjected") == true
         local c = lp.Character
         if wantNc and c then

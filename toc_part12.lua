@@ -35,7 +35,7 @@ end
 return nil
 end
 do local soulNcSaved={}local soulNcOn=false
-trackConn(RunService.Stepped:Connect(function()local wantNc=state.running and state.soulNoclipSnap==true and lp:GetAttribute("SoulProjected")==true local c=lp.Character
+table.insert(state.conns,RunService.Stepped:Connect(function()local wantNc=state.running and state.soulNoclipSnap==true and lp:GetAttribute("SoulProjected")==true local c=lp.Character
 if wantNc and c then
 soulNcOn=true
 for _,p in ipairs(c:GetDescendants())do
