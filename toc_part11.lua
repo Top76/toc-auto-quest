@@ -469,23 +469,31 @@ end
 return bOk,bSrv,bMsg
 end
 for _,entry in ipairs(offers)do local o=entry.o local left=tonumber(o.left)or 0 local price=tonumber(o.price)or math.huge
-if left>0 and not o.blocked and price>0 and price<=stones then local buyQty=math.min(left,math.floor(stones/price))if buyQty>0 then local actName=o.action or "Buy"local bOk,bSrv=invokeGhostBuy(actName,o.id,buyQty)if bOk and bSrv then
+if left>0 and not o.blocked and price>0 and price<=stones then local buyQty=math.min(left,math.floor(stones/price))if buyQty>0 then local actName=o.action or "Buy"local bOk,bSrv,bMsg=invokeGhostBuy(actName,o.id,buyQty)local gDG=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if bOk and bSrv then
 stones-=price*buyQty
 boughtAny=true
-state.statusText=string.format("Ghost Market: Bought %dx %s",buyQty,tostring(o.displayName or o.name or o.id))elseif buyQty>1 then local gotAny1=false
+state.statusText=string.format("Ghost Market: Bought %dx %s",buyQty,tostring(o.displayName or o.name or o.id))if gDG then pcall(gDG,"ECON","SHOP_BUY",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,price=price*buyQty,cur="SpiritStones",status=state.statusText})end
+elseif buyQty>1 then local gotAny1=false local lastFailMsg=bMsg
 for _ =1,buyQty do
-if stones<price then break end local b1Ok,b1Srv=invokeGhostBuy(actName,o.id,1)if b1Ok and b1Srv then
+if stones<price then break end local b1Ok,b1Srv,b1Msg=invokeGhostBuy(actName,o.id,1)if b1Ok and b1Srv then
 stones-=price
 boughtAny=true
 gotAny1=true
-state.statusText="Ghost Market: Bought "..tostring(o.displayName or o.name or o.id)else
+state.statusText="Ghost Market: Bought "..tostring(o.displayName or o.name or o.id)if gDG then pcall(gDG,"ECON","SHOP_BUY",{shop="GhostMarket",id=tostring(o.id),qty=1,price=price,cur="SpiritStones",status=state.statusText})end
+else
+lastFailMsg=b1Msg
 hadFailedOffer=true
 break
 end
 end
-if not gotAny1 then hadFailedOffer=true end
+if not gotAny1 then
+hadFailedOffer=true
+if gDG then pcall(gDG,"ECON","SHOP_FAIL",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,msg=tostring(lastFailMsg),status="GhostMarket FAIL "..tostring(o.id)..": "..tostring(lastFailMsg):sub(1,32)})end
+end
 else
 hadFailedOffer=true
+if gDG then pcall(gDG,"ECON","SHOP_FAIL",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,msg=tostring(bMsg),status="GhostMarket FAIL "..tostring(o.id)..": "..tostring(bMsg):sub(1,32)})end
 end
 end
 end
@@ -536,12 +544,15 @@ end
 end
 end
 end local petals=tonumber(snap.petals)or tonumber(lp:GetAttribute("WinterPetals"))or 0 local skillsOwned=type(snap.skillsOwned)=="table"and snap.skillsOwned or{}local bought=type(snap.bought)=="table"and snap.bought or{}local boughtToday=type(snap.boughtToday)=="table"and snap.boughtToday or{}local function tryBuyWinter(id,price)if petals<price then return false end local bOk,r1,r2=safeInvoke(R.WinterRequest,5.5,"Buy",{id=id})
+ local gDW=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if bOk and(r1==true or(type(r1)=="table"and r1.ok~=false)or r2==true)then
 petals-=price
 didAny=true
 state.statusText="Winter Shop: Bought "..id
+if gDW then pcall(gDW,"ECON","SHOP_BUY",{shop="WinterShop",id=tostring(id),qty=1,price=price,cur="Petals",status=state.statusText})end
 task.wait(0.3)return true
-end
+elseif gDW then
+pcall(gDW,"ECON","SHOP_FAIL",{shop="WinterShop",id=tostring(id),qty=1,msg=tostring(type(r1)=="table"and(r1.message or r1.error)or r2 or r1),status="WinterShop FAIL: "..tostring(id)})end
 return false
 end
 if not skillsOwned.WhiteDeerTreadsSnow then

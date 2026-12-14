@@ -1,26 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,Remotes,SEA_Y,SHRINE_FALLBACK_POS,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos=E.R,E.Remotes,E.SEA_Y,E.SHRINE_FALLBACK_POS,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos
-local isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
-local isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,setCombatAirAim,sphereCollidable=E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable
-local state,syncAutoPausePills,toVec3,touchLoopBeat=E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
-pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
-if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
-pcall(function()closeAll:Fire("__CloseShrine__")end)end
-end local tw=os.clock()while sp.Parent and sp.Enabled and os.clock()-tw<0.45 do
-task.wait(0.05)end
-if sp.Parent and sp.Enabled then
-sp.Enabled=false local mainF=sp:FindFirstChild("Main")if mainF and mainF:IsA("GuiObject")then mainF.Visible=false end
-end local mb=game:GetService("Lighting"):FindFirstChild("MenuBlur")if mb and mb:GetAttribute("MenuOwner")=="ShrinePanel"then
-pcall(function()mb:SetAttribute("MenuOwner",nil)mb.Size=0
-mb.Enabled=false
-end)end
-end
-if lp:GetAttribute("ShrinePanelOpen")~=nil then local actR=R.ShrineAction or(ReplicatedStorage:FindFirstChild("Remotes")and ReplicatedStorage.Remotes:FindFirstChild("ShrineAction"))if actR then
-pcall(function()actR:InvokeServer("Close")end)end
-pcall(function()lp:SetAttribute("ShrinePanelOpen",nil)end)end
-end
+local R,Remotes,SEA_Y,SHRINE_FALLBACK_POS,clearFlightAttrs,closeShrinePanel,ensureFlight,getChar,getDangerMobs,isActivelyTraining=E.R,E.Remotes,E.SEA_Y,E.SHRINE_FALLBACK_POS,E.clearFlightAttrs,E.closeShrinePanel,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining
+local isCavePos,isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket=E.isCavePos,E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket
+local isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,setCombatAirAim=E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.setCombatAirAim
+local sphereCollidable,state,syncAutoPausePills,toVec3,touchLoopBeat=E.sphereCollidable,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
 local function getShrineCatalog()local okSc,sc=pcall(function()return require(ReplicatedStorage.Modules.ShrineConfig)end)
  local unlocked=okSc and type(sc)=="table"and type(sc.unlockedSet)=="function"and sc.unlockedSet(lp)or nil
 if not unlocked then
@@ -383,9 +366,17 @@ d.counts.SOUL_FERRY_FAIL=(d.counts.SOUL_FERRY_FAIL or 0)+1
 end
 elseif kind=="SOUL_RETURN"and type(data)=="table"and data.method=="remote_fallback"then
 d.counts.SOUL_RETURN_REMOTE=(d.counts.SOUL_RETURN_REMOTE or 0)+1
-end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
-if kind~="ACTIVITY_PHASE"and kind~="WARP_OK"and kind~="SOUL_PROJECT"and kind~="SOUL_FERRY_START"and kind~="TRAVEL_LEG"and kind~="SKILL_SCORECARD"then
-table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,48))or(rec.err and(" — "..tostring(rec.err):sub(1,48))or "")))if #d.recent>30 then table.remove(d.recent,1)end
+elseif kind=="JADE_DELTA"and type(data)=="table"then local jd=tonumber(data.delta)or 0
+if jd>0 then d.counts._jadeGain=(d.counts._jadeGain or 0)+jd
+elseif jd<0 then d.counts._jadeSpent=(d.counts._jadeSpent or 0)+(-jd)end
+elseif kind=="FORGE_REFINE"and type(data)=="table"then
+if data.ok==true then d.counts.FORGE_REFINE_OK=(d.counts.FORGE_REFINE_OK or 0)+1
+else d.counts.FORGE_REFINE_FAIL=(d.counts.FORGE_REFINE_FAIL or 0)+1 end local ju=tonumber(data.jadeUsed)or 0
+if ju>0 then d.counts._refineJadeSpent=(d.counts._refineJadeSpent or 0)+ju end
+elseif kind=="FORGE_SALVAGE"and type(data)=="table"then
+d.counts._salvageTotal=(d.counts._salvageTotal or 0)+(tonumber(data.count)or 1)end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief local isRoutineOk=(kind=="ACTIVITY_PHASE"or kind=="WARP_OK"or kind=="SOUL_PROJECT"or kind=="SOUL_FERRY_START"or kind=="TRAVEL_LEG"or kind=="SKILL_SCORECARD"or kind=="SHOP_BUY"or kind=="FORGE_CRAFT"or kind=="FORGE_SALVAGE")
+or(kind=="JADE_DELTA"and(tonumber(rec.delta)or 0)>=0)or(kind=="FORGE_REFINE"and(tonumber(rec.jadeUsed)or 0)<=0)if not isRoutineOk then
+table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,56))or(rec.err and(" — "..tostring(rec.err):sub(1,56))or "")))if #d.recent>30 then table.remove(d.recent,1)end
 end
 if curPos and(kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK"or kind=="FLIGHT_LOOP"or kind=="FLIGHT_FLAP")then local matched=nil
 for _,hs in ipairs(d.hotspots)do
@@ -525,6 +516,12 @@ table.sort(skList,function(a,b)return(a.st.casts+a.st.rejects)>(b.st.casts+b.st.
  local it=skList[i]local rejPct=math.floor((it.st.rejects/math.max(1,it.st.casts+it.st.rejects))*100)local avgQi=math.floor(it.st.qiUsed/math.max(1,it.st.casts))table.insert(topParts,string.format("%s:%dc/%dr(%d%%)/%dq/%dw",it.sk,it.st.casts,it.st.rejects,rejPct,avgQi,it.st.manaWastes))end
 if #topParts>0 then
 diagLog("SKILL","SKILL_SCORECARD",{summary=table.concat(topParts," | ")})end
+end local jStat=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")if jStat then local curJ=tonumber(jStat.Value)or 0
+if d.lastJade==nil then
+d.lastJade=curJ
+elseif curJ~=d.lastJade then local prevJ=d.lastJade
+d.lastJade=curJ local dj=curJ-prevJ
+diagLog("ECON","JADE_DELTA",{before=prevJ,after=curJ,delta=dj,status=string.format("%s%d Jade (%d->%d) | %s",dj>=0 and "+"or "",dj,prevJ,curJ,tostring(state.statusText or ""):sub(1,32)),})end
 end
 diagFlush(false)end
 local function diagClear()local d=diagEnsureState()d.buf={}d.counts={}d.hotspots={}d.recent={}d.phases={}d.skillStats={}d.routeStats={}d.flyTrail={}d.flyToggles={}d.startedAt=os.clock()d.curPhaseAt=os.clock()d.fileBytes=0
@@ -550,7 +547,8 @@ return tostring(math.floor(n))end
 local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local lines={
 string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
 string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
-c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
+c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or 0,c._jadeGain or 0,c._jadeSpent or 0,c.SHOP_BUY or 0,c.SHOP_FAIL or 0,
+c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
 for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
 if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
 totalPh+=dt

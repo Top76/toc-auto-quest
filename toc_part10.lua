@@ -558,14 +558,19 @@ if state.autoJadeRefine~=true or not isChaosFlawless or not hasJadePick or jade<
 break
 end
 blessOn=true
-end local okR,r1,_,r2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Refine",it.uid,blessOn,stoneArg))if not okR then break end
+end local refBefore=curRef local jadeBefore=jade local okR,r1,_,r2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Refine",it.uid,blessOn,stoneArg))local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if not okR then
+if gDF then pcall(gDF,"FORGE","FORGE_REFINE",{item=tostring(it.name or it.kind or it.uid),before=refBefore,after=curRef,bless=blessOn,jadeUsed=0,ok=false,status="Refine err: "..tostring(r1):sub(1,36)})end
+break
+end
 didRefine=true local newSnap=pickForgeSnap(r1,r2)or refreshForgeSnap()if newSnap then
 mats=newSnap.materials or mats local foundNew=nil
 for _,cand in ipairs(newSnap.items or{})do
 if type(cand)=="table"and cand.uid==it.uid then foundNew=cand;break end
-end
+end local nextRef=(foundNew and tonumber(foundNew.refine))or curRef local jadeAfter=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or jadeBefore local jUsed=math.max(0,jadeBefore-jadeAfter)if gDF then
+pcall(gDF,"FORGE","FORGE_REFINE",{item=tostring(it.name or it.kind or it.uid):sub(1,42),before=refBefore,after=nextRef,bless=blessOn,jadeUsed=jUsed,ok=nextRef>refBefore,status=string.format("%s +%d->+%d%s",tostring(it.kind or it.slot),refBefore,nextRef,jUsed>0 and(" (-"..jUsed.." Jade)")or ""),})end
 if not foundNew or foundNew.broken then break end
-curRef=tonumber(foundNew.refine)or curRef
+curRef=nextRef
 else
 break
 end
@@ -726,7 +731,8 @@ aChk=refreshForgeSnap()end
 snap=aChk or snap
 mats=(snap and snap.materials)or mats
 if state.autoSalvageTrash and snap and snap.atAnvil==true and(#(snap.items or{})>=26 or hasObsoleteSalvage)then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
-didAny=true
+didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDF then pcall(gDF,"FORGE","FORGE_SALVAGE",{count=scnt,status="Salvaged "..scnt.." gear"})end
 snap=refreshForgeSnap()or snap
 mats=(snap and snap.materials)or mats
 wantedCrafts=computeWantedCrafts(snap,mats)end
@@ -751,7 +757,8 @@ state.statusText=string.format("Forging %s %s (%s)...",cw.grade,cw.kind,runeId)l
 if type(workRes)=="table"and workRes.mode=="Work"then
 playForgeWorkSession(workRes)else local bFull=pickForgeSnap(workRes,bSnap)if bFull then state._forgeSnap=bFull end
 end
-didAny=true
+didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDF then pcall(gDF,"FORGE","FORGE_CRAFT",{grade=tostring(cw.grade),kind=tostring(cw.kind),rune=tostring(runeId),set=tostring(cw.setKey or ""),status=string.format("Crafted %s %s (%s)",tostring(cw.grade),tostring(cw.kind),tostring(runeId))})end
 snap=refreshForgeSnap()or state._forgeSnap
 mats=(snap and snap.materials)or mats
 end
@@ -765,7 +772,10 @@ mats=(snap and snap.materials)or mats
 end
 end
 end
-if state.autoSalvageTrash and snap and snap.atAnvil==true then local scnt2=salvageRedundantGear(snap,gradeIdxById)if scnt2>0 then didAny=true end
+if state.autoSalvageTrash and snap and snap.atAnvil==true then local scnt2=salvageRedundantGear(snap,gradeIdxById)if scnt2>0 then
+didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDF then pcall(gDF,"FORGE","FORGE_SALVAGE",{count=scnt2,status="Salvaged "..scnt2 .." gear"})end
+end
 end
 end
 if state.autoBiSForge then

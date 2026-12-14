@@ -751,6 +751,31 @@ if full:find(k,1,true)then return true end
 end
 return false
 end
+local function rescueIfUnderground(refPos)local c,hum,hrp=getChar()if not c or not hum or not hrp or hum.Health<=0 then return false end
+if isInCaveNow()or isInsideSectHall(hrp.Position)or isInTrialOrBreakthrough()or isFlyingNow()then
+return false
+end
+if hrp.Anchored or lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingType")=="RootAwakening"then
+return false
+end local pos=hrp.Position local _,groundEx=buildNavExcludes()local upHit=rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,180,0),groundEx)if not upHit then return false end
+if refPos~=nil and refPos.Y<upHit.Position.Y-2.0 then
+return false
+end local flHere=rayFloor(pos+Vector3.new(0,2,0),-12,groundEx)if refPos==nil and flHere and flHere.Material==Enum.Material.Water and(upHit.Position.Y-pos.Y)>=8 then
+return false
+end local skyHit=rayFloor(Vector3.new(pos.X,upHit.Position.Y+120,pos.Z),-145,groundEx)if not skyHit or skyHit.Position.Y<=pos.Y+2.5 then return false end
+if rayCeiling(skyHit.Position+Vector3.new(0,2,0),120,groundEx)~=nil then return false end local groundTrap=isGroundInstance(upHit.Instance)or isGroundInstance(skyHit.Instance)or(refPos~=nil and refPos.Y>=skyHit.Position.Y-6 and(upHit.Position.Y-pos.Y)<=65)if not groundTrap then return false end local saved={}for _,d in ipairs(c:GetDescendants())do
+if d:IsA("BasePart")then
+saved[d]=d.CanCollide
+d.CanCollide=false
+end
+end
+hrp.AssemblyLinearVelocity=Vector3.zero
+hrp.CFrame=CFrame.new(pos.X,skyHit.Position.Y+3.6,pos.Z)task.wait(0.06)for part,orig in pairs(saved)do
+if part and part.Parent then pcall(function()part.CanCollide=orig end)end
+end
+hrp.AssemblyLinearVelocity=Vector3.zero
+pcall(function()hum:ChangeState(Enum.HumanoidStateType.Landed)hum:MoveTo(hrp.Position)end)return true
+end
 getgenv().__TocEnv={
-CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getMobPos=getMobPos,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isGroundInstance=isGroundInstance,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pickClearApproachPos=pickClearApproachPos,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
+CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getMobPos=getMobPos,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isGroundInstance=isGroundInstance,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pickClearApproachPos=pickClearApproachPos,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,rescueIfUnderground=rescueIfUnderground,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
 }

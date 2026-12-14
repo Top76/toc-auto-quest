@@ -6,8 +6,8 @@ MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
 
 markers = [
-    "\nlocal function rescueIfUnderground(",
-    "\nlocal function closeShrinePanel(",
+    "\nlocal function isInWaterForDash(",
+    "\nlocal function getShrineCatalog(",
     "\nlocal function travelTo(",
     "\nlocal function autoSaveNearestShrine(",
     "\nlocal function setTrialBlock(",

@@ -4191,11 +4191,25 @@ local function diagLog(cat, kind, data)
         end
     elseif kind == "SOUL_RETURN" and type(data) == "table" and data.method == "remote_fallback" then
         d.counts.SOUL_RETURN_REMOTE = (d.counts.SOUL_RETURN_REMOTE or 0) + 1
+    elseif kind == "JADE_DELTA" and type(data) == "table" then
+        local jd = tonumber(data.delta) or 0
+        if jd > 0 then d.counts._jadeGain = (d.counts._jadeGain or 0) + jd
+        elseif jd < 0 then d.counts._jadeSpent = (d.counts._jadeSpent or 0) + (-jd) end
+    elseif kind == "FORGE_REFINE" and type(data) == "table" then
+        if data.ok == true then d.counts.FORGE_REFINE_OK = (d.counts.FORGE_REFINE_OK or 0) + 1
+        else d.counts.FORGE_REFINE_FAIL = (d.counts.FORGE_REFINE_FAIL or 0) + 1 end
+        local ju = tonumber(data.jadeUsed) or 0
+        if ju > 0 then d.counts._refineJadeSpent = (d.counts._refineJadeSpent or 0) + ju end
+    elseif kind == "FORGE_SALVAGE" and type(data) == "table" then
+        d.counts._salvageTotal = (d.counts._salvageTotal or 0) + (tonumber(data.count) or 1)
     end
     local brief = string.format("[%s] %s (%s%s)", rec.ts, kind, zone, blocker and (" | " .. blocker:sub(1, 36)) or "")
     d.lastEventText = brief
-    if kind ~= "ACTIVITY_PHASE" and kind ~= "WARP_OK" and kind ~= "SOUL_PROJECT" and kind ~= "SOUL_FERRY_START" and kind ~= "TRAVEL_LEG" and kind ~= "SKILL_SCORECARD" then
-        table.insert(d.recent, brief .. (rec.status and (" — " .. tostring(rec.status):sub(1, 48)) or (rec.err and (" — " .. tostring(rec.err):sub(1, 48)) or "")))
+    local isRoutineOk = (kind == "ACTIVITY_PHASE" or kind == "WARP_OK" or kind == "SOUL_PROJECT" or kind == "SOUL_FERRY_START" or kind == "TRAVEL_LEG" or kind == "SKILL_SCORECARD" or kind == "SHOP_BUY" or kind == "FORGE_CRAFT" or kind == "FORGE_SALVAGE")
+        or (kind == "JADE_DELTA" and (tonumber(rec.delta) or 0) >= 0)
+        or (kind == "FORGE_REFINE" and (tonumber(rec.jadeUsed) or 0) <= 0)
+    if not isRoutineOk then
+        table.insert(d.recent, brief .. (rec.status and (" — " .. tostring(rec.status):sub(1, 56)) or (rec.err and (" — " .. tostring(rec.err):sub(1, 56)) or "")))
         if #d.recent > 30 then table.remove(d.recent, 1) end
     end
 
@@ -4502,6 +4516,23 @@ local function diagSampleWatchdog()
         end
     end
 
+    -- Real-time Jade delta watcher (catches ANY Jade gain or spend immediately!)
+    local jStat = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade")
+    if jStat then
+        local curJ = tonumber(jStat.Value) or 0
+        if d.lastJade == nil then
+            d.lastJade = curJ
+        elseif curJ ~= d.lastJade then
+            local prevJ = d.lastJade
+            d.lastJade = curJ
+            local dj = curJ - prevJ
+            diagLog("ECON", "JADE_DELTA", {
+                before = prevJ, after = curJ, delta = dj,
+                status = string.format("%s%d Jade (%d->%d) | %s", dj >= 0 and "+" or "", dj, prevJ, curJ, tostring(state.statusText or ""):sub(1, 32)),
+            })
+        end
+    end
+
     diagFlush(false)
 end
 
@@ -4564,6 +4595,10 @@ local function diagBuildSummary()
             c.HEAVY_HIT or 0, c.BOSS_STALL or 0, c.BOSS_RETREAT or 0, c.BOSS_DEATH or 0, c.AERIAL_KITE_DROP or 0, c.RIFT_ENTER or 0, c.MANA_GUARD or 0, c.SKILL_REJECT or 0),
         string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
             c.SOUL_PROJECT or 0, c.SOUL_FERRY_OK or 0, c.SOUL_FERRY_FAIL or 0, c.SOUL_STUCK or 0, c.SOUL_RETURN_REMOTE or 0, c._soulEssGain or 0),
+        string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",
+            (lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade") and tonumber(lp.Stats.Jade.Value)) or 0,
+            c._jadeGain or 0, c._jadeSpent or 0, c.SHOP_BUY or 0, c.SHOP_FAIL or 0,
+            c.FORGE_CRAFT or 0, c.FORGE_REFINE_OK or 0, c.FORGE_REFINE_FAIL or 0, c._salvageTotal or 0),
         string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",
             c.WATCHDOG_RESTART or 0, c.REMOTE_TIMEOUT or 0, c.REMOTE_ERR or 0, c.LUA_ERR or 0),
     }
@@ -8007,11 +8042,15 @@ local function autoClaimSectFree()
                 -- Save merit until permanent Pillar of the Sect title (2000 merit) is bought!
             elseif not owned and left > 0 and price <= merit then
                 local bOk, bRes = safeInvoke(sectR, 5.5, "shopBuy", it.id)
+                local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                 if bOk and type(bRes) == "table" and bRes.ok ~= false then
                     merit = math.max(0, merit - price)
                     if it.id == "PillarOfTheSect" then needPillarTitle = false end
                     state.statusText = "Bought Sect Shop: " .. tostring(it.name or it.id)
+                    if gD then pcall(gD, "ECON", "SHOP_BUY", { shop = "SectShop", id = tostring(it.id), qty = 1, price = price, cur = "Merit", status = "SectShop: " .. tostring(it.name or it.id) }) end
                     task.wait(0.25)
+                elseif gD then
+                    pcall(gD, "ECON", "SHOP_FAIL", { shop = "SectShop", id = tostring(it.id), qty = 1, msg = tostring(type(bRes) == "table" and (bRes.message or bRes.error) or bRes), status = "SectShop FAIL: " .. tostring(it.id) })
                 end
             end
         end
@@ -8531,10 +8570,14 @@ local function checkMerchantForManuals(forceVisit)
                         if not tostring(bMsg or ""):lower():find("slow") then break end
                         task.wait(0.85)
                     end
+                    local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                     if bOk and sOk then
                         stones -= price * qty
                         state.statusText = string.format("Supplies Bought %dx %s", qty, tostring(offer.displayName or offer.name or offer.id))
+                        if gD then pcall(gD, "ECON", "SHOP_BUY", { shop = "Supplies", id = tostring(offer.id), qty = qty, price = price * qty, cur = "SpiritStones", status = state.statusText }) end
                         task.wait(0.3)
+                    elseif gD then
+                        pcall(gD, "ECON", "SHOP_FAIL", { shop = "Supplies", id = tostring(offer.id), qty = qty, msg = tostring(bMsg), status = "Supplies FAIL " .. tostring(offer.id) .. ": " .. tostring(bMsg):sub(1, 30) })
                     end
                 end
             end
@@ -15979,8 +16022,14 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
             end
             blessOn = true
         end
+        local refBefore = curRef
+        local jadeBefore = jade
         local okR, r1, _, r2 = unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "Refine", it.uid, blessOn, stoneArg))
-        if not okR then break end
+        local gDF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+        if not okR then
+            if gDF then pcall(gDF, "FORGE", "FORGE_REFINE", { item = tostring(it.name or it.kind or it.uid), before = refBefore, after = curRef, bless = blessOn, jadeUsed = 0, ok = false, status = "Refine err: " .. tostring(r1):sub(1, 36) }) end
+            break
+        end
         didRefine = true
         local newSnap = pickForgeSnap(r1, r2) or refreshForgeSnap()
         if newSnap then
@@ -15989,8 +16038,19 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
             for _, cand in ipairs(newSnap.items or {}) do
                 if type(cand) == "table" and cand.uid == it.uid then foundNew = cand; break end
             end
+            local nextRef = (foundNew and tonumber(foundNew.refine)) or curRef
+            local jadeAfter = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade") and tonumber(lp.Stats.Jade.Value) or jadeBefore
+            local jUsed = math.max(0, jadeBefore - jadeAfter)
+            if gDF then
+                pcall(gDF, "FORGE", "FORGE_REFINE", {
+                    item = tostring(it.name or it.kind or it.uid):sub(1, 42),
+                    before = refBefore, after = nextRef, bless = blessOn, jadeUsed = jUsed,
+                    ok = nextRef > refBefore,
+                    status = string.format("%s +%d->+%d%s", tostring(it.kind or it.slot), refBefore, nextRef, jUsed > 0 and (" (-" .. jUsed .. " Jade)") or ""),
+                })
+            end
             if not foundNew or foundNew.broken then break end
-            curRef = tonumber(foundNew.refine) or curRef
+            curRef = nextRef
         else
             break
         end
@@ -16298,6 +16358,8 @@ local function runForgeUpgradeCycle(allowWhenPaused)
             local scnt = salvageRedundantGear(snap, gradeIdxById)
             if scnt > 0 then
                 didAny = true
+                local gDF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                if gDF then pcall(gDF, "FORGE", "FORGE_SALVAGE", { count = scnt, status = "Salvaged " .. scnt .. " gear" }) end
                 snap = refreshForgeSnap() or snap
                 mats = (snap and snap.materials) or mats
                 wantedCrafts = computeWantedCrafts(snap, mats)
@@ -16341,6 +16403,8 @@ local function runForgeUpgradeCycle(allowWhenPaused)
                     if bFull then state._forgeSnap = bFull end
                 end
                 didAny = true
+                local gDF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                if gDF then pcall(gDF, "FORGE", "FORGE_CRAFT", { grade = tostring(cw.grade), kind = tostring(cw.kind), rune = tostring(runeId), set = tostring(cw.setKey or ""), status = string.format("Crafted %s %s (%s)", tostring(cw.grade), tostring(cw.kind), tostring(runeId)) }) end
                 snap = refreshForgeSnap() or state._forgeSnap
                 mats = (snap and snap.materials) or mats
             end
@@ -16361,7 +16425,11 @@ local function runForgeUpgradeCycle(allowWhenPaused)
 
         if state.autoSalvageTrash and snap and snap.atAnvil == true then
             local scnt2 = salvageRedundantGear(snap, gradeIdxById)
-            if scnt2 > 0 then didAny = true end
+            if scnt2 > 0 then
+                didAny = true
+                local gDF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                if gDF then pcall(gDF, "FORGE", "FORGE_SALVAGE", { count = scnt2, status = "Salvaged " .. scnt2 .. " gear" }) end
+            end
         end
     end
 
@@ -17348,29 +17416,38 @@ local function runGhostMarketBuyer(allowWhenPaused)
             local buyQty = math.min(left, math.floor(stones / price))
             if buyQty > 0 then
                 local actName = o.action or "Buy"
-                local bOk, bSrv = invokeGhostBuy(actName, o.id, buyQty)
+                local bOk, bSrv, bMsg = invokeGhostBuy(actName, o.id, buyQty)
+                local gDG = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                 if bOk and bSrv then
                     stones -= price * buyQty
                     boughtAny = true
                     state.statusText = string.format("Ghost Market: Bought %dx %s", buyQty, tostring(o.displayName or o.name or o.id))
+                    if gDG then pcall(gDG, "ECON", "SHOP_BUY", { shop = "GhostMarket", id = tostring(o.id), qty = buyQty, price = price * buyQty, cur = "SpiritStones", status = state.statusText }) end
                 elseif buyQty > 1 then
                     local gotAny1 = false
+                    local lastFailMsg = bMsg
                     for _ = 1, buyQty do
                         if stones < price then break end
-                        local b1Ok, b1Srv = invokeGhostBuy(actName, o.id, 1)
+                        local b1Ok, b1Srv, b1Msg = invokeGhostBuy(actName, o.id, 1)
                         if b1Ok and b1Srv then
                             stones -= price
                             boughtAny = true
                             gotAny1 = true
                             state.statusText = "Ghost Market: Bought " .. tostring(o.displayName or o.name or o.id)
+                            if gDG then pcall(gDG, "ECON", "SHOP_BUY", { shop = "GhostMarket", id = tostring(o.id), qty = 1, price = price, cur = "SpiritStones", status = state.statusText }) end
                         else
+                            lastFailMsg = b1Msg
                             hadFailedOffer = true
                             break
                         end
                     end
-                    if not gotAny1 then hadFailedOffer = true end
+                    if not gotAny1 then
+                        hadFailedOffer = true
+                        if gDG then pcall(gDG, "ECON", "SHOP_FAIL", { shop = "GhostMarket", id = tostring(o.id), qty = buyQty, msg = tostring(lastFailMsg), status = "GhostMarket FAIL " .. tostring(o.id) .. ": " .. tostring(lastFailMsg):sub(1, 32) }) end
+                    end
                 else
                     hadFailedOffer = true
+                    if gDG then pcall(gDG, "ECON", "SHOP_FAIL", { shop = "GhostMarket", id = tostring(o.id), qty = buyQty, msg = tostring(bMsg), status = "GhostMarket FAIL " .. tostring(o.id) .. ": " .. tostring(bMsg):sub(1, 32) }) end
                 end
             end
         end
@@ -17461,12 +17538,16 @@ local function runWinterFortuneCycle(allowWhenPaused)
     local function tryBuyWinter(id, price)
         if petals < price then return false end
         local bOk, r1, r2 = safeInvoke(R.WinterRequest, 5.5, "Buy", { id = id })
+        local gDW = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if bOk and (r1 == true or (type(r1) == "table" and r1.ok ~= false) or r2 == true) then
             petals -= price
             didAny = true
             state.statusText = "Winter Shop: Bought " .. id
+            if gDW then pcall(gDW, "ECON", "SHOP_BUY", { shop = "WinterShop", id = tostring(id), qty = 1, price = price, cur = "Petals", status = state.statusText }) end
             task.wait(0.3)
             return true
+        elseif gDW then
+            pcall(gDW, "ECON", "SHOP_FAIL", { shop = "WinterShop", id = tostring(id), qty = 1, msg = tostring(type(r1) == "table" and (r1.message or r1.error) or r2 or r1), status = "WinterShop FAIL: " .. tostring(id) })
         end
         return false
     end

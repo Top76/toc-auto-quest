@@ -466,9 +466,12 @@ end
 table.sort(pool,function(a,b)return(buyPriority[a.id]or 0)>(buyPriority[b.id]or 0)end)for _,it in ipairs(pool)do
  local left=(it.left~=nil)and tonumber(it.left)or((it.stock~=nil)and tonumber(it.stock)or 1)local price=tonumber(it.price)or math.huge local owned=it.owned==true or it.soldOut==true
 if needPillarTitle and it.id~="PillarOfTheSect"and(merit-price)<2000 then
-elseif not owned and left>0 and price<=merit then local bOk,bRes=safeInvoke(sectR,5.5,"shopBuy",it.id)if bOk and type(bRes)=="table"and bRes.ok~=false then
+elseif not owned and left>0 and price<=merit then local bOk,bRes=safeInvoke(sectR,5.5,"shopBuy",it.id)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if bOk and type(bRes)=="table"and bRes.ok~=false then
 merit=math.max(0,merit-price)if it.id=="PillarOfTheSect"then needPillarTitle=false end
-state.statusText="Bought Sect Shop: "..tostring(it.name or it.id)task.wait(0.25)end
+state.statusText="Bought Sect Shop: "..tostring(it.name or it.id)if gD then pcall(gD,"ECON","SHOP_BUY",{shop="SectShop",id=tostring(it.id),qty=1,price=price,cur="Merit",status="SectShop: "..tostring(it.name or it.id)})end
+task.wait(0.25)elseif gD then
+pcall(gD,"ECON","SHOP_FAIL",{shop="SectShop",id=tostring(it.id),qty=1,msg=tostring(type(bRes)=="table"and(bRes.message or bRes.error)or bRes),status="SectShop FAIL: "..tostring(it.id)})end
 end
 end
 end
@@ -721,10 +724,12 @@ task.wait(0.6)local bOk,sOk,bMsg
 for _ =1,3 do
 bOk,sOk,bMsg=safeInvoke(R.MerchantRequest,5.5,"BuyToken",offer.id,qty)if bOk and sOk then break end
 if not tostring(bMsg or ""):lower():find("slow")then break end
-task.wait(0.85)end
+task.wait(0.85)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if bOk and sOk then
 stones-=price*qty
-state.statusText=string.format("Supplies Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))task.wait(0.3)end
+state.statusText=string.format("Supplies Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))if gD then pcall(gD,"ECON","SHOP_BUY",{shop="Supplies",id=tostring(offer.id),qty=qty,price=price*qty,cur="SpiritStones",status=state.statusText})end
+task.wait(0.3)elseif gD then
+pcall(gD,"ECON","SHOP_FAIL",{shop="Supplies",id=tostring(offer.id),qty=qty,msg=tostring(bMsg),status="Supplies FAIL "..tostring(offer.id)..": "..tostring(bMsg):sub(1,30)})end
 end
 end
 end
