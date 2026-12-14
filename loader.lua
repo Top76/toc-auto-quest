@@ -14,6 +14,8 @@ local parts = {
     "toc_part10.lua",
     "toc_part11.lua",
     "toc_part12.lua",
+    "toc_part13.lua",
+    "toc_part14.lua",
 }
 
 local result

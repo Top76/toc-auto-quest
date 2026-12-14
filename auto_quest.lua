@@ -16711,33 +16711,69 @@ local GHOST_MARKET_BLOCKED = {
 local function runSoulEchoBossHunt()
     local w1E = workspace:FindFirstChild("World1")
     local amE = w1E and w1E:FindFirstChild("MobSpawns") and w1E.MobSpawns:FindFirstChild("ActiveMobs")
-    if not amE then return false end
-    local bestMob, bestHum, bestBm, bestBp, bestPri = nil, nil, nil, nil, 0
-    for _, m in ipairs(amE:GetChildren()) do
-        local mid = tostring(m:GetAttribute("MobId") or "")
-        local pri = (mid == "AzureDragon" and 4) or (mid == "BanditBossZheng" and 3) or (mid == "SwordMasterBao" and 2) or (mid == "SwordPatriarch" and 1) or 0
-        if pri > bestPri then
-            local mh = m:FindFirstChildOfClass("Humanoid")
-            local mp = m:FindFirstChild("HumanoidRootPart") and m.HumanoidRootPart.Position
-            if mh and mh.Health > 0 and mp and mp.X < 14000 and not isCavePos(mp) and m:GetAttribute("RootedInWard") ~= true then
-                bestPri = pri; bestMob = m; bestHum = mh; bestBm = mid; bestBp = mp
+    local gF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
+    if not (amE and gF) then return false end
+    local readyIn = math.max(0, (tonumber(lp:GetAttribute("SoulReadyAt")) or 0) - workspace:GetServerTimeNow())
+    local miniOk = os.clock() >= (state._soulMiniBossEchoAt or 0)
+    local targets, hasMajor = {}, false
+    local function collectTargets(priMap)
+        for _, m in ipairs(amE:GetChildren()) do
+            local mid = tostring(m:GetAttribute("MobId") or "")
+            local pri = priMap[mid] or 0
+            if pri > 0 then
+                local mh = m:FindFirstChildOfClass("Humanoid")
+                local mp = m:FindFirstChild("HumanoidRootPart") and m.HumanoidRootPart.Position
+                if mh and mh.Health > 0 and mp and mp.X < 14000 and not isCavePos(mp) and m:GetAttribute("RootedInWard") ~= true then
+                    table.insert(targets, { mob = m, hum = mh, id = mid, pos = mp, pri = pri })
+                    if pri >= 2 then hasMajor = true end
+                end
             end
         end
     end
-    local gF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
-    if not (bestMob and bestHum and bestBm and bestBp and gF) then return false end
-    state.statusText = "Soul-Only (Stage 2+): Hunting " .. bestBm .. " for Echo..."
-    local bEnd = os.clock() + 45
-    pcall(gF, {
-        mobs = { bestBm }, inCave = false, targetPosition = bestBp, gearSet = "Combat",
-        text = "Soul Echo Boss: " .. bestBm,
-    }, function()
-        return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
-            or not bestMob.Parent or bestHum.Health <= 0 or os.clock() >= bEnd
-    end, nil)
-    if not bestMob.Parent or bestHum.Health <= 0 then
-        local lastP = (bestMob.Parent and bestMob:FindFirstChild("HumanoidRootPart") and bestMob.HumanoidRootPart.Position) or bestBp
-        state._pendingBossEchoPos = { pos = lastP, exp = os.clock() + 540 }
+    -- Cluster 1: Sword Sect Peak (AzureDragon 400 + SwordPatriarch 150 + SwordMasterBao 150 + 1 GiftedSwordDisciple 60)
+    collectTargets({ AzureDragon = 4, SwordPatriarch = 3, SwordMasterBao = 2, GiftedSwordDisciple = miniOk and 1 or 0 })
+    -- Only hunt Western MiniBosses if Sword Sect cluster is empty AND projection is nearly ready
+    if #targets == 0 and miniOk and readyIn <= 40 then
+        local clkH = (getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour()) or 12
+        local hasQR = tostring(lp:GetAttribute("SoulTalents") or ""):find("QuickReturn", 1, true) ~= nil
+        if clkH < (hasQR and 16.0 or 13.8) then
+            collectTargets({ BanditBossZheng = 1, RogueSectLeader = 1, SpiritWolf = 1 })
+        end
+    end
+    if #targets == 0 then return false end
+    table.sort(targets, function(a, b) return a.pri > b.pri end)
+    local killed, miniDone, sweepEnd = 0, false, os.clock() + 75
+    state._pendingBossEchoQueue = state._pendingBossEchoQueue or {}
+    local lastKillPos, swordKills = nil, 0
+    for _, t in ipairs(targets) do
+        if not state.running or not state.autoQuest or not state.soulOnlyFocusMode or os.clock() >= sweepEnd then break end
+        if t.pri == 1 and miniDone then continue end
+        if t.mob.Parent and t.hum.Health > 0 then
+            state.statusText = "Soul-Only Echo Sweep: " .. t.id .. "..."
+            local bEnd = math.min(sweepEnd, os.clock() + 32)
+            pcall(gF, {
+                mobs = { t.id }, inCave = false, targetPosition = t.pos, gearSet = "Combat",
+                text = "Soul Echo Boss: " .. t.id,
+            }, function()
+                return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
+                    or not t.mob.Parent or t.hum.Health <= 0 or os.clock() >= bEnd
+            end, nil)
+            if not t.mob.Parent or t.hum.Health <= 0 then
+                killed += 1
+                local lpK = (t.mob.Parent and t.mob:FindFirstChild("HumanoidRootPart") and t.mob.HumanoidRootPart.Position) or t.pos
+                lastKillPos = lpK
+                if t.pri >= 2 or t.id == "GiftedSwordDisciple" then swordKills += 1 end
+                if t.pri == 1 then
+                    miniDone = true
+                    state._soulMiniBossEchoAt = os.clock() + 185
+                end
+                table.insert(state._pendingBossEchoQueue, { pos = lpK, id = t.id, exp = os.clock() + 540, major = (t.pri >= 2) })
+            end
+        end
+    end
+    if killed > 0 and lastKillPos then
+        local anchorP = (swordKills >= 1) and Vector3.new(1055, 92, -110) or lastKillPos
+        state._pendingBossEchoPos = { pos = anchorP, exp = os.clock() + 540, major = hasMajor }
         state.lastSoulCultCheck = 0
         return true
     end
@@ -17419,7 +17455,7 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
                 for _, th in ipairs(payload.thoughts) do
                     if type(th) == "table" and th.id ~= nil and not th.dark then
                         local tid = th.id
-                        local spawnWait = math.max(0.10, (startedAt + (tonumber(th.at) or 0)) - workspace:GetServerTimeNow() + 0.16)
+                        local spawnWait = math.max(0.10, (startedAt + (tonumber(th.t0) or tonumber(th.at) or 0)) - workspace:GetServerTimeNow() + 0.22)
                         task.delay(spawnWait, function()
                             if state.running and state._soulDiveSession ~= nil then
                                 pcall(function() R.SoulCultRequest:InvokeServer("DiveCatch", tid) end)
@@ -17462,8 +17498,29 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
     end))
 end
 
-local SOUL_TALENT_PRIORITY = { "Ferryman", "KeenEars", "StillSea", "QuickReturn", "LongCord", "EyeSeeker", "SteadyHeart" }
+local SOUL_TALENT_PRIORITY = { "Ferryman", "KeenEars", "QuickReturn", "LongCord", "EyeSeeker", "SteadyHeart", "StillSea" }
 local SOUL_OPEN_PLAIN = Vector3.new(-1290, 101, 20)
+
+local function isSoulDiveSupported()
+    if state._soulDiveUnsupported then return false end
+    local scMod = ReplicatedStorage:FindFirstChild("SoulCultivation") and ReplicatedStorage.SoulCultivation:FindFirstChild("Config")
+    if scMod then
+        local okC, cfg = pcall(require, scMod)
+        if okC and type(cfg) == "table" and type(cfg.Trainings) == "table" then
+            for _, tr in pairs(cfg.Trainings) do
+                if type(tr) == "table" and tr.id == "Dive" then return true end
+            end
+            state._soulDiveUnsupported = true
+            return false
+        end
+    end
+    return false
+end
+
+local function getSafeDayEchoEnd(isMajor)
+    if tostring(lp:GetAttribute("SoulTalents") or ""):find("QuickReturn", 1, true) then return 16.3 end
+    return isMajor and 15.6 or 13.8
+end
 
 local function getSoulClockHour()
     local scMod = ReplicatedStorage:FindFirstChild("SoulCultivation") and ReplicatedStorage.SoulCultivation:FindFirstChild("Config")
@@ -17629,13 +17686,14 @@ isSoulNightWorkReady = function()
     local projReady = (lp:GetAttribute("SoulProjected") == true) or (nowSrv >= readyAt and os.clock() >= (state._soulNightCooldownUntil or 0))
     if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3) then return projReady end
     if soulStage >= 5 and hasActiveSoulGaze() then return true end
-    if soulStage >= 3 and (cap <= 0 or ess < cap) then
+    if soulStage >= 3 and (cap <= 0 or ess < cap) and isSoulDiveSupported() then
         local diveReadyAt = tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0
         if nowSrv >= diveReadyAt and os.clock() >= (state._nextSoulDiveAt or 0) then return true end
     end
     local clkH = getSoulClockHour()
-    local safeDayEchoWindow = (clkH >= 5.0 and clkH < 13.8)
-    local hasPendEcho = state._pendingBossEchoPos and (os.clock() < (state._pendingBossEchoPos.exp or 0))
+    local pendE = state._pendingBossEchoPos
+    local hasPendEcho = (pendE ~= nil and os.clock() < (pendE.exp or 0))
+    local safeDayEchoWindow = (clkH >= 5.0 and clkH < getSafeDayEchoEnd(hasPendEcho and pendE.major))
     if soulStage >= 2 and (cap <= 0 or ess < cap) and projReady and safeDayEchoWindow and (findNearestLiveSoulEcho() ~= nil or hasPendEcho) then
         return true
     end
@@ -17675,10 +17733,12 @@ local function runSoulCultivationCycle(allowWhenPaused)
     end
     local nightNow = isSoulNightNow()
     local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
-    local hasDayWork = (soulStage >= 2 and findNearestLiveSoulEcho() ~= nil)
-        or (soulStage >= 3 and workspace:GetServerTimeNow() >= (tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0) and os.clock() >= (state._nextSoulDiveAt or 0))
+    local pendNow = state._pendingBossEchoPos
+    local hasPendNow = (pendNow ~= nil and os.clock() < (pendNow.exp or 0))
+    local hasDayWork = (soulStage >= 2 and (findNearestLiveSoulEcho() ~= nil or hasPendNow))
+        or (soulStage >= 3 and isSoulDiveSupported() and workspace:GetServerTimeNow() >= (tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0) and os.clock() >= (state._nextSoulDiveAt or 0))
         or (soulStage >= 5 and hasActiveSoulGaze())
-    local minGap = (nightNow or lp:GetAttribute("SoulProjected") == true or hasDayWork) and 6 or 35
+    local minGap = (nightNow or lp:GetAttribute("SoulProjected") == true or hasDayWork) and 2 or 35
     if not allowWhenPaused and os.clock() - (state.lastSoulCultCheck or 0) < minGap then return false end
     state.lastSoulCultCheck = os.clock()
 
@@ -17737,8 +17797,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
     -- 1. Nighttime Soul Projection (Devour-first when Rep<=0) + Early-Daytime Stage 2+ Boss Echo Harvesting (05:00-13:50 only!)
     local needMoreEss = (cap <= 0 or ess < cap)
     local clkNowS = getSoulClockHour()
-    local safeDayEchoWin = (clkNowS >= 5.0 and clkNowS < 13.8)
-    local liveEcho = (soulStage >= 2 and needMoreEss and safeDayEchoWin) and (findNearestLiveSoulEcho() or (state._pendingBossEchoPos and os.clock() < (state._pendingBossEchoPos.exp or 0) and state._pendingBossEchoPos or nil)) or nil
+    local safeDayEchoWin = (clkNowS >= 5.0 and clkNowS < getSafeDayEchoEnd(hasPendNow and pendNow.major))
+    local liveEcho = (soulStage >= 2 and needMoreEss and safeDayEchoWin) and (findNearestLiveSoulEcho() or (hasPendNow and pendNow or nil)) or nil
     local wantNightFerry = nightNow and needMoreEss and R.SoulRequest ~= nil
     local wantDayEcho = (not nightNow) and needMoreEss and safeDayEchoWin and (liveEcho ~= nil) and R.SoulRequest ~= nil
     if (wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected") == true)
@@ -17844,7 +17904,19 @@ local function runSoulCultivationCycle(allowWhenPaused)
             end
             local tether = math.max(120, (tonumber(lp:GetAttribute("SoulStageTether")) or 250) - 22)
             local projStartedAt = os.clock()
-            local ferryEnd = projStartedAt + (allowWhenPaused and 90 or (wantDayEcho and 55 or 620))
+            local ferryEnd = projStartedAt + (allowWhenPaused and 90 or (wantDayEcho and 95 or 620))
+            local function nextQueuedEchoSpot()
+                local q = state._pendingBossEchoQueue
+                if type(q) ~= "table" then return nil end
+                local nowQ = os.clock()
+                for i = #q, 1, -1 do
+                    local it = q[i]
+                    if not it or (it.exp and it.exp <= nowQ) or it.visited or typeof(it.pos) ~= "Vector3" or (bodyPos and (it.pos - bodyPos).Magnitude > tether) then
+                        table.remove(q, i)
+                    end
+                end
+                return q[1]
+            end
             local function shouldStopFerry()
                 if not state.running or (not allowWhenPaused and not state.autoQuest) then return true end
                 if lp:GetAttribute("SoulProjected") ~= true or os.clock() >= ferryEnd then return true end
@@ -17856,8 +17928,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 if cap > 0 and eNow >= cap and soulStage < 6 then return true end
                 if not isSoulNightNow() and not state._activeFerry then
                     if wantDayEcho and (os.clock() - projStartedAt) < 5.5 then return false end
-                    if soulStage < 2 or findNearestLiveSoulEcho() == nil then
+                    if soulStage < 2 or (findNearestLiveSoulEcho() == nil and nextQueuedEchoSpot() == nil) then
                         state._pendingBossEchoPos = nil
+                        state._pendingBossEchoQueue = nil
                         return true
                     end
                 end
@@ -18077,6 +18150,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
             state.statusText = "Soul Ferrying: Waiting for Lost Soul (Night)..."
             local lastFerryInvoke = 0
+            local lastEchoInvoke = 0
             while not shouldStopFerry() do
                 touchLoopBeat()
                 bodyPos = findMySoulBodyPos() or bodyPos
@@ -18141,13 +18215,28 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     if bestEc then
                         activeStep = true
                         state.statusText = "Soul Echo: Moving to Boss Echo..."
-                        if moveSoulToward(bestEc.pos, true, "waiting") <= 10 then
-                            pcall(safeInvoke, R.SoulCultRequest, 4.0, "Echo", bestEc.id)
-                            state._soulEchoMap[bestEc.id] = nil
-                            didAny = true
+                        if moveSoulToward(bestEc.pos, true, "waiting") <= 10 and os.clock() - lastEchoInvoke >= 1.12 then
+                            lastEchoInvoke = os.clock()
+                            local eOk, eRes = safeInvoke(R.SoulCultRequest, 4.0, "Echo", bestEc.id)
+                            bestEc._tries = (bestEc._tries or 0) + 1
+                            if (eOk and (eRes == true or (type(eRes) == "table" and eRes.ok ~= false))) or bestEc._tries >= 3 then
+                                state._soulEchoMap[bestEc.id] = nil
+                                didAny = true
+                            end
                         end
                     else
-                        activeStep = holdSafeRing(hrp, hum)
+                        local qSpot = (not isSoulNightNow()) and nextQueuedEchoSpot() or nil
+                        if qSpot then
+                            activeStep = true
+                            state.statusText = "Soul Echo: Scanning " .. tostring(qSpot.id or "Boss") .. " Echo..."
+                            local dQ = moveSoulToward(qSpot.pos, true, "waiting")
+                            if dQ <= 140 then
+                                qSpot._nearAt = qSpot._nearAt or os.clock()
+                                if os.clock() - qSpot._nearAt >= 2.2 then qSpot.visited = true end
+                            end
+                        else
+                            activeStep = holdSafeRing(hrp, hum)
+                        end
                     end
                 else
                     state.statusText = string.format("Soul Ferrying: Watching Night (%d/%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0, cap)
@@ -18180,13 +18269,13 @@ local function runSoulCultivationCycle(allowWhenPaused)
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
     local diveCd = tostring(lp:GetAttribute("SoulTalents") or ""):find("StillSea", 1, true) and 47 or 92
     local diveSrvReady = workspace:GetServerTimeNow() >= (tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0)
-    if soulStage >= 3 and (soulStage < 6 or ess < cap or allowWhenPaused) and diveSrvReady and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
+    if soulStage >= 3 and isSoulDiveSupported() and (soulStage < 6 or ess < cap or allowWhenPaused) and diveSrvReady and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
         if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
         equipBestGearSet("Soul", false)
         leaveStation()
         if isFlyingNow() then pcall(ensureFlight, false) end
         state._soulDiveSession = nil
-        local dOk, dRes = safeInvoke(R.SoulCultRequest, 5.5, "Dive")
+        local dOk, dRes, dMsg = safeInvoke(R.SoulCultRequest, 5.5, "Dive")
         if dOk and (dRes == true or (type(dRes) == "table" and dRes.ok ~= false)) then
             didAny = true
             state._nextSoulDiveAt = os.clock() + diveCd
@@ -18198,6 +18287,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 task.wait(0.25)
             end
         else
+            if tostring(dMsg or ""):find("Unknown", 1, true) then state._soulDiveUnsupported = true end
             state._nextSoulDiveAt = os.clock() + 18
         end
     end
@@ -19828,19 +19918,24 @@ local function startMainLoop()
                     local clkNow = (gS and gS.getSoulClockHour and gS.getSoulClockHour()) or 12
                     local didEchoBoss = false
                     local readyInS = math.max(0, (tonumber(lp:GetAttribute("SoulReadyAt")) or 0) - workspace:GetServerTimeNow())
-                    if sStage >= 2 and clkNow >= 5.0 and clkNow < 13.8 and readyInS <= 45 and (sStage < 6 or sEss < sCap) and not isInTrialOrBreakthrough() then
+                    local hasQR = tostring(lp:GetAttribute("SoulTalents") or ""):find("QuickReturn", 1, true) ~= nil
+                    local echoCut = hasQR and 16.3 or 15.6
+                    local pendE = state._pendingBossEchoPos
+                    local hasPendE = (pendE ~= nil and os.clock() < (pendE.exp or 0))
+                    if sStage >= 2 and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 65 and not hasPendE and (sStage < 6 or sEss < sCap) and not isInTrialOrBreakthrough() then
                         local okE, resE = pcall(runSoulEchoBossHunt)
                         didEchoBoss = (okE and resE == true)
                     end
                     if not didEchoBoss then
+                        local waitAtEcho = hasPendE and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 75
                         if isInSmithyNow() then pcall(ensureSmithyState, false) end
                         local _, _, yHrp = getChar()
                         if yHrp and isYellowSpringsPos(yHrp.Position) then pcall(ensureYellowSpringsState, false) end
                         if isInCaveNow() then pcall(ensureCaveState, false) end
-                        local plainPos = (gS and gS.SOUL_OPEN_PLAIN) or Vector3.new(-1290, 101, 20)
+                        local plainPos = (waitAtEcho and typeof(pendE.pos) == "Vector3") and pendE.pos or ((gS and gS.SOUL_OPEN_PLAIN) or Vector3.new(-1290, 101, 20))
                         local _, hmS, hrpS = getChar()
-                        if hrpS and (hrpS.Position - plainPos).Magnitude > 35 then
-                            state.statusText = "Soul-Only: Moving to flat open plain for Night..."
+                        if hrpS and (hrpS.Position - plainPos).Magnitude > (waitAtEcho and 65 or 35) then
+                            state.statusText = waitAtEcho and "Soul-Only: Holding near Boss Echoes..." or "Soul-Only: Moving to flat open plain for Night..."
                             pcall(travelTo, plainPos, function()
                                 return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or (isSoulNightWorkReady and isSoulNightWorkReady())
                             end)
@@ -19856,8 +19951,9 @@ local function startMainLoop()
                                 end
                             end
                             local hrsToNight = (clkNow >= 19 or clkNow < 5) and 0 or math.max(0, 19.0 - clkNow)
-                            state.statusText = string.format("Soul-Only: Meditating on Plain (%d/%d Ess | Night in %dm%02ds)",
-                                sEss, sCap, math.floor(hrsToNight), math.floor((hrsToNight % 1) * 60))
+                            state.statusText = waitAtEcho
+                                and string.format("Soul-Only: Waiting %ds at Echo Cluster (%d/%d Ess)", math.ceil(readyInS), sEss, sCap)
+                                or string.format("Soul-Only: Meditating on Plain (%d/%d Ess | Night in %dm%02ds)", sEss, sCap, math.floor(hrsToNight), math.floor((hrsToNight % 1) * 60))
                             task.wait(1.0)
                         end
                     end
