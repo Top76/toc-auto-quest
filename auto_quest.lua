@@ -4372,9 +4372,9 @@ local function diagClassifyPhase()
     if st:find("fighting") or st:find("boss") or st:find("hunting") or st:find("replay") or st:find("grind:") or state.activeFightMob then return "Boss/Combat" end
     if st:find("smithy") or st:find("forge") or st:find("smelt") or st:find("refine") or st:find("mend") then return "Smithy" end
     if st:find("mining") or st:find("vein") or st:find("ore") then return "Mining" end
-    if st:find("gather") or st:find("wood") or st:find("herb") then return "Gather" end
     if st:find("chest") then return "Chests" end
     if st:find("merchant") or st:find("ghost") or st:find("winter") or st:find("shop") or st:find("supplies") or st:find("talking") then return "Shops" end
+    if st:find("gather") or st:find("wood") or st:find("herb") then return "Gather" end
     if st:find("soul") then return "Soul" end
     if st:find("breakthrough") or st:find("tribulation") or st:find("yanluo") or st:find("path") or st:find("law") or st:find("meridian") or st:find("stele") or st:find("bloodline") or st:find("aptitude") or st:find("root") or st:find("title") or st:find("sect") or st:find("relic") or st:find("awakened") or st:find("evolved") then return "Progression" end
     if st:find("heading") or st:find("moving") or st:find("entering") or st:find("returning") or st:find("descending") or st:find("leaving") or st:find("exiting") or st:find("respawn") or st:find("cave") or st:find("yellow springs") or st:find("grotto") or st:find("portal") or st:find("arch") or st:find("shrine") or st:find("void") or st:find("warp") or st:find("crossing") or st:find("waiting") then return "Travel" end
@@ -5221,7 +5221,7 @@ local function tryShrineFastTravel(dest, stopCond)
             end
         end
     end
-    local maxFromDist = crossRealm and 950 or 550
+    local maxFromDist = crossRealm and 1650 or 550
     if not fromShrine or not fromShrine.pos or fromDist > maxFromDist then return false end
     for _, s in ipairs(catalog) do
         if s.unlocked and s.id ~= fromShrine.id and s.arrivalPos and (isYellowSpringsPos(s.arrivalPos) == destInYS) then
@@ -5262,6 +5262,9 @@ local function tryShrineFastTravel(dest, stopCond)
     local gEnv = getgenv and getgenv().__TocEnv
     local ttFn = gEnv and gEnv.travelTo
     if lp:GetAttribute("Skill_FloatingSword_Active") == true then
+        state._fsWasActive = false
+        state._fsEndedAt = os.clock()
+        state.lastSkillUse["FloatingSword"] = os.clock()
         pcall(function()
             R.RequestSkill:FireServer("FloatingSword", "Cast", {
                 aimOrigin = hrp.Position, aimDirection = hrp.CFrame.LookVector, targetPosition = hrp.Position + hrp.CFrame.LookVector * 10, targetInstance = nil,
@@ -11842,7 +11845,9 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
         if item then
             local targetModel = item.model or findChestModelNear(item.pos, item.path)
             local abortedGone = false
+            local chTravelDead = os.clock() + 28
             local function stopCh()
+                if os.clock() >= chTravelDead then return true end
                 if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough() then return true end
                 if item.isBuried then
                     if targetModel ~= nil and not targetModel.Parent then abortedGone = true; return true end
@@ -11861,8 +11866,18 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
                 end
                 return false
             end
-            local chGoal = pickClearApproachPos(item.pos, 3.0) or (item.pos + Vector3.new(0, 2.0, 0))
+            local chGoal = pickClearApproachPos(item.pos, 3.2) or pickClearApproachPos(item.pos, 6.2) or (item.pos + Vector3.new(0, 2.0, 0))
             local trOk = travelTo(chGoal, stopCh)
+            if not trOk and not abortedGone then
+                local _, _, chHrpTry = getChar()
+                if chHrpTry and (chHrpTry.Position - item.pos).Magnitude > 10 then
+                    local wideGoal = pickClearApproachPos(item.pos, 6.5)
+                    if wideGoal and (wideGoal - chGoal).Magnitude > 2 then
+                        chTravelDead = os.clock() + 12
+                        trOk = travelTo(wideGoal, stopCh)
+                    end
+                end
+            end
             if abortedGone then
                 logChest(false, "gone")
                 continue
@@ -12876,9 +12891,9 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
     if not info or not info.owned or info.replaced == true then return false end
     local baseCd = tonumber(info.cooldown) or 0
     if skillId == "QiBlast" then
-        baseCd = math.max(baseCd, 4.8)
+        baseCd = math.max(baseCd, lp:GetAttribute("Awakened_QiBlast") == true and 12.0 or 4.8)
     elseif skillId == "FloatingSword" then
-        baseCd = math.max(baseCd, 6.5)
+        baseCd = math.max(baseCd, 10.5)
     elseif baseCd > 0 then
         baseCd = baseCd + 0.15
     end
@@ -13041,6 +13056,9 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
     if isPathGrind and not swordFocus and lp:GetAttribute("Skill_FloatingSword_Active") == true then
         local posStop = hrp.Position
         local dirStop = hrp.CFrame.LookVector
+        state._fsWasActive = false
+        state._fsEndedAt = os.clock()
+        state.lastSkillUse["FloatingSword"] = os.clock()
         pcall(function()
             R.RequestSkill:FireServer("FloatingSword", "Cast", {
                 aimOrigin = posStop, aimDirection = dirStop, targetPosition = posStop + dirStop * 10, targetInstance = nil,
@@ -13067,8 +13085,8 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             elseif state._fsWasActive then state._fsWasActive = false; state._fsEndedAt = nowS end
             local fsCdS = state._skillCdUntil and state._skillCdUntil["FloatingSword"] or 0
             if metaS and metaS.owned and metaS.owned.FloatingSword and not fsActS
-                and nowS >= fsCdS and nowS - (state._fsEndedAt or 0) >= 7.5
-                and nowS - (state.lastSkillUse["FloatingSword"] or 0) > 7.5 then
+                and nowS >= fsCdS and nowS - (state._fsEndedAt or 0) >= 10.5
+                and nowS - (state.lastSkillUse["FloatingSword"] or 0) > 10.5 then
                 castSkillFast("FloatingSword", hrp.Position)
             end
         end
@@ -13507,6 +13525,15 @@ local function stopCombatBuffs()
     setCombatAirAim(nil)
     clearFlightAttrs()
     setCombatBlock(false)
+    if state._manaGuardActive then
+        local durM = math.floor((os.clock() - (state._manaGuardAt or os.clock())) * 10) / 10
+        state._manaGuardActive = false
+        local qiEnS = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("CurrentQiEnergy")
+        local maxQiS = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("MaxQiEnergy")
+        local qiPctS = (qiEnS and maxQiS and maxQiS.Value > 0) and math.floor(100 * qiEnS.Value / maxQiS.Value) or 100
+        local gDM = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+        if gDM then pcall(gDM, "SKILL", "MANA_GUARD", { on = false, qiPct = qiPctS, sec = durM, reason = "combat_end", status = "Mana Guard OFF (combat ended)" }) end
+    end
     if lp:GetAttribute("Skill_SoulflameDomain_Active") == true and not isSkillBusyAttr() then
         state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
         pcall(function() R.RequestSkill:FireServer("SoulflameDomain", "Toggle") end)
@@ -13521,6 +13548,7 @@ local function stopCombatBuffs()
         local dirStop = hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0, 0, -1)
         state._fsWasActive = false
         state._fsEndedAt = os.clock()
+        state.lastSkillUse["FloatingSword"] = os.clock()
         pcall(function()
             R.RequestSkill:FireServer("FloatingSword", "Cast", {
                 aimOrigin = posStop, aimDirection = dirStop, targetPosition = posStop + dirStop * 10, targetInstance = nil,
@@ -14396,12 +14424,24 @@ local function fightMobs(obj, stopCond, questId)
         local deepShortcutOk = false
         if targetV and targetV.X < -24250 and not isYellowSpringsPos(targetV) and state.autoFastTravel then
             local gEnvS = getgenv and getgenv().__TocEnv
-            if gEnvS and gEnvS.ensureYellowSpringsState then
-                if gEnvS.ensureYellowSpringsState(true, stopCond) and gEnvS.ensureYellowSpringsState(false, stopCond) then
-                    local _, _, hrpS = getChar()
-                    if hrpS and isCavePos(hrpS.Position) and not isYellowSpringsPos(hrpS.Position) then
-                        deepShortcutOk = true
-                    end
+            local ysDest = SHRINE_FALLBACK_POS.YellowSprings
+            -- Only use YellowSprings->Grotto shortcut via instant warp (VoidTear / Shrine / Respawn); NEVER walk CaveArch->SpringsArch just to exit SpringsGate!
+            local warpedYS = false
+            if gEnvS and gEnvS.tryVoidTearFastTravel and gEnvS.tryVoidTearFastTravel(ysDest, stopCond) then
+                local _, _, hW = getChar()
+                warpedYS = hW ~= nil and isYellowSpringsPos(hW.Position)
+            elseif tryShrineFastTravel(ysDest, stopCond) then
+                local _, _, hW = getChar()
+                warpedYS = hW ~= nil and isYellowSpringsPos(hW.Position)
+            elseif trySmartRespawnReturn(ysDest, stopCond) then
+                tryShrineFastTravel(ysDest, stopCond)
+                local _, _, hW = getChar()
+                warpedYS = hW ~= nil and isYellowSpringsPos(hW.Position)
+            end
+            if warpedYS and gEnvS and gEnvS.ensureYellowSpringsState and gEnvS.ensureYellowSpringsState(false, stopCond) then
+                local _, _, hrpS = getChar()
+                if hrpS and isCavePos(hrpS.Position) and not isYellowSpringsPos(hrpS.Position) then
+                    deepShortcutOk = true
                 end
             end
         end
@@ -14438,7 +14478,7 @@ local function fightMobs(obj, stopCond, questId)
         {id = "PineFellingFist", cd = 6.2},
         {id = "DragonVeinRush", cd = 5.2},
         {id = "QiBallBarrage", cd = 8.2},
-        {id = "QiBlast", cd = 8.2},
+        {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 12.0 or 8.2},
     }
     if pathFocus == "Fist" then
         COMBAT_SKILLS = {
@@ -14647,7 +14687,7 @@ local function fightMobs(obj, stopCond, questId)
                             or {
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = 8.2, range = 98},
+                                {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 12.0 or 8.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
@@ -17556,7 +17596,11 @@ local function hasUrgentUpdate1Work()
     if state.autoMendWeapon and state._wearUrgent ~= nil then return true end
     if state.autoBossTickets and os.clock() - (state.lastTicketCheck or 0) >= 18 then return true end
     if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then return true end
-    if state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen") == true and os.clock() - (state.lastGhostMarketCheck or 0) >= 90 then return true end
+    if workspace:GetAttribute("GhostMarketOpen") ~= true then
+        state._gmNightCleared = false
+    elseif state.autoGhostMarket and not state._gmNightCleared and os.clock() - (state.lastGhostMarketCheck or 0) >= 90 then
+        return true
+    end
     if state.autoWinterFortune and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then return true end
     local snwFn = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
     if state.autoSoulCultivation and snwFn and snwFn() then return true end
@@ -17978,9 +18022,13 @@ local function getUnspentSoulTalentPoints()
 end
 
 local function runGhostMarketBuyer(allowWhenPaused)
+    if workspace:GetAttribute("GhostMarketOpen") ~= true then
+        state._gmNightCleared = false
+        if not allowWhenPaused then return false end
+    end
     if (not allowWhenPaused and not state.autoGhostMarket) or not R.GhostMarketRequest or isInTrialOrBreakthrough() then return false end
     if lp:GetAttribute("SoulProjected") == true or lp:GetAttribute("InFallenRift") == true then return false end
-    if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen") ~= true then return false end
+    if not allowWhenPaused and state._gmNightCleared then return false end
     if not allowWhenPaused and os.clock() - (state.lastGhostMarketCheck or 0) < 90 then return false end
     state.lastGhostMarketCheck = os.clock()
 
@@ -18027,7 +18075,11 @@ local function runGhostMarketBuyer(allowWhenPaused)
     if not (ok and sOk and type(data) == "table") then
         local gDG0 = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         local gSafe0 = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr
-        if gDG0 then pcall(gDG0, "ECON", "SHOP_STATE", { shop = "GhostMarket", walked = walkedInit, bought = 0, offers = 0, ok = false, reason = gSafe0 and gSafe0(rMsg, 48) or "get_state_fail" }) end
+        local rStr0 = gSafe0 and gSafe0(rMsg, 48) or "get_state_fail"
+        if rStr0:lower():find("gone", 1, true) or rStr0:lower():find("closed", 1, true) or rStr0:lower():find("night", 1, true) then
+            state._gmNightCleared = true
+        end
+        if gDG0 then pcall(gDG0, "ECON", "SHOP_STATE", { shop = "GhostMarket", walked = walkedInit, bought = 0, offers = 0, ok = false, reason = rStr0 }) end
         return false
     end
     local stones = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("SpiritStones") and tonumber(lp.Stats.SpiritStones.Value) or 0
@@ -18138,6 +18190,9 @@ local function runGhostMarketBuyer(allowWhenPaused)
     end
     if hadFailedOffer then
         state.lastGhostMarketCheck = os.clock() - 65
+    else
+        -- All matching SpiritStones offers for this night window have been checked/purchased; stop re-walking to an empty stall until next night!
+        state._gmNightCleared = true
     end
     return boughtAny
 end
@@ -19179,16 +19234,37 @@ end
 
 local function runBeastAwakeningTrial()
     state.statusText = "Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."
+    state._lastBeastStats = { touches = 0, hits = 0 }
     local bEnd = os.clock() + 126
     local navExB = buildNavExcludes()
     local dodgeSide = 1
     local lastWindAt = 0
-    task.wait(1.35)
+    -- Immediately move AWAY from our own SoulBody during the opening spawn-grace window so we NEVER accidentally re-enter body and instant-fail (-20% Ess)!
+    local tExitBody = os.clock()
+    while state.running and (tostring(lp:GetAttribute("SoulTrial") or "") == "BeastAwakening" or (state._activeSoulTrial and state._activeSoulTrial.id == "BeastAwakening")) and os.clock() - tExitBody < 1.35 do
+        touchLoopBeat()
+        local _, hm0, hrp0 = getChar()
+        local bp0 = findMySoulBodyPos()
+        if hm0 and hrp0 and bp0 then
+            local away = Vector3.new(hrp0.Position.X - bp0.X, 0, hrp0.Position.Z - bp0.Z)
+            if away.Magnitude < 28 then
+                local dirA = away.Magnitude > 0.2 and away.Unit or Vector3.new(1, 0, 0)
+                hm0.WalkSpeed = math.max(hm0.WalkSpeed, 48)
+                hm0:MoveTo(Vector3.new(bp0.X + dirA.X * 36, bp0.Y, bp0.Z + dirA.Z * 36))
+            else
+                break
+            end
+        end
+        task.wait(0.05)
+    end
     while state.running and (tostring(lp:GetAttribute("SoulTrial") or "") == "BeastAwakening" or (state._activeSoulTrial and state._activeSoulTrial.id == "BeastAwakening")) and os.clock() < bEnd do
         touchLoopBeat()
         local _, hum, hrp = getChar()
         if not hum or not hrp then task.wait(0.1) continue end
         local b = state._activeSoulBeast
+        if b then
+            state._lastBeastStats = { touches = tonumber(b.touches) or 0, hits = tonumber(b.hits) or 0 }
+        end
         local bPos = (b and typeof(b.pos) == "Vector3") and b.pos or nil
         if not bPos then
             local locF = workspace:FindFirstChild("SoulTrialsLocal")
@@ -19196,6 +19272,14 @@ local function runBeastAwakeningTrial()
             if bs and bs:IsA("BasePart") then bPos = bs.Position end
         end
         local bodyP = findMySoulBodyPos()
+        if bodyP and (hrp.Position - bodyP).Magnitude < 20 then
+            local away = Vector3.new(hrp.Position.X - bodyP.X, 0, hrp.Position.Z - bodyP.Z)
+            local dirA = away.Magnitude > 0.2 and away.Unit or Vector3.new(1, 0, 0)
+            hum.WalkSpeed = math.max(hum.WalkSpeed, 48)
+            hum:MoveTo(Vector3.new(bodyP.X + dirA.X * 34, hrp.Position.Y, bodyP.Z + dirA.Z * 34))
+            task.wait(0.05)
+            continue
+        end
         if bPos then
             local nowB = os.clock()
             local dodging = (b and nowB < (b.chargeUntil or 0))
@@ -19212,17 +19296,35 @@ local function runBeastAwakeningTrial()
             else
                 state.statusText = string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...", b and b.touches or 0)
             end
-            if bodyP and (goalP - bodyP).Magnitude < 18 then
-                local outB = Vector3.new(goalP.X - bodyP.X, 0, goalP.Z - bodyP.Z)
-                outB = outB.Magnitude > 0.2 and outB.Unit or Vector3.new(1, 0, 0)
-                goalP = Vector3.new(bodyP.X + outB.X * 24, goalP.Y, bodyP.Z + outB.Z * 24)
+            if bodyP then
+                if (goalP - bodyP).Magnitude < 22 then
+                    local outB = Vector3.new(goalP.X - bodyP.X, 0, goalP.Z - bodyP.Z)
+                    outB = outB.Magnitude > 0.2 and outB.Unit or Vector3.new(1, 0, 0)
+                    goalP = Vector3.new(bodyP.X + outB.X * 26, goalP.Y, bodyP.Z + outB.Z * 26)
+                else
+                    -- Route tangentially around bodyP if the straight segment passes within 14 studs of our body
+                    local seg = Vector3.new(goalP.X - hrp.Position.X, 0, goalP.Z - hrp.Position.Z)
+                    local segLen = seg.Magnitude
+                    if segLen > 2 then
+                        local uSeg = seg / segLen
+                        local rel = Vector3.new(bodyP.X - hrp.Position.X, 0, bodyP.Z - hrp.Position.Z)
+                        local proj = math.clamp(rel:Dot(uSeg), 0, segLen)
+                        local closest = Vector3.new(hrp.Position.X, 0, hrp.Position.Z) + uSeg * proj
+                        local bodyFlat = Vector3.new(bodyP.X, 0, bodyP.Z)
+                        if (closest - bodyFlat).Magnitude < 14 then
+                            local side = Vector3.new(-uSeg.Z, 0, uSeg.X)
+                            if side:Dot(closest - bodyFlat) < 0 then side = -side end
+                            goalP = Vector3.new(bodyP.X + side.X * 22, goalP.Y, bodyP.Z + side.Z * 22)
+                        end
+                    end
+                end
             end
-            if not dodging and trySoulShortSnap(goalP, bodyP, false, 60) then
+            if not dodging and (not bodyP or ((hrp.Position - bodyP).Magnitude >= 20 and (goalP - bodyP).Magnitude >= 22)) and trySoulShortSnap(goalP, bodyP, false, 60) then
                 task.wait(0.08)
                 continue
             end
             local dv = goalP - hrp.Position
-            local needFlyB = state.autoFlight and (dodging and distB < 24 or dv.Magnitude > 26 or math.abs(dv.Y) > 6 or sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(dv.Magnitude, 24), 1.2, navExB) ~= nil)
+            local needFlyB = state.autoFlight and (dodging and distB < 24 or dv.Magnitude > 34 or math.abs(dv.Y) > 8 or sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(dv.Magnitude, 24), 1.2, navExB) ~= nil)
             if needFlyB then
                 if not isFlyingNow() then pcall(ensureFlight, true) end
                 if isFlyingNow() then
@@ -19670,18 +19772,27 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     if stuckSec >= 4.2 then soulStillAt = nowS - 1.2 end
                     return trueDist
                 end
-                -- Ground-first for guide/wraith/regroup so we never sky-climb above the Lost Soul or miss Wraith TouchRange (6 studs)!
+                -- Ground-first with wide flight hysteresis to prevent mount/dismount thrashing (FLIGHT_FLAP / FLIGHT_LOOP)
                 local needFly = false
                 if state.autoFlight then
+                    local dismountCd = (nowS - (state._soulDismountAt or 0)) < 3.5
                     if preferGround then
-                        local hopT = (isWaiting or isDevouring) and 0.65 or 1.5
-                        needFly = dist3D > 45 or vGap > 10 or (blocked ~= nil and stuckSec >= hopT) or stuckSec >= 1.35
-                        if isFlyingNow() and not needFly and distFlat <= 26 and vGap <= 10 and not blocked then
-                            setCombatAirAim(nil)
-                            ensureFlight(false)
+                        local hopT = (isWaiting or isDevouring) and 0.9 or 1.6
+                        local wantMount = (dist3D > 65 and not dismountCd) or vGap > 14 or (blocked ~= nil and stuckSec >= hopT) or stuckSec >= 1.6
+                        if isFlyingNow() then
+                            if distFlat <= 16 and vGap <= 10 and not blocked then
+                                setCombatAirAim(nil)
+                                ensureFlight(false)
+                                state._soulDismountAt = nowS
+                                needFly = false
+                            else
+                                needFly = true
+                            end
+                        else
+                            needFly = wantMount
                         end
                     else
-                        needFly = dist3D > 16 or vGap > 5 or (blocked ~= nil) or stuck or isFlyingNow()
+                        needFly = (dist3D > 28 and not dismountCd) or vGap > 8 or (blocked ~= nil) or stuck or isFlyingNow()
                     end
                 end
                 if needFly or (isFlyingNow() and not preferGround) then
@@ -19928,14 +20039,14 @@ local function runSoulCultivationCycle(allowWhenPaused)
                                     activeStep = true
                                     state.statusText = "Soul Cultivation: Flying to Xuanmu's Gaze..."
                                     if dGz <= 60 and trySoulShortSnap(gzN.pos + Vector3.new(0, 2.0, 0), bodyPos, false, 60) then
-                                        if isFlyingNow() then pcall(ensureFlight, false) end
+                                        if isFlyingNow() then pcall(ensureFlight, false); state._gazeDismountAt = os.clock() end
                                     else
-                                        local wantFlyGz = (dGz > 48)
+                                        local wantFlyGz = (dGz > 62) and (os.clock() - (state._gazeDismountAt or 0) >= 4.0)
                                         local aimYOff = wantFlyGz and 14 or 3.5
-                                        moveSoulToward(gzN.pos + Vector3.new(0, aimYOff, 0), wantFlyGz, "echo")
+                                        moveSoulToward(gzN.pos + Vector3.new(0, aimYOff, 0), wantFlyGz, wantFlyGz and "echo" or "devour")
                                     end
                                 else
-                                    if isFlyingNow() then pcall(ensureFlight, false) end
+                                    if isFlyingNow() then pcall(ensureFlight, false); state._gazeDismountAt = os.clock() end
                                     state.statusText = string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0)
                                 end
                             else
@@ -19959,8 +20070,36 @@ local function runSoulCultivationCycle(allowWhenPaused)
         end
     end
 
+    -- 2, 3 & 4. Stage 6 Upgrades + Soul Dive + Safe Soul Breakthrough: delegated to runSoulBreakthroughStep
+    local gSbt = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.runSoulBreakthroughStep
+    if gSbt and gSbt(soulStage, cap, allowWhenPaused) then
+        didAny = true
+    end
+    return didAny
+end
+
+do
+    local gEnv = getgenv and getgenv().__TocEnv
+    if gEnv then
+        gEnv.isFallenRiftOpenNow = isFallenRiftOpenNow
+        gEnv.getFallenRiftClockInfo = getFallenRiftClockInfo
+        gEnv.isSoulNightNow = isSoulNightNow
+        gEnv.getSoulClockHour = getSoulClockHour
+        gEnv.SOUL_OPEN_PLAIN = SOUL_OPEN_PLAIN
+        gEnv.needsMoreSoulEssence = needsMoreSoulEssence
+        gEnv.areAllSoulUpgradesMaxed = areAllSoulUpgradesMaxed
+        gEnv.isSoulNightWorkReady = isSoulNightWorkReady
+        gEnv.runGhostMarketBuyer = runGhostMarketBuyer
+        gEnv.runWinterFortuneCycle = runWinterFortuneCycle
+        gEnv.runFallenRiftCycle = runFallenRiftCycle
+        gEnv.runSoulCultivationCycle = runSoulCultivationCycle
+    end
+end
+
+local function runSoulBreakthroughStep(soulStage, cap, allowWhenPaused)
+    local didStep = false
     -- 2. Buy Permanent Soul Upgrades ONLY at Stage 6 (rate-limit safe 1.15s spacing) until all 3 tracks hit Lv 10/10!
-    ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
+    local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
     if soulStage >= 6 then
         for _ = 1, 8 do
             ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
@@ -19968,7 +20107,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
             if not trId then break end
             local uOk, uRes = safeInvoke(R.SoulCultRequest, 4.5, "BuyUpgrade", trId)
             if uOk and (uRes == true or (type(uRes) == "table" and uRes.ok ~= false)) then
-                didAny = true
+                didStep = true
                 local newLv = (tonumber(lp:GetAttribute("SoulUpgrade" .. trId)) or 0)
                 state.statusText = string.format("Soul Upgrade: %s (Lv %d/10)", trId, newLv)
                 task.wait(1.15)
@@ -19977,7 +20116,6 @@ local function runSoulCultivationCycle(allowWhenPaused)
             end
         end
     end
-
     -- 3. Trigger Soul Dive when SoulStage >= 3 (Config.Dive.MinStage = 3, 40s duration, Cooldown = 90s / 45s StillSea)
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
     local diveCd = tostring(lp:GetAttribute("SoulTalents") or ""):find("StillSea", 1, true) and 47 or 92
@@ -19992,7 +20130,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
         local dvEss0 = tonumber(lp:GetAttribute("SoulEssence")) or 0
         local dOk, dRes, dMsg = safeInvoke(R.SoulCultRequest, 5.5, "Dive")
         if dOk and (dRes == true or (type(dRes) == "table" and dRes.ok ~= false)) then
-            didAny = true
+            didStep = true
             state._nextSoulDiveAt = os.clock() + diveCd
             state.statusText = "Soul Cultivation: Diving for Bright Thoughts (40s)..."
             local wt = os.clock()
@@ -20019,36 +20157,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
             })
         end
     end
-
-    -- 4. Safe Soul Breakthrough: delegated to runSoulBreakthroughStep (Stage 1->2, 3->4, 4->5, 5->6)
-    local gSbt = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.runSoulBreakthroughStep
-    if gSbt and gSbt(soulStage, cap) then
-        didAny = true
-    end
-    return didAny
-end
-
-do
-    local gEnv = getgenv and getgenv().__TocEnv
-    if gEnv then
-        gEnv.isFallenRiftOpenNow = isFallenRiftOpenNow
-        gEnv.getFallenRiftClockInfo = getFallenRiftClockInfo
-        gEnv.isSoulNightNow = isSoulNightNow
-        gEnv.getSoulClockHour = getSoulClockHour
-        gEnv.SOUL_OPEN_PLAIN = SOUL_OPEN_PLAIN
-        gEnv.needsMoreSoulEssence = needsMoreSoulEssence
-        gEnv.areAllSoulUpgradesMaxed = areAllSoulUpgradesMaxed
-        gEnv.isSoulNightWorkReady = isSoulNightWorkReady
-        gEnv.runGhostMarketBuyer = runGhostMarketBuyer
-        gEnv.runWinterFortuneCycle = runWinterFortuneCycle
-        gEnv.runFallenRiftCycle = runFallenRiftCycle
-        gEnv.runSoulCultivationCycle = runSoulCultivationCycle
-    end
-end
-
-local function runSoulBreakthroughStep(soulStage, cap)
-    local ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
-    if not (cap > 0 and ess >= cap and soulStage < 6) then return false end
+    ess = tonumber(lp:GetAttribute("SoulEssence")) or 0
+    if not (cap > 0 and ess >= cap and soulStage < 6) then return didStep end
     if soulStage == 1 or soulStage == 3 or soulStage == 4 or soulStage == 5 then
         local btReadyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
         if lp:GetAttribute("SoulProjected") ~= true and workspace:GetServerTimeNow() < btReadyAt then
@@ -20056,6 +20166,17 @@ local function runSoulBreakthroughStep(soulStage, cap)
             return false
         end
         if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
+        -- For Stage 5->6 (BeastAwakening), ALWAYS move to flat open plain first so body isn't wedged in stalls/trees/mobs!
+        if soulStage == 5 then
+            if isInSmithyNow() then pcall(ensureSmithyState, false) end
+            if isInCaveNow() then pcall(ensureCaveState, false) end
+            local _, _, btHrp = getChar()
+            local plainP = (getgenv and getgenv().__TocEnv and getgenv().__TocEnv.SOUL_OPEN_PLAIN) or Vector3.new(-1290, 101, 20)
+            if btHrp and (btHrp.Position - plainP).Magnitude > 60 then
+                state.statusText = "Soul Breakthrough: Moving to open plain for Beast Awakening..."
+                travelTo(plainP, function() return not state.running or not state.autoQuest end)
+            end
+        end
         if not isActivelyTraining() then
             local cB, hB, rB = getChar()
             if cB and hB and rB then
@@ -20103,11 +20224,14 @@ local function runSoulBreakthroughStep(soulStage, cap)
                 runBeastAwakeningTrial()
             end
             local stAfter = tonumber(lp:GetAttribute("SoulStage")) or soulStage
+            local bSt = state._lastBeastStats
             diagLog("SOUL", "SOUL_TRIAL_END", {
                 trial = tName,
                 fromStage = soulStage,
                 toStage = stAfter,
                 ok = stAfter > soulStage,
+                touches = (tName == "BeastAwakening" and bSt) and bSt.touches or nil,
+                hits = (tName == "BeastAwakening" and bSt) and bSt.hits or nil,
                 sec = math.floor((os.clock() - trT0) * 10) / 10,
                 reason = stAfter > soulStage and "ok" or "not_advanced",
             })
@@ -21669,9 +21793,7 @@ local function startMainLoop()
             runStep("autoOptimizeBloodline", autoOptimizeBloodline, maintCtx)
             runStep("autoOptimizeAptitude", autoOptimizeAptitude)
             runStep("autoOptimizeRoots", autoOptimizeRoots, false, maintCtx)
-            runStep("checkMerchantForManuals", checkMerchantForManuals, false)
             runStep("autoClaimSectFree", autoClaimSectFree)
-            runStep("runGhostMarketBuyer", runGhostMarketBuyer, false)
             runStep("runWinterFortuneCycle", runWinterFortuneCycle, false)
             runStep("autoCombineMapFragments", autoCombineMapFragments)
             runStep("autoRefineMaxedManuals", autoRefineMaxedManuals)
@@ -21792,7 +21914,9 @@ local function startMainLoop()
                 if state.autoFallenRift and not state.bossRecovery and not isInTrialOrBreakthrough() and isFallenRiftOpenNow() then
                     pcall(runFallenRiftCycle, false)
                 end
-                if state.autoGhostMarket and not state.bossRecovery and not isInTrialOrBreakthrough() and workspace:GetAttribute("GhostMarketOpen") == true and os.clock() - (state.lastGhostMarketCheck or 0) >= 90 then
+                if workspace:GetAttribute("GhostMarketOpen") ~= true then
+                    state._gmNightCleared = false
+                elseif state.autoGhostMarket and not state._gmNightCleared and not state.bossRecovery and not isInTrialOrBreakthrough() and os.clock() - (state.lastGhostMarketCheck or 0) >= 90 then
                     pcall(runGhostMarketBuyer, false)
                 end
                 if state.autoWinterFortune and not state.bossRecovery and not isInTrialOrBreakthrough() and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then
@@ -21817,6 +21941,9 @@ local function startMainLoop()
                 if os.clock() - (state.lastMaintAt or 0) >= 10 then
                     state.lastMaintAt = os.clock()
                     runLoopMaintenance(true)
+                end
+                if not state.bossRecovery and not isInTrialOrBreakthrough() then
+                    pcall(checkMerchantForManuals, false)
                 end
                 if not state.savedShrineId then
                     pcall(autoSaveNearestShrine, nil, 650)

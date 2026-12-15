@@ -25,7 +25,7 @@ markers = [
     "\nlocal function evadeLethalBossIfNeeded(",
     "\nlocal function isObjComplete(",
     "\nlocal function runForgeUpgradeCycle(",
-    "\nlocal function runFallenRiftCycle(",
+    "\nlocal function leaveFallenRiftNow(",
     "\nlocal function runSoulBreakthroughStep(",
     "\nlocal function startMainLoop(",
 ]
