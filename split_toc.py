@@ -26,8 +26,8 @@ markers = [
     "\nlocal function isObjComplete(",
     "\nlocal function runForgeUpgradeCycle(",
     "\nlocal function leaveFallenRiftNow(",
-    "\nlocal function runSoulBreakthroughStep(",
-    "\nlocal function startMainLoop(",
+    "\nlocal function syncReplayDay(",
+    "\nlocal function runBeastAwakeningTrial(",
 ]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"
@@ -49,7 +49,7 @@ DYNAMIC_EXPORTS = {
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
     "diagRecordSkillCast", "diagRecordSkillReject", "diagRecordRouteLeg",
-    "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep",
+    "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
