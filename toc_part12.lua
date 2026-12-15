@@ -2,9 +2,9 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,adjustTargetAvoidSectGates,areAllSoulUpgradesMaxed,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState=E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.adjustTargetAvoidSectGates,E.areAllSoulUpgradesMaxed,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
 local ensureYellowSpringsState,equipBestGearSet,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy,getSectGateVeils,getUnspentSoulTalentPoints,hasFlightClearance,isActivelyTraining,isCavePos=E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy,E.getSectGateVeils,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos
-local isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall,isSoulNightWorkReady,isYellowSpringsPos,leaveStation=E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation
-local lp,needsMoreSoulEssence,rayFloor,runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state=E.lp,E.needsMoreSoulEssence,E.rayFloor,E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
-local stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall,isYellowSpringsPos,leaveStation,lp=E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall,E.isYellowSpringsPos,E.leaveStation,E.lp
+local needsMoreSoulEssence,rayFloor,runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.needsMoreSoulEssence,E.rayFloor,E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
+local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function isSoulDiveSupported()if state._soulDiveUnsupported then return false end local scMod=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Config")if scMod then
  local okC,cfg=pcall(require,scMod)if okC and type(cfg)=="table"and type(cfg.Trainings)=="table"then
 for _,tr in pairs(cfg.Trainings)do
@@ -150,7 +150,7 @@ return false
 end
 return true
 end
-isSoulNightWorkReady=function()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
+local function isSoulNightWorkReady()if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked")~=true then return false end
 if lp:GetAttribute("InFallenRift")==true then return false end local curTrial=tostring(lp:GetAttribute("SoulTrial")or "")if curTrial=="SeveredCord"or curTrial=="SoulFurnace"or curTrial=="TenCourts"or curTrial=="BeastAwakening"then return true end
 if getUnspentSoulTalentPoints()>0 then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
  local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local projReady=(lp:GetAttribute("SoulProjected")==true)or(nowSrv>=readyAt and os.clock()>=(state._soulNightCooldownUntil or 0))if soulStage>=6 and getNextSoulUpgradeBuy(ess)~=nil then return true end
@@ -701,4 +701,4 @@ return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("Heart
 return runSingleBossReplay("HeartDemon",ignoreMaster)end
 return false
 end
-E.getReplayCount,E.isSoulNightNow,E.runBossReplays,E.runSoulCultivationCycle=getReplayCount,isSoulNightNow,runBossReplays,runSoulCultivationCycle
+E.getReplayCount,E.isSoulNightNow,E.isSoulNightWorkReady,E.runBossReplays,E.runSoulCultivationCycle=getReplayCount,isSoulNightNow,isSoulNightWorkReady,runBossReplays,runSoulCultivationCycle

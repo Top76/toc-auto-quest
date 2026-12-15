@@ -1,9 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ProximityPromptService,ReplicatedStorage,VirtualInputManager=game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("VirtualInputManager")
-local CAVE_ABYSS_EXIT_POS,CAVE_ENTRANCE_POS,CAVE_GROTTO_EXIT_POS,R,RARITY_RANK,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,ensureCaveState,ensureFlight=E.CAVE_ABYSS_EXIT_POS,E.CAVE_ENTRANCE_POS,E.CAVE_GROTTO_EXIT_POS,E.R,E.RARITY_RANK,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight
-local findCaveArchPrompt,getChar,getDangerMobs,getPromptPos,invokeShrineActionAt,isCavePos,isDeepAbyssCavePos,isFlightBusyOrResidual,isInCaveNow,isInSectBaseNow=E.findCaveArchPrompt,E.getChar,E.getDangerMobs,E.getPromptPos,E.invokeShrineActionAt,E.isCavePos,E.isDeepAbyssCavePos,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInSectBaseNow
-local isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo=E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo
-local triggerPrompt,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel=E.triggerPrompt,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel
+local CAVE_ABYSS_EXIT_POS,CAVE_ENTRANCE_POS,CAVE_GROTTO_EXIT_POS,R,RARITY_RANK,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,ensureFlight,findCaveArchPrompt=E.CAVE_ABYSS_EXIT_POS,E.CAVE_ENTRANCE_POS,E.CAVE_GROTTO_EXIT_POS,E.R,E.RARITY_RANK,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.ensureFlight,E.findCaveArchPrompt
+local getChar,getDangerMobs,getPromptPos,invokeShrineActionAt,isCavePos,isDeepAbyssCavePos,isFlightBusyOrResidual,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough=E.getChar,E.getDangerMobs,E.getPromptPos,E.invokeShrineActionAt,E.isCavePos,E.isDeepAbyssCavePos,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough
+local isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel=E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel
+local ensureCaveState
 local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled then
 return true
 end local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
@@ -42,24 +43,26 @@ end
 end
 state._portalDangerBypass=nil local _,_,hrpF=getChar()return hrpF~=nil and not isYellowSpringsPos(hrpF.Position)end
 end
-ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position)then
- local surfGoal=SHRINE_FALLBACK_POS.SectIsle
+ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()
+ local startedInYS=(hrpChk~=nil and isYellowSpringsPos(hrpChk.Position))if not wantInCave and startedInYS then local surfGoal=SHRINE_FALLBACK_POS.SectIsle
 if tryShrineFastTravel(surfGoal,stopCond)or trySmartRespawnReturn(surfGoal,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)and not isYellowSpringsPos(hOut.Position)then
 return true
 end
 end
-if not ensureYellowSpringsState(false,stopCond)then return false end
-end
+state._ysExitShortcutFailAt=os.clock()if not ensureYellowSpringsState(false,stopCond)then return false end
+_,_,hrpChk=getChar()end
 if not wantInCave and isInCaveNow()and trySmartRespawnReturn(SHRINE_FALLBACK_POS.SectIsle,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)then
 return true
 end
 end
-if not wantInCave and state.autoFastTravel and hrpChk and isCavePos(hrpChk.Position)and not isYellowSpringsPos(hrpChk.Position)and hrpChk.Position.X<-24420 then
+if not wantInCave and not startedInYS and state.autoFastTravel and os.clock()-(state._ysExitShortcutFailAt or 0)>45
+and hrpChk and isCavePos(hrpChk.Position)and not isYellowSpringsPos(hrpChk.Position)and hrpChk.Position.X<-24420 then
 if ensureYellowSpringsState(true,stopCond)then local surfGoal2=SHRINE_FALLBACK_POS.SectIsle
 if tryShrineFastTravel(surfGoal2,stopCond)then local _,_,hOut2=getChar()if hOut2 and not isCavePos(hOut2.Position)and not isYellowSpringsPos(hOut2.Position)then
 return true
 end
 end
+state._ysExitShortcutFailAt=os.clock()if not ensureYellowSpringsState(false,stopCond)then return false end
 end
 end
 if(lp:GetAttribute("InCave")==true)==wantInCave and ProximityPromptService.Enabled then
@@ -867,5 +870,5 @@ state.circuitTrialActive=false
 end
 end)end))
 E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals=autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals
-E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.claimAllRewards,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots,E.hasAffordableManualUpgrade=autoSaveNearestShrine,autoUpgradeMeridians,checkMerchantForManuals,claimAllRewards,ensureYellowSpringsState,equipBestManual,equipBestRoots,hasAffordableManualUpgrade
-E.maybeMeasureStele,E.needsHeavensBlessing,E.tryClaimHeavensBlessing=maybeMeasureStele,needsHeavensBlessing,tryClaimHeavensBlessing
+E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.claimAllRewards,E.ensureCaveState,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots=autoSaveNearestShrine,autoUpgradeMeridians,checkMerchantForManuals,claimAllRewards,ensureCaveState,ensureYellowSpringsState,equipBestManual,equipBestRoots
+E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.needsHeavensBlessing,E.tryClaimHeavensBlessing=hasAffordableManualUpgrade,maybeMeasureStele,needsHeavensBlessing,tryClaimHeavensBlessing

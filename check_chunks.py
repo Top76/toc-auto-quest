@@ -70,3 +70,18 @@ for fn in ALL_CHUNKS:
         print("  BAD E.reads:", missing_from_e)
     for k, v in sorted(issues.items()):
         print(f"  MISSING local {k}: lines {v[:8]}")
+
+# Check for cross-chunk forward-declared nil exports (e.g., `local foo` at end of chunk N, `foo = function` in chunk N+1)
+bare_decls = {}
+for fn in ALL_CHUNKS:
+    txt = (d / fn).read_text(encoding="utf-8")
+    for line in txt.splitlines():
+        m = re.match(r"^local\s+([A-Za-z_]\w*)\s*$", line.strip())
+        if m:
+            nm = m.group(1)
+            # Check if assigned in the same chunk
+            if not re.search(rf"\b{re.escape(nm)}\s*=", txt):
+                bare_decls[nm] = fn
+if bare_decls:
+    print("!!! CROSS-CHUNK NIL FORWARD-DECL BUG:", bare_decls)
+    raise SystemExit(1)

@@ -360,11 +360,15 @@ local function bindCharHurtTracker(char)
         local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 6)
         if not hum or not state.running then return end
         local prevHp = hum.Health
+        local prevMaxHp = hum.MaxHealth
         state.hurtConn = hum.HealthChanged:Connect(function(newHp)
-            if newHp < prevHp - 0.5 and newHp > 0 then
+            local curMaxHp = hum.MaxHealth
+            local maxDropped = curMaxHp < prevMaxHp - 0.5
+            if newHp < prevHp - 0.5 and newHp > 0 and (not maxDropped or newHp < curMaxHp * 0.995) then
                 state.lastHurtAt = os.clock()
             end
             prevHp = newHp
+            prevMaxHp = curMaxHp
         end)
     end)
 end
@@ -7114,7 +7118,8 @@ end
 ensureCaveState = function(wantInCave, stopCond)
     if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrpChk = getChar()
-    if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position) then
+    local startedInYS = (hrpChk ~= nil and isYellowSpringsPos(hrpChk.Position))
+    if not wantInCave and startedInYS then
         -- Fast path: Warp directly from YellowSprings Shrine back to Surface in 1s!
         local surfGoal = SHRINE_FALLBACK_POS.SectIsle
         if tryShrineFastTravel(surfGoal, stopCond) or trySmartRespawnReturn(surfGoal, stopCond) then
@@ -7123,7 +7128,9 @@ ensureCaveState = function(wantInCave, stopCond)
                 return true
             end
         end
+        state._ysExitShortcutFailAt = os.clock()
         if not ensureYellowSpringsState(false, stopCond) then return false end
+        _, _, hrpChk = getChar()
     end
     if not wantInCave and isInCaveNow() and trySmartRespawnReturn(SHRINE_FALLBACK_POS.SectIsle, stopCond) then
         local _, _, hOut = getChar()
@@ -7131,7 +7138,8 @@ ensureCaveState = function(wantInCave, stopCond)
             return true
         end
     end
-    if not wantInCave and state.autoFastTravel and hrpChk and isCavePos(hrpChk.Position) and not isYellowSpringsPos(hrpChk.Position) and hrpChk.Position.X < -24420 then
+    if not wantInCave and not startedInYS and state.autoFastTravel and os.clock() - (state._ysExitShortcutFailAt or 0) > 45
+        and hrpChk and isCavePos(hrpChk.Position) and not isYellowSpringsPos(hrpChk.Position) and hrpChk.Position.X < -24420 then
         if ensureYellowSpringsState(true, stopCond) then
             local surfGoal2 = SHRINE_FALLBACK_POS.SectIsle
             if tryShrineFastTravel(surfGoal2, stopCond) then
@@ -7140,6 +7148,8 @@ ensureCaveState = function(wantInCave, stopCond)
                     return true
                 end
             end
+            state._ysExitShortcutFailAt = os.clock()
+            if not ensureYellowSpringsState(false, stopCond) then return false end
         end
     end
     if (lp:GetAttribute("InCave") == true) == wantInCave and ProximityPromptService.Enabled then
@@ -17018,14 +17028,14 @@ local function stepSoulProjection()
 end
 
 local isFallenRiftOpenNow
-local isSoulNightWorkReady
 local function hasUrgentUpdate1Work()
     if state.autoMendWeapon and state._wearUrgent ~= nil then return true end
     if state.autoBossTickets and os.clock() - (state.lastTicketCheck or 0) >= 18 then return true end
     if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow() then return true end
     if state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen") == true and os.clock() - (state.lastGhostMarketCheck or 0) >= 90 then return true end
     if state.autoWinterFortune and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then return true end
-    if state.autoSoulCultivation and isSoulNightWorkReady and isSoulNightWorkReady() then return true end
+    local snwFn = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
+    if state.autoSoulCultivation and snwFn and snwFn() then return true end
     return false
 end
 
@@ -18548,7 +18558,7 @@ local function hasActiveSoulGaze()
     return true
 end
 
-isSoulNightWorkReady = function()
+local function isSoulNightWorkReady()
     if not state.autoSoulCultivation or lp:GetAttribute("SoulCultivationUnlocked") ~= true then return false end
     if lp:GetAttribute("InFallenRift") == true then return false end
     local curTrial = tostring(lp:GetAttribute("SoulTrial") or "")

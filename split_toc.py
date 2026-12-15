@@ -6,10 +6,10 @@ MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
 
 markers = [
-    "\nlocal function isInWaterForDash(",
-    "\nlocal function getShrineCatalog(",
-    "\nlocal function findOpenLandingNearRoof(",
-    "\nlocal function ensureYellowSpringsState(",
+    "\nlocal function rescueIfUnderground(",
+    "\nlocal function closeShrinePanel(",
+    "\nlocal function analyzePhaseStrategy(",
+    "\nlocal ensureCaveState\n",
     "\nlocal function setTrialBlock(",
     "\nlocal BOSS_DROP_DEFS =",
     "\nlocal function refreshSkillMeta(",
