@@ -925,7 +925,7 @@ local function isCavePos(v)
 end
 
 local function isYellowSpringsPos(pos)
-    return pos ~= nil and pos.X <= -25100 and pos.Y >= 450
+    return pos ~= nil and pos.X <= -25100 and pos.Y >= 350
 end
 
 local function isSectBasePos(v)
@@ -10740,6 +10740,10 @@ local function resolveZoneStandPos(zoneInfo, refPos, avoidPosList)
         local spanX, spanZ = math.max(4, h.X - margin), math.max(4, h.Z - margin)
         local stepX, stepZ = math.max(10, spanX / 4), math.max(10, spanZ / 4)
         local topY = inCavePart and (part.Position.Y + math.min(h.Y, 22)) or math.max(part.Position.Y + h.Y + 140, 520)
+        if (zoneInfo.areaName or zoneInfo.stationType) == "Hall of the Ten Courts" then
+            -- Hall of the Ten Courts roof sits around Y=548 while walkable floor is Y=526; raycast from below roof!
+            topY = math.min(topY, 536)
+        end
         local botY = part.Position.Y - h.Y - 25
         local bestPos, bestScore = nil, -math.huge
         local bestLoosePos, bestLooseScore = nil, -math.huge
@@ -12586,7 +12590,19 @@ trainWithTool = function(toolName, targetPos, stopCond, zoneInfo, zoneFilter, zo
                 landPos = fl0.Position
             end
         end
-        if not travelTo(landPos + Vector3.new(0, 3.5, 0), stopCond) then
+        local reachedTargetZoneEarly = false
+        local zoneTravelStop = function()
+            if stopCond and stopCond() then return true end
+            if isZoneTarget then
+                local _, _, hChk = getChar()
+                if hChk and not isFlyingNow() and isCurrentlyInTargetZone(hChk.Position, zoneInfo, statCap) then
+                    reachedTargetZoneEarly = true
+                    return true
+                end
+            end
+            return false
+        end
+        if not travelTo(landPos + Vector3.new(0, 3.5, 0), zoneTravelStop) and not reachedTargetZoneEarly then
             state.rushMountUntil = nil
             return false
         end
@@ -19851,8 +19867,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             stepCombatAirSteer(hrp, hum, climbP, 3.5, nil, 999)
                             return trueDist
                         end
-                        local steerPt = safeGoal + Vector3.new(0, isDevouring and 0 or (dist3D <= 12 and 0.4 or 1.4), 0)
-                        if not ncDirect then
+                        local steerPt = safeGoal + Vector3.new(0, (isDevouring and distFlat > 62) and 16 or (isDevouring and 0 or (dist3D <= 12 and 0.4 or 1.4)), 0)
+                        if (not ncDirect) or stuck then
                             local ceilHit = (blocked or stuck) and sphereCollidable(hrp.Position + Vector3.new(0, 1.6, 0), Vector3.new(0, 18, 0), 1.15, soulNavEx) or nil
                             if soulEscPt and nowS < soulEscUntil then
                                 local holdDone = nowS >= (soulEscUntil - 0.65)
@@ -21965,12 +21981,13 @@ local function runDaytimeSoulProjBossCycle()
             statCap = (statLower == "physique") and "Physique" or "Qi"
         end
         local isPhy = (statCap == "Physique")
+        local YS_PLAZA_IDLE = Vector3.new(-25480, 526, 540)
         local spot = {
             statCap = statCap,
             toolName = isPhy and "Body Tempering" or "Qi Gathering",
             areaName = isPhy and "Hall of the Ten Courts" or "Naihe Bridge",
             pos = isPhy and Vector3.new(-25351, 532, 672) or Vector3.new(-25605, 537, 598),
-            idleRing = isPhy and Vector3.new(-25383, 532, 672) or Vector3.new(-25573, 537, 598),
+            idleRing = YS_PLAZA_IDLE,
             expectedMult = 250000000,
             multAttr = isPhy and "CurrentPhysiqueAreaMultiplier" or "CurrentQiAreaMultiplier",
             nameAttr = isPhy and "CurrentPhysiqueAreaName" or "CurrentQiAreaName",
@@ -21983,7 +22000,7 @@ local function runDaytimeSoulProjBossCycle()
                     spot.areaName = tostring(stC.areaName or stC.stationType or spot.areaName)
                     spot.toolName = tostring(stC.toolName or spot.toolName)
                     spot.expectedMult = tonumber(stC.mult) or spot.expectedMult
-                    spot.idleRing = stC.pos + Vector3.new(isPhy and -32 or 32, 0, 0)
+                    spot.idleRing = YS_PLAZA_IDLE
                     break
                 end
             end
@@ -22127,8 +22144,31 @@ local function runDaytimeSoulProjBossCycle()
     local kills, echoes = 0, 0
     local exitReason = "done"
     local bodyPos = findMySoulBodyPos() or activeSpot.pos
-    local idleRingPos = activeSpot.idleRing or (bodyPos + Vector3.new(32, 0, 0))
+    local idleRingPos = Vector3.new(-25480, 526, 540)
     local lastEchoInvoke = 0
+
+    local function avoidBodyDetour(curP, goalP)
+        if not bodyPos or not curP or not goalP then return goalP end
+        local dGoalB = (goalP - bodyPos).Magnitude
+        if dGoalB < 22 then
+            local outV = Vector3.new(goalP.X - bodyPos.X, 0, goalP.Z - bodyPos.Z)
+            if outV.Magnitude < 0.2 then outV = Vector3.new(1, 0, 0) end
+            return Vector3.new(bodyPos.X + outV.Unit.X * 26, goalP.Y, bodyPos.Z + outV.Unit.Z * 26)
+        end
+        local seg = goalP - curP
+        local sLen = seg.Magnitude
+        if sLen > 4 then
+            local t = math.clamp((bodyPos - curP):Dot(seg) / (sLen * sLen), 0, 1)
+            local closest = curP + seg * t
+            if (closest - bodyPos).Magnitude < 20 then
+                local fSeg = Vector3.new(seg.X, 0, seg.Z)
+                local side = fSeg.Magnitude > 0.2 and Vector3.new(-fSeg.Z, 0, fSeg.X).Unit or Vector3.new(1, 0, 0)
+                if (curP - bodyPos):Dot(side) < 0 then side = -side end
+                return Vector3.new(bodyPos.X + side.X * 28, math.max(curP.Y, bodyPos.Y) + 6, bodyPos.Z + side.Z * 28)
+            end
+        end
+        return goalP
+    end
 
     local function soulHpRatio()
         local _, hmS = getChar()
@@ -22204,12 +22244,7 @@ local function runDaytimeSoulProjBossCycle()
             if not hrp then break end
             local dNow = (hrp.Position - ec.pos).Magnitude
             if not snapped and dNow > 9.5 then
-                local tgtP = ec.pos
-                if bodyPos and (tgtP - bodyPos).Magnitude < 18 then
-                    local outB = Vector3.new(tgtP.X - bodyPos.X, 0, tgtP.Z - bodyPos.Z)
-                    if outB.Magnitude < 0.2 then outB = Vector3.new(-1, 0, 0) end
-                    tgtP = Vector3.new(bodyPos.X + outB.Unit.X * 18, tgtP.Y, bodyPos.Z + outB.Unit.Z * 18)
-                end
+                local tgtP = avoidBodyDetour(hrp.Position, ec.pos)
                 if state.autoFlight and (dNow > 16 or math.abs(tgtP.Y - hrp.Position.Y) > 4) then
                     if not isFlyingNow() then pcall(ensureFlight, true) end
                     if isFlyingNow() then
@@ -22383,9 +22418,10 @@ local function runDaytimeSoulProjBossCycle()
                 local distBody = bodyPos and (hrpI.Position - bodyPos).Magnitude or 40
                 local distRing = (hrpI.Position - idleRingPos).Magnitude
                 local dyRing = math.abs(idleRingPos.Y - hrpI.Position.Y)
-                if distBody < 22 or distRing > 55 then
-                    local dGoal = idleRingPos
-                    local wantFlyR = state.autoFlight and (isFlyingNow() and (distRing > 14 or dyRing > 4) or (distRing > 38 or dyRing > 8))
+                if distBody < 24 or distRing > 45 then
+                    local dGoal = avoidBodyDetour(hrpI.Position, idleRingPos)
+                    local dGoalDist = (hrpI.Position - dGoal).Magnitude
+                    local wantFlyR = state.autoFlight and (isFlyingNow() and (dGoalDist > 16 or dyRing > 5) or (dGoalDist > 48 or dyRing > 10))
                     if wantFlyR then
                         if not isFlyingNow() then pcall(ensureFlight, true) end
                         if isFlyingNow() then
