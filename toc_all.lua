@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="1a70e8e"end
+if getgenv then getgenv().__TocBuildVer="1df8e7e"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9893,9 +9893,7 @@ if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=read
 ensureSmithyState(false)end
 if echoInYS then local _,_,ysHrp=getChar()if not ysHrp or not isYellowSpringsPos(ysHrp.Position)then
 ensureYellowSpringsState(true)end
-else local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
-ensureYellowSpringsState(false)end
-if isInCaveNow()then
+else local _,_,ysHrp=getChar()if isInCaveNow()or(ysHrp and isYellowSpringsPos(ysHrp.Position))then
 ensureCaveState(false)end
 end local _,_,openHrp=getChar()if openHrp then local navExChk=buildNavExcludes()if not echoInYS and isInsideSectHall(openHrp.Position)then
 state.statusText="Soul Cultivation: Leaving Sect Hall..."travelTo(SECT_HALL_LAND,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)_,_,openHrp=getChar()end
@@ -11046,8 +11044,7 @@ if cH>=18.2 or cH<5.0 then return true end local rIn=math.max(0,(tonumber(lp:Get
 if sStage>=2 and sStage<5 and cH<echoCut and rIn<=55 and os.clock()-trainT0>=45 then return true end
 return false
 end)else local pendInYS=waitAtEcho and typeof(pendE.pos)=="Vector3"and isYellowSpringsPos(pendE.pos)if isInSmithyNow()then pcall(ensureSmithyState,false)end
-if not pendInYS then local _,_,yHrp=getChar()if yHrp and isYellowSpringsPos(yHrp.Position)then pcall(ensureYellowSpringsState,false)end
-if isInCaveNow()then pcall(ensureCaveState,false)end
+if not pendInYS then local _,_,yHrp=getChar()if isInCaveNow()or(yHrp and isYellowSpringsPos(yHrp.Position))then pcall(ensureCaveState,false)end
 end local plainPos=(waitAtEcho and typeof(pendE.pos)=="Vector3")and pendE.pos or((gS and gS.SOUL_OPEN_PLAIN)or Vector3.new(-1290,101,20))local _,hmS,hrpS=getChar()if hrpS and(hrpS.Position-plainPos).Magnitude>(waitAtEcho and 65 or 35)then
 state.statusText=waitAtEcho and "Soul-Only: Holding near Boss Echoes..."or "Soul-Only: Moving to flat open plain for Night..."pcall(travelTo,plainPos,function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or(isSoulNightWorkReady and isSoulNightWorkReady())end)else
 if isFlyingNow()then pcall(ensureFlight,false)end

@@ -382,8 +382,7 @@ if cH>=18.2 or cH<5.0 then return true end local rIn=math.max(0,(tonumber(lp:Get
 if sStage>=2 and sStage<5 and cH<echoCut and rIn<=55 and os.clock()-trainT0>=45 then return true end
 return false
 end)else local pendInYS=waitAtEcho and typeof(pendE.pos)=="Vector3"and isYellowSpringsPos(pendE.pos)if isInSmithyNow()then pcall(ensureSmithyState,false)end
-if not pendInYS then local _,_,yHrp=getChar()if yHrp and isYellowSpringsPos(yHrp.Position)then pcall(ensureYellowSpringsState,false)end
-if isInCaveNow()then pcall(ensureCaveState,false)end
+if not pendInYS then local _,_,yHrp=getChar()if isInCaveNow()or(yHrp and isYellowSpringsPos(yHrp.Position))then pcall(ensureCaveState,false)end
 end local plainPos=(waitAtEcho and typeof(pendE.pos)=="Vector3")and pendE.pos or((gS and gS.SOUL_OPEN_PLAIN)or Vector3.new(-1290,101,20))local _,hmS,hrpS=getChar()if hrpS and(hrpS.Position-plainPos).Magnitude>(waitAtEcho and 65 or 35)then
 state.statusText=waitAtEcho and "Soul-Only: Holding near Boss Echoes..."or "Soul-Only: Moving to flat open plain for Night..."pcall(travelTo,plainPos,function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or(isSoulNightWorkReady and isSoulNightWorkReady())end)else
 if isFlyingNow()then pcall(ensureFlight,false)end

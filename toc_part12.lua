@@ -519,9 +519,7 @@ if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=read
 ensureSmithyState(false)end
 if echoInYS then local _,_,ysHrp=getChar()if not ysHrp or not isYellowSpringsPos(ysHrp.Position)then
 ensureYellowSpringsState(true)end
-else local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
-ensureYellowSpringsState(false)end
-if isInCaveNow()then
+else local _,_,ysHrp=getChar()if isInCaveNow()or(ysHrp and isYellowSpringsPos(ysHrp.Position))then
 ensureCaveState(false)end
 end local _,_,openHrp=getChar()if openHrp then local navExChk=buildNavExcludes()if not echoInYS and isInsideSectHall(openHrp.Position)then
 state.statusText="Soul Cultivation: Leaving Sect Hall..."travelTo(SECT_HALL_LAND,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)_,_,openHrp=getChar()end
