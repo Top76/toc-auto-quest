@@ -3480,8 +3480,8 @@ local function closeShrinePanel()
             end
         end
         local tw = os.clock()
-        while sp.Parent and sp.Enabled and os.clock() - tw < 0.45 do
-            task.wait(0.05)
+        while sp.Parent and sp.Enabled and os.clock() - tw < 0.15 do
+            task.wait(0.03)
         end
         if sp.Parent and sp.Enabled then
             sp.Enabled = false
@@ -3680,6 +3680,7 @@ local function trySmartRespawnReturn(dest, stopCond)
     local conn = lp.CharacterAdded:Connect(function(c)
         newChar = c
     end)
+    state.lastHurtAt = os.clock()
     pcall(function() hum.Health = 0 end)
 
     local t0 = os.clock()
@@ -4772,7 +4773,7 @@ local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, st
     local ttFn = gEnv and gEnv.travelTo
     local tpFn = gEnv and gEnv.triggerPrompt
     local usePos = prompt and getPromptPos(prompt) or shrinePos
-    if usePos and (hrp.Position - usePos).Magnitude > 11 then
+    if usePos and (hrp.Position - usePos).Magnitude > 11.2 then
         if not ttFn or not ttFn(usePos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
             _, _, hrp = getChar()
             if not hrp or (hrp.Position - usePos).Magnitude > 11.5 then
@@ -4800,12 +4801,25 @@ local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, st
         if not pRef or not pRef.Enabled then
             return false, "PromptDisabled"
         end
-        if not tpFn or not tpFn(pRef, Vector3.new(0, 2, -3.5), true) then
-            return false, "PromptFailed"
+        local _, _, hrpF = getChar()
+        local pPosF = getPromptPos(pRef) or usePos
+        local fastOpened = false
+        if fireproximityprompt and hrpF and pPosF and (hrpF.Position - pPosF).Magnitude <= 11.4 and not isFlyingNow() then
+            pcall(fireproximityprompt, pRef)
+            local tf = os.clock()
+            while state.running and lp:GetAttribute("ShrinePanelOpen") ~= shrineId and os.clock() - tf < 0.55 do
+                task.wait(0.03)
+            end
+            fastOpened = (lp:GetAttribute("ShrinePanelOpen") == shrineId)
         end
-        local tw = os.clock()
-        while state.running and lp:GetAttribute("ShrinePanelOpen") ~= shrineId and os.clock() - tw < 1.2 do
-            task.wait(0.04)
+        if not fastOpened then
+            if not tpFn or not tpFn(pRef, Vector3.new(0, 2, -3.5), true) then
+                return false, "PromptFailed"
+            end
+            local tw = os.clock()
+            while state.running and lp:GetAttribute("ShrinePanelOpen") ~= shrineId and os.clock() - tw < 0.9 do
+                task.wait(0.03)
+            end
         end
         if lp:GetAttribute("ShrinePanelOpen") ~= shrineId then
             closeShrinePanel()
@@ -4813,7 +4827,11 @@ local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, st
         end
     end
     local okCall, okSrv, msg = safeInvoke(actR, 5.0, action, arg)
-    closeShrinePanel()
+    if okCall and okSrv == true and action == "Travel" then
+        task.spawn(closeShrinePanel)
+    else
+        closeShrinePanel()
+    end
     return okCall and (okSrv == true), msg
 end
 
@@ -5040,11 +5058,12 @@ local function tryShrineFastTravel(dest, stopCond)
     end
 
     local prevStatus = state.statusText
+    local warpT0 = os.clock()
     local needWait = math.max(
         0,
-        4.25 - (os.clock() - (state.lastShrineTravelAt or 0)),
-        6.35 - (os.clock() - (state.lastCharSpawnAt or 0)),
-        6.35 - (os.clock() - (state.lastHurtAt or 0))
+        4.08 - (os.clock() - (state.lastShrineTravelAt or 0)),
+        1.10 - (os.clock() - (state.lastCharSpawnAt or 0)),
+        6.10 - (os.clock() - (state.lastHurtAt or 0))
     )
     local allowWait = (wantCombo == toShrine.id) or crossRealm or (fromDist <= 40 and (curDist - toDist) >= 1200)
     if needWait > 0.15 and (not allowWait or needWait > 6.5) then
@@ -5059,7 +5078,7 @@ local function tryShrineFastTravel(dest, stopCond)
             })
         end)
     end
-    if fromDist > 11 then
+    if fromDist > 11.2 then
         state.statusText = "Heading to Shrine (" .. tostring(fromShrine.id) .. ")..."
         if not ttFn or not ttFn(fromShrine.pos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
             state.statusText = prevStatus
@@ -5067,9 +5086,9 @@ local function tryShrineFastTravel(dest, stopCond)
         end
     end
     local unlockAt = math.max(
-        (state.lastShrineTravelAt or 0) + 4.25,
-        (state.lastCharSpawnAt or 0) + 6.35,
-        (state.lastHurtAt or 0) + 6.35
+        (state.lastShrineTravelAt or 0) + 4.08,
+        (state.lastCharSpawnAt or 0) + 1.10,
+        (state.lastHurtAt or 0) + 6.10
     )
     local tpFn = gEnv and gEnv.triggerPrompt
     local preOpenTried = false
@@ -5080,7 +5099,7 @@ local function tryShrineFastTravel(dest, stopCond)
             return false
         end
         touchLoopBeat()
-        if not preOpenTried and tpFn and lp:GetAttribute("ShrinePanelOpen") ~= fromShrine.id and (unlockAt - os.clock()) >= 0.35 then
+        if not preOpenTried and lp:GetAttribute("ShrinePanelOpen") ~= fromShrine.id and (unlockAt - os.clock()) >= 0.20 then
             local _, hmPre, hrpPre = getChar()
             if hrpPre and (hrpPre.Position - fromShrine.pos).Magnitude <= 11.5 then
                 if isFlightBusyOrResidual(hmPre, hrpPre) then
@@ -5100,16 +5119,20 @@ local function tryShrineFastTravel(dest, stopCond)
                 end
                 if pPre and pPre.Parent and pPre.Enabled then
                     preOpenTried = true
-                    tpFn(pPre, Vector3.new(0, 2, -3.5), true)
+                    if fireproximityprompt and not isFlyingNow() then
+                        pcall(fireproximityprompt, pPre)
+                    elseif tpFn then
+                        tpFn(pPre, Vector3.new(0, 2, -3.5), true)
+                    end
                 end
             end
         end
         state.statusText = string.format("Fast Travel ready in %.1fs -> %s", math.max(0.1, unlockAt - os.clock()), tostring(toShrine.id))
-        task.wait(0.08)
+        task.wait(0.05)
         unlockAt = math.max(
-            (state.lastShrineTravelAt or 0) + 4.25,
-            (state.lastCharSpawnAt or 0) + 6.35,
-            (state.lastHurtAt or 0) + 6.35
+            (state.lastShrineTravelAt or 0) + 4.08,
+            (state.lastCharSpawnAt or 0) + 1.10,
+            (state.lastHurtAt or 0) + 6.10
         )
     end
     if (stopCond and stopCond()) or not state.running or not state.autoQuest then
@@ -5121,13 +5144,14 @@ local function tryShrineFastTravel(dest, stopCond)
     local okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
     if okTravel then
         state.lastShrineTravelAt = os.clock()
-        task.wait(0.15)
+        task.wait(0.05)
     elseif type(msg) == "string" and msg:lower():find("fighting", 1, true) then
-        state.lastHurtAt = os.clock()
+        state.lastHurtAt = math.max(state.lastHurtAt or 0, os.clock() - 2.0)
     end
     state.statusText = prevStatus
     diagLog("MOVE", okTravel and "WARP_OK" or "WARP_MISS", {
         warp = "Shrine", fromId = tostring(fromShrine.id), toId = tostring(toShrine.id),
+        sec = math.floor((os.clock() - warpT0) * 100) / 100,
         msg = (not okTravel and msg) and tostring(msg):sub(1, 80) or nil,
     })
     return okTravel
@@ -6815,7 +6839,7 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
             dest = pPos + offset
         end
     end
-    local actLim = math.min((tonumber(prompt.MaxActivationDistance) or 10) - 0.8, 9)
+    local actLim = math.min((tonumber(prompt.MaxActivationDistance) or 10) - 0.6, 11.2)
     local _, hum0, hrp = getChar()
     if not hrp then return false end
     if (hrp.Position - pPos).Magnitude <= actLim + 6 and isFlightBusyOrResidual(hum0, hrp) then
@@ -6834,7 +6858,7 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
         end
         if not travelTo(dest, promptStop) then
             _, _, hrp = getChar()
-            if not hrp or (hrp.Position - pPos).Magnitude > math.min((tonumber(prompt.MaxActivationDistance) or 10) - 0.4, 9.6) then
+            if not hrp or (hrp.Position - pPos).Magnitude > math.min((tonumber(prompt.MaxActivationDistance) or 10) - 0.3, 11.5) then
                 return false
             end
         end
@@ -6848,7 +6872,7 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
         _, hum1, hrp = getChar()
         if not hrp then return false end
     end
-    local maxTriggerRange = math.min((tonumber(prompt.MaxActivationDistance) or 10) - 0.3, 9.7)
+    local maxTriggerRange = math.min((tonumber(prompt.MaxActivationDistance) or 10) - 0.3, 11.5)
     if (hrp.Position - pPos).Magnitude > maxTriggerRange then
         if hum1 and hum1.Parent then
             local walkT = os.clock()
@@ -6872,15 +6896,15 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
 
     if fastRush and hum1 and hum1.Parent and hrp and hrp.Parent then
         local landT = os.clock()
-        while state.running and hum1.Parent and hum1.FloorMaterial == Enum.Material.Air and os.clock() - landT < 0.55 do
-            task.wait(0.04)
+        while state.running and hum1.Parent and hum1.FloorMaterial == Enum.Material.Air and os.clock() - landT < 0.25 do
+            task.wait(0.03)
         end
-        local closeDist = math.min(actLim, 6.2)
+        local closeDist = (prompt.RequiresLineOfSight == false) and math.min(actLim, 10.5) or math.min(actLim, 6.2)
         if (hrp.Position - pPos).Magnitude > closeDist then
             local stepT = os.clock()
-            while state.running and hrp.Parent and hum1.Parent and (hrp.Position - pPos).Magnitude > closeDist and os.clock() - stepT < 0.65 do
+            while state.running and hrp.Parent and hum1.Parent and (hrp.Position - pPos).Magnitude > closeDist and os.clock() - stepT < 0.45 do
                 hum1:MoveTo(pPos)
-                task.wait(0.05)
+                task.wait(0.04)
             end
             if hrp.Parent and hum1.Parent then hum1:MoveTo(hrp.Position) end
         end
@@ -6936,16 +6960,16 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
         fireproximityprompt(prompt)
         if holdDur > 0 then
             local tw = os.clock()
-            while not isNowTriggered() and os.clock() - tw < 0.25 do
-                task.wait(0.04)
+            while not isNowTriggered() and os.clock() - tw < 0.45 do
+                task.wait(0.03)
             end
             if not isNowTriggered() and prompt.Enabled and prompt.Parent then
                 local twS = os.clock()
-                while not shown and os.clock() - twS < 0.35 do
-                    task.wait(0.04)
+                while not shown and os.clock() - twS < 0.30 do
+                    task.wait(0.03)
                 end
                 pcall(function() prompt:InputHoldBegin() end)
-                task.wait(holdDur + 0.18)
+                task.wait(holdDur + 0.14)
                 pcall(function() prompt:InputHoldEnd() end)
             end
         end

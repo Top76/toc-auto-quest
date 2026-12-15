@@ -906,7 +906,7 @@ dest=pickClearApproachPos(pPos,3.5,wallExP,groundExP,prefDir)else local offFlat=
 dest=pickClearApproachPos(pPos,math.max(2.8,offFlat.Magnitude),wallExP,groundExP,prefDir)else
 dest=pPos+offset
 end
-end local actLim=math.min((tonumber(prompt.MaxActivationDistance)or 10)-0.8,9)local _,hum0,hrp=getChar()if not hrp then return false end
+end local actLim=math.min((tonumber(prompt.MaxActivationDistance)or 10)-0.6,11.2)local _,hum0,hrp=getChar()if not hrp then return false end
 if(hrp.Position-pPos).Magnitude<=actLim+6 and isFlightBusyOrResidual(hum0,hrp)then
 ensureFlight(false)_,hum0,hrp=getChar()if not hrp then return false end
 end
@@ -916,7 +916,7 @@ promptStop=function()if not prompt or not prompt.Parent or not prompt.Enabled th
 end
 end
 if not travelTo(dest,promptStop)then
-_,_,hrp=getChar()if not hrp or(hrp.Position-pPos).Magnitude>math.min((tonumber(prompt.MaxActivationDistance)or 10)-0.4,9.6)then
+_,_,hrp=getChar()if not hrp or(hrp.Position-pPos).Magnitude>math.min((tonumber(prompt.MaxActivationDistance)or 10)-0.3,11.5)then
 return false
 end
 end
@@ -924,7 +924,7 @@ end local _,hum1,hrp1=getChar()hrp=hrp1
 if not hrp then return false end
 if isFlightBusyOrResidual(hum1,hrp)then
 ensureFlight(false)_,hum1,hrp=getChar()if not hrp then return false end
-end local maxTriggerRange=math.min((tonumber(prompt.MaxActivationDistance)or 10)-0.3,9.7)if(hrp.Position-pPos).Magnitude>maxTriggerRange then
+end local maxTriggerRange=math.min((tonumber(prompt.MaxActivationDistance)or 10)-0.3,11.5)if(hrp.Position-pPos).Magnitude>maxTriggerRange then
 if hum1 and hum1.Parent then local walkT=os.clock()while state.running and hrp and hrp.Parent and hum1 and hum1.Parent
 and(hrp.Position-pPos).Magnitude>actLim and os.clock()-walkT<1.4 do
 hum1:MoveTo(dest)task.wait(0.05)end
@@ -937,9 +937,9 @@ _,hum1,hrp=getChar()if not hrp or(hrp.Position-pPos).Magnitude>maxTriggerRange t
 end
 end
 if isFlyingNow()then return false end
-if fastRush and hum1 and hum1.Parent and hrp and hrp.Parent then local landT=os.clock()while state.running and hum1.Parent and hum1.FloorMaterial==Enum.Material.Air and os.clock()-landT<0.55 do
-task.wait(0.04)end local closeDist=math.min(actLim,6.2)if(hrp.Position-pPos).Magnitude>closeDist then local stepT=os.clock()while state.running and hrp.Parent and hum1.Parent and(hrp.Position-pPos).Magnitude>closeDist and os.clock()-stepT<0.65 do
-hum1:MoveTo(pPos)task.wait(0.05)end
+if fastRush and hum1 and hum1.Parent and hrp and hrp.Parent then local landT=os.clock()while state.running and hum1.Parent and hum1.FloorMaterial==Enum.Material.Air and os.clock()-landT<0.25 do
+task.wait(0.03)end local closeDist=(prompt.RequiresLineOfSight==false)and math.min(actLim,10.5)or math.min(actLim,6.2)if(hrp.Position-pPos).Magnitude>closeDist then local stepT=os.clock()while state.running and hrp.Parent and hum1.Parent and(hrp.Position-pPos).Magnitude>closeDist and os.clock()-stepT<0.45 do
+hum1:MoveTo(pPos)task.wait(0.04)end
 if hrp.Parent and hum1.Parent then hum1:MoveTo(hrp.Position)end
 end
 end local shown=false local c=ProximityPromptService.PromptShown:Connect(function(p)if p==prompt then shown=true end
@@ -960,11 +960,11 @@ task.wait(0.04)end
 if prompt.Enabled and prompt.Parent then
 pcall(function()prompt:InputHoldBegin()end)task.wait(holdDur+0.15)pcall(function()prompt:InputHoldEnd()end)end
 else
-fireproximityprompt(prompt)if holdDur>0 then local tw=os.clock()while not isNowTriggered()and os.clock()-tw<0.25 do
-task.wait(0.04)end
-if not isNowTriggered()and prompt.Enabled and prompt.Parent then local twS=os.clock()while not shown and os.clock()-twS<0.35 do
-task.wait(0.04)end
-pcall(function()prompt:InputHoldBegin()end)task.wait(holdDur+0.18)pcall(function()prompt:InputHoldEnd()end)end
+fireproximityprompt(prompt)if holdDur>0 then local tw=os.clock()while not isNowTriggered()and os.clock()-tw<0.45 do
+task.wait(0.03)end
+if not isNowTriggered()and prompt.Enabled and prompt.Parent then local twS=os.clock()while not shown and os.clock()-twS<0.30 do
+task.wait(0.03)end
+pcall(function()prompt:InputHoldBegin()end)task.wait(holdDur+0.14)pcall(function()prompt:InputHoldEnd()end)end
 end
 end
 c:Disconnect()if verifyFn then local vt=os.clock()while not verifyFn()and os.clock()-vt<0.65 do

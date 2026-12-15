@@ -8,8 +8,8 @@ local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp
 pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
 if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
 pcall(function()closeAll:Fire("__CloseShrine__")end)end
-end local tw=os.clock()while sp.Parent and sp.Enabled and os.clock()-tw<0.45 do
-task.wait(0.05)end
+end local tw=os.clock()while sp.Parent and sp.Enabled and os.clock()-tw<0.15 do
+task.wait(0.03)end
 if sp.Parent and sp.Enabled then
 sp.Enabled=false local mainF=sp:FindFirstChild("Main")if mainF and mainF:IsA("GuiObject")then mainF.Visible=false end
 end local mb=game:GetService("Lighting"):FindFirstChild("MenuBlur")if mb and mb:GetAttribute("MenuOwner")=="ShrinePanel"then
@@ -128,7 +128,7 @@ if stopCond and stopCond()then return false end local prevStatus=state.statusTex
 state.respawnTeleporting=true
 state.lastSmartRespawnAt=os.clock()state.statusText=comboTargetId
 and string.format("Smart Respawn -> %s -> %s",tostring(spawnId),tostring(comboTargetId))or string.format("Smart Respawn -> %s (-%.0f studs)",tostring(spawnId),curDist-spawnDist)local newChar,newHrp,newHum=nil,nil,nil local conn=lp.CharacterAdded:Connect(function(c)newChar=c
-end)pcall(function()hum.Health=0 end)local t0=os.clock()while state.running and os.clock()-t0<12 do
+end)state.lastHurtAt=os.clock()pcall(function()hum.Health=0 end)local t0=os.clock()while state.running and os.clock()-t0<12 do
 touchLoopBeat()if newChar and newChar.Parent then
 newHrp=newChar:FindFirstChild("HumanoidRootPart")newHum=newChar:FindFirstChildOfClass("Humanoid")if newHrp and newHum and newHum.Health>0 then
 break
@@ -645,7 +645,7 @@ return nil
 end
 local function invokeShrineActionAt(shrineId,shrinePos,prompt,action,arg,stopCond)local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false,"NoShrineAction"end local _,_,hrp=getChar()if not hrp then return false,"NoChar"end local gEnv=getgenv and getgenv().__TocEnv
  local ttFn=gEnv and gEnv.travelTo local tpFn=gEnv and gEnv.triggerPrompt local usePos=prompt and getPromptPos(prompt)or shrinePos
-if usePos and(hrp.Position-usePos).Magnitude>11 then
+if usePos and(hrp.Position-usePos).Magnitude>11.2 then
 if not ttFn or not ttFn(usePos+Vector3.new(0,1.5,-3),stopCond,false,true)then
 _,_,hrp=getChar()if not hrp or(hrp.Position-usePos).Magnitude>11.5 then
 return false,"TooFar"end
@@ -662,13 +662,23 @@ end
 end
 if lp:GetAttribute("ShrinePanelOpen")~=shrineId then
 if not pRef or not pRef.Enabled then
-return false,"PromptDisabled"end
+return false,"PromptDisabled"end local _,_,hrpF=getChar()
+ local pPosF=getPromptPos(pRef)or usePos local fastOpened=false
+if fireproximityprompt and hrpF and pPosF and(hrpF.Position-pPosF).Magnitude<=11.4 and not isFlyingNow()then
+pcall(fireproximityprompt,pRef)local tf=os.clock()while state.running and lp:GetAttribute("ShrinePanelOpen")~=shrineId and os.clock()-tf<0.55 do
+task.wait(0.03)end
+fastOpened=(lp:GetAttribute("ShrinePanelOpen")==shrineId)end
+if not fastOpened then
 if not tpFn or not tpFn(pRef,Vector3.new(0,2,-3.5),true)then
-return false,"PromptFailed"end local tw=os.clock()while state.running and lp:GetAttribute("ShrinePanelOpen")~=shrineId and os.clock()-tw<1.2 do
-task.wait(0.04)end
+return false,"PromptFailed"end local tw=os.clock()while state.running and lp:GetAttribute("ShrinePanelOpen")~=shrineId and os.clock()-tw<0.9 do
+task.wait(0.03)end
+end
 if lp:GetAttribute("ShrinePanelOpen")~=shrineId then
 closeShrinePanel()return false,"PanelNotOpen"end
-end local okCall,okSrv,msg=safeInvoke(actR,5.0,action,arg)closeShrinePanel()return okCall and(okSrv==true),msg
+end local okCall,okSrv,msg=safeInvoke(actR,5.0,action,arg)if okCall and okSrv==true and action=="Travel"then
+task.spawn(closeShrinePanel)else
+closeShrinePanel()end
+return okCall and(okSrv==true),msg
 end
 local function tryVoidTearFastTravel(dest,stopCond)if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
 if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
@@ -797,23 +807,23 @@ for _,dg in ipairs(getDangerMobs(nil))do
 if dg.rank=="SuperBoss"and(dg.pos-fromShrine.pos).Magnitude<=180 then
 return false
 end
-end local prevStatus=state.statusText local needWait=math.max(0,4.25-(os.clock()-(state.lastShrineTravelAt or 0)),6.35-(os.clock()-(state.lastCharSpawnAt or 0)),6.35-(os.clock()-(state.lastHurtAt or 0)))local allowWait=(wantCombo==toShrine.id)or crossRealm or(fromDist<=40 and(curDist-toDist)>=1200)if needWait>0.15 and(not allowWait or needWait>6.5)then
+end local prevStatus=state.statusText local warpT0=os.clock()local needWait=math.max(0,4.08-(os.clock()-(state.lastShrineTravelAt or 0)),1.10-(os.clock()-(state.lastCharSpawnAt or 0)),6.10-(os.clock()-(state.lastHurtAt or 0)))local allowWait=(wantCombo==toShrine.id)or crossRealm or(fromDist<=40 and(curDist-toDist)>=1200)if needWait>0.15 and(not allowWait or needWait>6.5)then
 return false
 end local gEnv=getgenv and getgenv().__TocEnv local ttFn=gEnv and gEnv.travelTo
 if lp:GetAttribute("Skill_FloatingSword_Active")==true then
 pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=hrp.Position,aimDirection=hrp.CFrame.LookVector,targetPosition=hrp.Position+hrp.CFrame.LookVector*10,targetInstance=nil,})end)end
-if fromDist>11 then
+if fromDist>11.2 then
 state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."if not ttFn or not ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)then
 state.statusText=prevStatus
 return false
 end
-end local unlockAt=math.max((state.lastShrineTravelAt or 0)+4.25,(state.lastCharSpawnAt or 0)+6.35,(state.lastHurtAt or 0)+6.35)local tpFn=gEnv and gEnv.triggerPrompt local preOpenTried=false
+end local unlockAt=math.max((state.lastShrineTravelAt or 0)+4.08,(state.lastCharSpawnAt or 0)+1.10,(state.lastHurtAt or 0)+6.10)local tpFn=gEnv and gEnv.triggerPrompt local preOpenTried=false
 while state.running and state.autoQuest and os.clock()<unlockAt do
 if(stopCond and stopCond())or isInTrialOrBreakthrough()or lp:GetAttribute("DangerKind")~=nil or lp:GetAttribute("InCombat")==true then
 closeShrinePanel()state.statusText=prevStatus
 return false
 end
-touchLoopBeat()if not preOpenTried and tpFn and lp:GetAttribute("ShrinePanelOpen")~=fromShrine.id and(unlockAt-os.clock())>=0.35 then local _,hmPre,hrpPre=getChar()if hrpPre and(hrpPre.Position-fromShrine.pos).Magnitude<=11.5 then
+touchLoopBeat()if not preOpenTried and lp:GetAttribute("ShrinePanelOpen")~=fromShrine.id and(unlockAt-os.clock())>=0.20 then local _,hmPre,hrpPre=getChar()if hrpPre and(hrpPre.Position-fromShrine.pos).Magnitude<=11.5 then
 if isFlightBusyOrResidual(hmPre,hrpPre)then
 ensureFlight(false)end local pPre=fromShrine.prompt
 if(not pPre or not pPre.Parent)then local folder=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("SpawnShrines")if folder then
@@ -826,19 +836,22 @@ end
 end
 if pPre and pPre.Parent and pPre.Enabled then
 preOpenTried=true
+if fireproximityprompt and not isFlyingNow()then
+pcall(fireproximityprompt,pPre)elseif tpFn then
 tpFn(pPre,Vector3.new(0,2,-3.5),true)end
 end
 end
-state.statusText=string.format("Fast Travel ready in %.1fs -> %s",math.max(0.1,unlockAt-os.clock()),tostring(toShrine.id))task.wait(0.08)unlockAt=math.max((state.lastShrineTravelAt or 0)+4.25,(state.lastCharSpawnAt or 0)+6.35,(state.lastHurtAt or 0)+6.35)end
+end
+state.statusText=string.format("Fast Travel ready in %.1fs -> %s",math.max(0.1,unlockAt-os.clock()),tostring(toShrine.id))task.wait(0.05)unlockAt=math.max((state.lastShrineTravelAt or 0)+4.08,(state.lastCharSpawnAt or 0)+1.10,(state.lastHurtAt or 0)+6.10)end
 if(stopCond and stopCond())or not state.running or not state.autoQuest then
 closeShrinePanel()state.statusText=prevStatus
 return false
 end
 state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)if okTravel then
-state.lastShrineTravelAt=os.clock()task.wait(0.15)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
-state.lastHurtAt=os.clock()end
+state.lastShrineTravelAt=os.clock()task.wait(0.05)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
+state.lastHurtAt=math.max(state.lastHurtAt or 0,os.clock()-2.0)end
 state.statusText=prevStatus
-diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
+diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
 end
 local function findEscapePoint(pos,goalPos,wallExclude,groundExclude,inCave,wantAir,char)local bestPt,bestScore=nil,-math.huge local goalFlat=goalPos and Vector3.new(goalPos.X-pos.X,0,goalPos.Z-pos.Z)local goalDir=(goalFlat and goalFlat.Magnitude>0.5)and goalFlat.Unit or Vector3.new(1,0,0)local yOffs=wantAir and{0,12,24,-8}or(inCave and{0,6,-4}or{0,8,-4})
  local cardDirs={Vector3.new(5.5,0,0),Vector3.new(-5.5,0,0),Vector3.new(0,0,5.5),Vector3.new(0,0,-5.5)}for _,rad in ipairs({10,18,30})do
