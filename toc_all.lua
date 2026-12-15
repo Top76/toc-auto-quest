@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="b2765fe"end
+if getgenv then getgenv().__TocBuildVer="7f396a1"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9698,24 +9698,43 @@ end
 return nil
 end
 do local soulNcSaved={}local soulNcOn=false
-table.insert(state.conns,RunService.Stepped:Connect(function()local wantNc=state.running and state.soulNoclipSnap==true and lp:GetAttribute("SoulProjected")==true local c=lp.Character
-if wantNc and c then
+table.insert(state.conns,RunService.Stepped:Connect(function()local isProj=state.running and lp:GetAttribute("SoulProjected")==true local c=lp.Character
+if not(isProj and c)then
+if soulNcOn then
+soulNcOn=false
+for p,orig in pairs(soulNcSaved)do
+if p and p.Parent then pcall(function()p.CanCollide=orig end)end
+end
+soulNcSaved={}end
+return
+end local nowStepped=os.clock()local wantNc=(state.soulNoclipSnap==true)and((isFlyingNow()and nowStepped<(state._soulSmartPhaseUntil or 0))or nowStepped<(state._soulSnapPhaseUntil or 0))if wantNc then
 soulNcOn=true
 for _,p in ipairs(c:GetDescendants())do
 if p:IsA("BasePart")then
 if soulNcSaved[p]==nil then soulNcSaved[p]=p.CanCollide end
 if p.CanCollide then p.CanCollide=false end
 end
-end local hrpN=c:FindFirstChild("HumanoidRootPart")if hrpN then
-if hrpN.Position.Y<12 then local vel=hrpN.AssemblyLinearVelocity
-hrpN.CFrame=CFrame.new(hrpN.Position.X,42,hrpN.Position.Z)hrpN.AssemblyLinearVelocity=Vector3.new(vel.X,math.max(0,vel.Y),vel.Z)end
 end
 elseif soulNcOn then
 soulNcOn=false
 for p,orig in pairs(soulNcSaved)do
 if p and p.Parent then pcall(function()p.CanCollide=orig end)end
 end
-soulNcSaved={}end
+soulNcSaved={}local rStop=c:FindFirstChild("HumanoidRootPart")if rStop then local vStop=rStop.AssemblyLinearVelocity
+if vStop.Y<0 then rStop.AssemblyLinearVelocity=Vector3.new(vStop.X,0,vStop.Z)end
+end
+end local hrpN=c:FindFirstChild("HumanoidRootPart")if hrpN then local pN=hrpN.Position local safeY=nil
+if isYellowSpringsPos(pN)then
+if pN.Y<508 then safeY=532 end
+elseif isCavePos(pN)then
+if pN.Y<475 then safeY=515 end
+elseif pN.Y<12 then
+safeY=42
+end
+if safeY then local vel=hrpN.AssemblyLinearVelocity local rotN=hrpN.CFrame-hrpN.CFrame.Position
+hrpN.CFrame=CFrame.new(pN.X,safeY,pN.Z)*rotN
+hrpN.AssemblyLinearVelocity=Vector3.new(vel.X,math.max(0,vel.Y),vel.Z)end
+end
 end))end
 local function trySoulShortSnap(targetPos,bodyPos,allowNearBody,snapMaxDist)if state.soulNoclipSnap~=true or lp:GetAttribute("SoulProjected")~=true or typeof(targetPos)~="Vector3"then return false end local nowS=os.clock()if nowS<(state._soulSnapBackoffUntil or 0)or nowS<(state._soulSnapNextAt or 0)then return false end local _,_,hrp=getChar()if not hrp then return false end local prevSnap=state._soulLastSnap
 if prevSnap and(nowS-prevSnap.at)<=0.85 and(nowS-prevSnap.at)>=0.08 then
@@ -9732,9 +9751,8 @@ end
 end local maxD=snapMaxDist or 60 local dist=(targetPos-hrp.Position).Magnitude
 if dist>maxD or dist<2.0 then return false end
 if not allowNearBody and bodyPos and(targetPos-bodyPos).Magnitude<20 then return false end local landY=targetPos.Y
-if not allowNearBody then local exS=buildNavExcludes()local fl=rayFloor(targetPos+Vector3.new(0,8,0),-20,exS)if fl and fl.Material~=Enum.Material.Water and landY<fl.Position.Y+2.6 then
-landY=fl.Position.Y+2.6
-end
+ local exS=buildNavExcludes()local fl=rayFloor(targetPos+Vector3.new(0,10,0),-28,exS)if fl and fl.Material~=Enum.Material.Water and landY<fl.Position.Y+3.0 then
+landY=fl.Position.Y+3.0
 end local destP=Vector3.new(targetPos.X,landY,targetPos.Z)local fromP=hrp.Position
 for _,vPos in ipairs(getSectGateVeils())do local hD=Vector2.new(destP.X-vPos.X,destP.Z-vPos.Z).Magnitude
 if hD<24 and destP.Y>=vPos.Y-14 and destP.Y<vPos.Y+26 then
@@ -9745,7 +9763,8 @@ return false
 end
 end
 end
-end local rot=hrp.CFrame-hrp.CFrame.Position
+end
+state._soulSnapPhaseUntil=nowS+0.10 local rot=hrp.CFrame-hrp.CFrame.Position
 hrp.AssemblyLinearVelocity=Vector3.zero
 hrp.CFrame=CFrame.new(destP)*rot
 state._soulSnapNextAt=nowS+0.16
@@ -9980,7 +9999,10 @@ navGoal=Vector3.new(pH.X+(goalPos.X-pH.X)*0.25,math.max(goalPos.Y,190),pH.Z+(goa
 if(hrp.Position-soulLastPos).Magnitude>=2.2 or(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22)then
 soulLastPos=hrp.Position
 soulStillAt=nowS
-end local stuckSec=(dist3D>6 and not(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22))and(nowS-soulStillAt)or 0 local stuck=stuckSec>=0.85 local blocked=(not ncDirect)and dist3D>5.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,30),1.3,soulNavEx)if stuck and(nowS-lastStuckLogAt>=2.5)then
+end local stuckSec=(dist3D>6 and not(isGuiding and anchorPos and(hrp.Position-anchorPos).Magnitude<=22))and(nowS-soulStillAt)or 0 local stuck=stuckSec>=0.85 local blocked=dist3D>5.5 and sphereCollidable(hrp.Position+Vector3.new(0,2.0,0),dv.Unit*math.min(dist3D,30),1.3,soulNavEx)if ncDirect and isFlyingNow()and(blocked or stuck)then
+state._soulSmartPhaseUntil=nowS+1.1
+end
+if stuck and(nowS-lastStuckLogAt>=2.5)then
 lastStuckLogAt=nowS local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor(dist3D),target=safeGoal,blocked=blocked,status=tostring(state.statusText or "Soul stuck"),})end
@@ -10733,7 +10755,10 @@ else
 nearBodySince=nil
 end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
-stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local ncRet=(state.soulNoclipSnap==true)local blocked=(not ncRet)and d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck and os.clock()-lastRetStuckAt>=2.5 then
+stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local ncRet=(state.soulNoclipSnap==true)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if ncRet and isFlyingNow()and(blocked or stuck)then
+state._soulSmartPhaseUntil=os.clock()+1.1
+end
+if stuck and os.clock()-lastRetStuckAt>=2.5 then
 lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
