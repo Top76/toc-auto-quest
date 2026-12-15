@@ -3586,6 +3586,7 @@ end
 
 local function trySmartRespawnReturn(dest, stopCond)
     if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
+    if lp:GetAttribute("SoulProjected") == true then return false end
     if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() then return false end
     if not Players.CharacterAutoLoads then return false end
     if os.clock() - (state.lastSmartRespawnAt or 0) < 12 then return false end
@@ -5037,7 +5038,7 @@ end
 
 local function tryVoidTearFastTravel(dest, stopCond)
     if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
-    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
+    if lp:GetAttribute("SoulProjected") == true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
     if dest and (isFallenRiftPos(dest) or isSectBasePos(dest)) then return false end
     local _, _, _rHrp = getChar()
     if _rHrp and (isFallenRiftPos(_rHrp.Position) or isSectBasePos(_rHrp.Position)) then return false end
@@ -5264,7 +5265,7 @@ local function tryShrineFastTravel(dest, stopCond)
     local wantCombo = state.comboShrineTargetId
     state.comboShrineTargetId = nil
     if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-    if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
+    if lp:GetAttribute("SoulProjected") == true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
     if dest and (isFallenRiftPos(dest) or isSectBasePos(dest)) then return false end
     local _, _, _sHrp = getChar()
     if _sHrp and (isFallenRiftPos(_sHrp.Position) or isSectBasePos(_sHrp.Position)) then return false end
@@ -5748,7 +5749,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
         return true
     end
-    if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then
+    if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger and lp:GetAttribute("SoulProjected") ~= true then
         local vtFn = tryVoidTearFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)
         local ftFn = tryShrineFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)
         if vtFn and vtFn(dest, stopCond) then
@@ -7465,7 +7466,7 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
         state.statusText = "Heading to Yellow Springs Exit..."
         state._portalDangerBypass = true
         -- Approach open front side (+Z) of SpringsGate to avoid clipping z2.Cube pillar; retry prompt every ~3.2s instead of stalling 15s!
-        local okGate = travelTo(pPos + Vector3.new(0, 1.5, 6.5), stopCond, true)
+        local okGate = travelTo(pPos + Vector3.new(0, 1.5, 6.5), stopCond, true, true)
         local tries = 0
         if okGate then
             local function leftYSNow()
@@ -7633,7 +7634,7 @@ end
 
 local function autoSaveNearestShrine(refPos, maxDist)
     if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
-    if isInCaveNow() or isCavePos(refPos) or isInTrialOrBreakthrough() then return false end
+    if lp:GetAttribute("SoulProjected") == true or isInCaveNow() or isCavePos(refPos) or isInTrialOrBreakthrough() then return false end
     if lp:GetAttribute("ShrinesTaught") ~= true or lp:GetAttribute("TrainingType") == "RootAwakening" then return false end
     local folder = workspace.World1:FindFirstChild("SpawnShrines")
     if not folder then return false end
