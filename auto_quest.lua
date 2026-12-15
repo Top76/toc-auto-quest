@@ -16339,7 +16339,7 @@ local function runForgeUpgradeCycle(allowWhenPaused)
             end
         end
     end
-    local needsSalvage = state.autoSalvageTrash and type(snap.items) == "table" and (#snap.items >= 28 or hasObsoleteSalvage)
+    local needsSalvage = hasObsoleteSalvage
     local function buildSmartRefinePlan(curSnap, curMats)
         local plan = {}
         if not state.autoBiSForge or (tonumber(curMats.TemperingStone) or 0) <= 0 or type(curSnap and curSnap.items) ~= "table" then
@@ -16466,7 +16466,7 @@ local function runForgeUpgradeCycle(allowWhenPaused)
         snap = aChk or snap
         mats = (snap and snap.materials) or mats
 
-        if state.autoSalvageTrash and snap and snap.atAnvil == true and (#(snap.items or {}) >= 26 or hasObsoleteSalvage) then
+        if state.autoSalvageTrash and snap and snap.atAnvil == true and hasObsoleteSalvage then
             local scnt = salvageRedundantGear(snap, gradeIdxById)
             if scnt > 0 then
                 didAny = true
@@ -16556,6 +16556,7 @@ local function runForgeUpgradeCycle(allowWhenPaused)
         end
     end
     ensureSmithyState(false)
+    state.lastForgeCheck = os.clock()
     getUpdate1Snapshot(true)
     if allowWhenPaused then state._manualU1Task = nil end
     return didAny
@@ -16944,6 +16945,7 @@ local function ensurePathWeaponReady(pathId)
         end
     end
     ensureSmithyState(false)
+    state.lastForgeCheck = os.clock()
     getUpdate1Snapshot(true)
     return owned ~= nil and lp:GetAttribute("WeaponKind") == kind
 end

@@ -8353,7 +8353,7 @@ break
 end
 end
 end
-end local needsSalvage=state.autoSalvageTrash and type(snap.items)=="table"and(#snap.items>=28 or hasObsoleteSalvage)local function buildSmartRefinePlan(curSnap,curMats)local plan={}if not state.autoBiSForge or(tonumber(curMats.TemperingStone)or 0)<=0 or type(curSnap and curSnap.items)~="table"then
+end local needsSalvage=hasObsoleteSalvage local function buildSmartRefinePlan(curSnap,curMats)local plan={}if not state.autoBiSForge or(tonumber(curMats.TemperingStone)or 0)<=0 or type(curSnap and curSnap.items)~="table"then
 return plan
 end local items=curSnap.items local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(curMats.TemperingStone)or 0 local setCfg=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}local bestBySet={}local coreAllAt6,coreAllAt10=true,true
 for _,setKey in ipairs(BIS_SET_ORDER)do
@@ -8416,7 +8416,7 @@ travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))local aChk=refreshForgeSnap()if
 aChk=refreshForgeSnap()end
 snap=aChk or snap
 mats=(snap and snap.materials)or mats
-if state.autoSalvageTrash and snap and snap.atAnvil==true and(#(snap.items or{})>=26 or hasObsoleteSalvage)then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
+if state.autoSalvageTrash and snap and snap.atAnvil==true and hasObsoleteSalvage then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
 didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gDF then pcall(gDF,"FORGE","FORGE_SALVAGE",{count=scnt,status="Salvaged "..scnt.." gear"})end
 snap=refreshForgeSnap()or snap
@@ -8470,7 +8470,7 @@ if not didAny then local gDW=getgenv and getgenv().__TocEnv and getgenv().__TocE
 if gDW then local elS=math.floor((os.clock()-smithyTripT0)*10)/10
 pcall(gDW,"PERF","WASTED_TRIP",{where="Smithy",sec=elS,status=string.format("Smithy trip (%.1fs): 0 work",elS)})end
 end
-ensureSmithyState(false)getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
+ensureSmithyState(false)state.lastForgeCheck=os.clock()getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
 return didAny
 end
 E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary,E.getUpdate1Snapshot,E.grindPathAndLaw=autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary,getUpdate1Snapshot,grindPathAndLaw
@@ -8664,7 +8664,7 @@ snap=refreshForgeSnap()or state._forgeSnap
 owned=findOwned()if owned then
 unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",owned.uid))task.wait(0.2)pcall(function()R.ForgeRequest:InvokeServer("ResyncWeapon")end)end
 end
-ensureSmithyState(false)getUpdate1Snapshot(true)return owned~=nil and lp:GetAttribute("WeaponKind")==kind
+ensureSmithyState(false)state.lastForgeCheck=os.clock()getUpdate1Snapshot(true)return owned~=nil and lp:GetAttribute("WeaponKind")==kind
 end
 local function stepSoulProjection()if not state.autoSoulProj or not R.SoulRequest or lp:GetAttribute("SoulProjectionUnlocked")~=true then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("IsFloatingMeditation")==true then return false end local training=isActivelyTraining()if not training then return false end local now=os.clock()if now-(state.lastSoulProjCheck or 0)<15 then return false end
