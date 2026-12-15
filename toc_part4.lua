@@ -9,7 +9,7 @@ local scanBestDirection,sphereCollidable,state,stepFlightControl,touchLoopBeat,t
 local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
 state.comboShrineTargetId=nil
 if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
+if lp:GetAttribute("SoulProjected")==true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
 if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_sHrp=getChar()if _sHrp and(isFallenRiftPos(_sHrp.Position)or isSectBasePos(_sHrp.Position))then return false end
 if lp:GetAttribute("ShrinesTaught")~=true then return false end local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
@@ -219,7 +219,7 @@ if(p0-dest).Magnitude<=5 then
 if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
 return true
 end
-if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
+if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger and lp:GetAttribute("SoulProjected")~=true then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
 char,hum,hrp=getChar()if not hrp then return false end
 p0=hrp.Position
 if(p0-dest).Magnitude<=5 then

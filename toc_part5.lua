@@ -201,7 +201,7 @@ task.wait(0.25)end
 end
 end
 state._portalDangerBypass=nil local _,_,hrpF=getChar()local okF=hrpF~=nil and isYellowSpringsPos(hrpF.Position)logPortalTransit("YellowSprings","enter","SpringsArch",okF,pT0,math.max(0,saTries-1),okF and "ok"or(not okArch and "travel_fail"or(pr and "fade_timeout"or "no_prompt")))return okF
-else local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true)local tries=0
+else local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true,true)local tries=0
 if okGate then local function leftYSNow()local _,_,rChk=getChar()return rChk~=nil and not isYellowSpringsPos(rChk.Position)end
 for _tryG =1,3 do
 if leftYSNow()or not state.running or not state.autoQuest then break end
@@ -286,7 +286,7 @@ logPortalTransit("NineBendsGrotto","exit","CaveArch",okC,cT0,math.max(0,exTries-
 end
 end
 local function autoSaveNearestShrine(refPos,maxDist)if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
-if isInCaveNow()or isCavePos(refPos)or isInTrialOrBreakthrough()then return false end
+if lp:GetAttribute("SoulProjected")==true or isInCaveNow()or isCavePos(refPos)or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("ShrinesTaught")~=true or lp:GetAttribute("TrainingType")=="RootAwakening"then return false end local folder=workspace.World1:FindFirstChild("SpawnShrines")if not folder then return false end local _,_,hrp=getChar()if not hrp then return false end local anchor=refPos or hrp.Position
  local bestShrine,bestPrompt,bestPos,bestId,bestDist=nil,nil,nil,nil,maxDist or math.huge
 for _,s in ipairs(folder:GetChildren())do local pr=s:FindFirstChild("SetSpawnPrompt",true)or s:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and pr.Enabled and pr.Parent then local pPos=getPromptPos(pr)if pPos then local d=(pPos-anchor).Magnitude

@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="1e1c4d9"end
+if getgenv then getgenv().__TocBuildVer="7c7d0b6"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -1665,6 +1665,7 @@ end
 end
 return spawnId,SHRINE_FALLBACK_POS[spawnId]end
 local function trySmartRespawnReturn(dest,stopCond)if not state.autoRespawnReturn or not state.running or not state.autoQuest then return false end
+if lp:GetAttribute("SoulProjected")==true then return false end
 if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()then return false end
 if not Players.CharacterAutoLoads then return false end
 if os.clock()-(state.lastSmartRespawnAt or 0)<12 then return false end
@@ -2373,7 +2374,7 @@ closeShrinePanel()end
 return okCall and(okSrv==true),msg
 end
 local function tryVoidTearFastTravel(dest,stopCond)if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
+if lp:GetAttribute("SoulProjected")==true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
 if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_rHrp=getChar()if _rHrp and(isFallenRiftPos(_rHrp.Position)or isSectBasePos(_rHrp.Position))then return false end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
@@ -2516,7 +2517,7 @@ local scanBestDirection,sphereCollidable,state,stepFlightControl,touchLoopBeat,t
 local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
 state.comboShrineTargetId=nil
 if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
-if state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
+if lp:GetAttribute("SoulProjected")==true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
 if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_sHrp=getChar()if _sHrp and(isFallenRiftPos(_sHrp.Position)or isSectBasePos(_sHrp.Position))then return false end
 if lp:GetAttribute("ShrinesTaught")~=true then return false end local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
@@ -2726,7 +2727,7 @@ if(p0-dest).Magnitude<=5 then
 if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
 return true
 end
-if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
+if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger and lp:GetAttribute("SoulProjected")~=true then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
 char,hum,hrp=getChar()if not hrp then return false end
 p0=hrp.Position
 if(p0-dest).Magnitude<=5 then
@@ -3693,7 +3694,7 @@ task.wait(0.25)end
 end
 end
 state._portalDangerBypass=nil local _,_,hrpF=getChar()local okF=hrpF~=nil and isYellowSpringsPos(hrpF.Position)logPortalTransit("YellowSprings","enter","SpringsArch",okF,pT0,math.max(0,saTries-1),okF and "ok"or(not okArch and "travel_fail"or(pr and "fade_timeout"or "no_prompt")))return okF
-else local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true)local tries=0
+else local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true,true)local tries=0
 if okGate then local function leftYSNow()local _,_,rChk=getChar()return rChk~=nil and not isYellowSpringsPos(rChk.Position)end
 for _tryG =1,3 do
 if leftYSNow()or not state.running or not state.autoQuest then break end
@@ -3778,7 +3779,7 @@ logPortalTransit("NineBendsGrotto","exit","CaveArch",okC,cT0,math.max(0,exTries-
 end
 end
 local function autoSaveNearestShrine(refPos,maxDist)if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
-if isInCaveNow()or isCavePos(refPos)or isInTrialOrBreakthrough()then return false end
+if lp:GetAttribute("SoulProjected")==true or isInCaveNow()or isCavePos(refPos)or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("ShrinesTaught")~=true or lp:GetAttribute("TrainingType")=="RootAwakening"then return false end local folder=workspace.World1:FindFirstChild("SpawnShrines")if not folder then return false end local _,_,hrp=getChar()if not hrp then return false end local anchor=refPos or hrp.Position
  local bestShrine,bestPrompt,bestPos,bestId,bestDist=nil,nil,nil,nil,maxDist or math.huge
 for _,s in ipairs(folder:GetChildren())do local pr=s:FindFirstChild("SetSpawnPrompt",true)or s:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and pr.Enabled and pr.Parent then local pPos=getPromptPos(pr)if pPos then local d=(pPos-anchor).Magnitude
