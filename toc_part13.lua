@@ -1,17 +1,45 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,HttpService,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("HttpService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,checkAndMendGear,checkMerchantForManuals,clearFlightAttrs,diagLog,diagSafeStr=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.checkAndMendGear,E.checkMerchantForManuals,E.clearFlightAttrs,E.diagLog,E.diagSafeStr
-local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,equipBestGearSet,fightMobs,findMySoulBodyPos,getBiSProgressSummary,getChar,getMobPos=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestGearSet,E.fightMobs,E.findMySoulBodyPos,E.getBiSProgressSummary,E.getChar,E.getMobPos
-local getUnlockedStations,getUpdate1Snapshot,huntOpBossDrops,isActivelyTraining,isBossSelected,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings=E.getUnlockedStations,E.getUpdate1Snapshot,E.huntOpBossDrops,E.isActivelyTraining,E.isBossSelected,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings
-local lp,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke=E.lp,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke
-local saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
-local function runSoulBreakthroughStep(soulStage,cap)local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
-if not(cap>0 and ess>=cap and soulStage<6)then return false end
+local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,ensureSmithyState,equipBestGearSet,fightMobs,findMySoulBodyPos,getBiSProgressSummary,getChar=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.ensureSmithyState,E.equipBestGearSet,E.fightMobs,E.findMySoulBodyPos,E.getBiSProgressSummary,E.getChar
+local getMobPos,getNextSoulUpgradeBuy,getUnlockedStations,getUpdate1Snapshot,huntOpBossDrops,isActivelyTraining,isBossSelected,isFallenRiftOpenNow,isFlyingNow,isInCaveNow=E.getMobPos,E.getNextSoulUpgradeBuy,E.getUnlockedStations,E.getUpdate1Snapshot,E.huntOpBossDrops,E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow
+local isInSmithyNow,isInTrialOrBreakthrough,isSoulDiveSupported,leaveStation,loadUserSettings,lp,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle=E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSoulDiveSupported,E.leaveStation,E.loadUserSettings,E.lp,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle
+local runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke,saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3=E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3
+local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local function runSoulBreakthroughStep(soulStage,cap,allowWhenPaused)local didStep=false local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
+if soulStage>=6 then
+for _ =1,8 do
+ess=tonumber(lp:GetAttribute("SoulEssence"))or ess local trId=getNextSoulUpgradeBuy(ess)if not trId then break end local uOk,uRes=safeInvoke(R.SoulCultRequest,4.5,"BuyUpgrade",trId)if uOk and(uRes==true or(type(uRes)=="table"and uRes.ok~=false))then
+didStep=true local newLv=(tonumber(lp:GetAttribute("SoulUpgrade"..trId))or 0)state.statusText=string.format("Soul Upgrade: %s (Lv %d/10)",trId,newLv)task.wait(1.15)else
+break
+end
+end
+end
+ess=tonumber(lp:GetAttribute("SoulEssence"))or ess local diveCd=tostring(lp:GetAttribute("SoulTalents")or ""):find("StillSea",1,true)and 47 or 92 local diveSrvReady=workspace:GetServerTimeNow()>=(tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0)if soulStage>=3 and isSoulDiveSupported()and(soulStage<6 or ess<cap or allowWhenPaused)and diveSrvReady and(allowWhenPaused or os.clock()>=(state._nextSoulDiveAt or 0))then
+if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
+equipBestGearSet("Soul",false)leaveStation()if isFlyingNow()then pcall(ensureFlight,false)end
+state._soulDiveSession=nil local dvT0=os.clock()local dvEss0=tonumber(lp:GetAttribute("SoulEssence"))or 0 local dOk,dRes,dMsg=safeInvoke(R.SoulCultRequest,5.5,"Dive")if dOk and(dRes==true or(type(dRes)=="table"and dRes.ok~=false))then
+didStep=true
+state._nextSoulDiveAt=os.clock()+diveCd
+state.statusText="Soul Cultivation: Diving for Bright Thoughts (40s)..."local wt=os.clock()while os.clock()-wt<44 and(state._soulDiveSession~=nil or os.clock()-wt<3.0)and state.running do
+touchLoopBeat()if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end
+task.wait(0.25)end
+diagLog("SOUL","SOUL_DIVE_END",{ok=true,sec=math.floor((os.clock()-dvT0)*10)/10,essDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or dvEss0)-dvEss0),reason="ok",})else local dvErr=diagSafeStr(dMsg~=nil and dMsg or dRes,48)if dvErr:find("Unknown",1,true)then state._soulDiveUnsupported=true end
+state._nextSoulDiveAt=os.clock()+18
+diagLog("SOUL","SOUL_DIVE_END",{ok=false,sec=math.floor((os.clock()-dvT0)*10)/10,essDelta=0,reason=dvErr~=""and dvErr or "invoke_fail",})end
+end
+ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
+if not(cap>0 and ess>=cap and soulStage<6)then return didStep end
 if soulStage==1 or soulStage==3 or soulStage==4 or soulStage==5 then local btReadyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
 if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()<btReadyAt then
 state.statusText=string.format("Soul Breakthrough: Settling (%ds)...",math.ceil(btReadyAt-workspace:GetServerTimeNow()))return false
 end
 if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
+if soulStage==5 then
+if isInSmithyNow()then pcall(ensureSmithyState,false)end
+if isInCaveNow()then pcall(ensureCaveState,false)end local _,_,btHrp=getChar()local plainP=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.SOUL_OPEN_PLAIN)or Vector3.new(-1290,101,20)if btHrp and(btHrp.Position-plainP).Magnitude>60 then
+state.statusText="Soul Breakthrough: Moving to open plain for Beast Awakening..."travelTo(plainP,function()return not state.running or not state.autoQuest end)end
+end
 if not isActivelyTraining()then local cB,hB,rB=getChar()if cB and hB and rB then
 if isFlyingNow()then pcall(ensureFlight,false)end local toolB=cB:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if toolB then
 if toolB.Parent~=cB then pcall(function()hB:EquipTool(toolB)end)end
@@ -32,8 +60,8 @@ elseif tName=="SoulFurnace"or tName=="TenCourts"then
 state.statusText=(tName=="TenCourts")and "Soul Breakthrough: Facing the Ten Courts..."or "Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+((tName=="TenCourts")and 115 or 65)while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")==tName or(state._activeSoulTrial and state._activeSoulTrial.id==tName))and os.clock()<sfEnd do
 touchLoopBeat()task.wait(0.2)end
 elseif tName=="BeastAwakening"then
-runBeastAwakeningTrial()end local stAfter=tonumber(lp:GetAttribute("SoulStage"))or soulStage
-diagLog("SOUL","SOUL_TRIAL_END",{trial=tName,fromStage=soulStage,toStage=stAfter,ok=stAfter>soulStage,sec=math.floor((os.clock()-trT0)*10)/10,reason=stAfter>soulStage and "ok"or "not_advanced",})return true
+runBeastAwakeningTrial()end local stAfter=tonumber(lp:GetAttribute("SoulStage"))or soulStage local bSt=state._lastBeastStats
+diagLog("SOUL","SOUL_TRIAL_END",{trial=tName,fromStage=soulStage,toStage=stAfter,ok=stAfter>soulStage,touches=(tName=="BeastAwakening"and bSt)and bSt.touches or nil,hits=(tName=="BeastAwakening"and bSt)and bSt.hits or nil,sec=math.floor((os.clock()-trT0)*10)/10,reason=stAfter>soulStage and "ok"or "not_advanced",})return true
 elseif bOk and bRes==false and bMsg then local bMsgS=diagSafeStr(bMsg,48)state.statusText="Soul Breakthrough: "..bMsgS
 diagLog("SOUL","SOUL_TRIAL_END",{trial="invoke",fromStage=soulStage,toStage=soulStage,ok=false,sec=math.floor((os.clock()-trT0)*10)/10,reason=bMsgS})end
 else

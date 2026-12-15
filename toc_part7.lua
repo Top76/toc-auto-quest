@@ -644,7 +644,8 @@ item=nil
 else
 state.statusText="Collecting "..(rLabel or item.tierLabel or "[Chest]")..(item.isBuried and ""or(" "..(targetModel and targetModel.Name or "")))end
 end
-if item then local targetModel=item.model or findChestModelNear(item.pos,item.path)local abortedGone=false local function stopCh()if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()then return true end
+if item then local targetModel=item.model or findChestModelNear(item.pos,item.path)local abortedGone=false local chTravelDead=os.clock()+28 local function stopCh()if os.clock()>=chTravelDead then return true end
+if not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()then return true end
 if item.isBuried then
 if targetModel~=nil and not targetModel.Parent then abortedGone=true;return true end
 return false
@@ -660,7 +661,12 @@ abortedGone=true
 return true
 end
 return false
-end local chGoal=pickClearApproachPos(item.pos,3.0)or(item.pos+Vector3.new(0,2.0,0))local trOk=travelTo(chGoal,stopCh)if abortedGone then
+end local chGoal=pickClearApproachPos(item.pos,3.2)or pickClearApproachPos(item.pos,6.2)or(item.pos+Vector3.new(0,2.0,0))local trOk=travelTo(chGoal,stopCh)if not trOk and not abortedGone then local _,_,chHrpTry=getChar()if chHrpTry and(chHrpTry.Position-item.pos).Magnitude>10 then local wideGoal=pickClearApproachPos(item.pos,6.5)if wideGoal and(wideGoal-chGoal).Magnitude>2 then
+chTravelDead=os.clock()+12
+trOk=travelTo(wideGoal,stopCh)end
+end
+end
+if abortedGone then
 logChest(false,"gone")continue
 end local _,_,curChHrp=getChar()if not trOk and(not curChHrp or(curChHrp.Position-item.pos).Magnitude>13)then
 state.chestCooldowns[item.key]=os.clock()+180

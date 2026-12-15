@@ -495,8 +495,8 @@ or state.combatBlocking or lp:GetAttribute("IsBlocking")==true)then
 return false
 end local meta=isAsync and refreshSkillMeta(false)or refreshSkillMeta(state.skillMeta==nil)local info=meta and meta.byId and meta.byId[skillId]if not info or not info.owned or info.replaced==true then return false end local baseCd=tonumber(info.cooldown)or 0
 if skillId=="QiBlast"then
-baseCd=math.max(baseCd,4.8)elseif skillId=="FloatingSword"then
-baseCd=math.max(baseCd,6.5)elseif baseCd>0 then
+baseCd=math.max(baseCd,lp:GetAttribute("Awakened_QiBlast")==true and 12.0 or 4.8)elseif skillId=="FloatingSword"then
+baseCd=math.max(baseCd,10.5)elseif baseCd>0 then
 baseCd=baseCd+0.15
 end local nowSk=os.clock()if state._skillCdUntil and nowSk<(state._skillCdUntil[skillId]or 0)then
 return false
@@ -580,7 +580,8 @@ or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState
 return
 end local flying=isFlyingNow()local groundedOk=(not flying)and(not hrp.Anchored)and(not isLegitAnchor())local myHp=hm.MaxHealth local isPathGrind=(pathFocus~=nil)local swordFocus=(pathFocus=="Sword")local targetRatio=(targetHum and targetHum.MaxHealth or 0)/math.max(1,myHp)local throttleDmg=isPathGrind and(not targetHum or targetRatio<0.05)if isPathGrind and not swordFocus and lp:GetAttribute("Skill_FloatingSword_Active")==true then
  local posStop=hrp.Position local dirStop=hrp.CFrame.LookVector
-pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
+state._fsWasActive=false
+state._fsEndedAt=os.clock()state.lastSkillUse["FloatingSword"]=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 if throttleDmg then
 if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
@@ -591,8 +592,8 @@ state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)f
 if swordFocus and inCombat and not state._manaGuardActive then local metaS=refreshSkillMeta(false)local nowS=os.clock()local fsActS=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActS then state._fsWasActive=true
 elseif state._fsWasActive then state._fsWasActive=false;state._fsEndedAt=nowS end local fsCdS=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
 if metaS and metaS.owned and metaS.owned.FloatingSword and not fsActS
-and nowS>=fsCdS and nowS-(state._fsEndedAt or 0)>=7.5
-and nowS-(state.lastSkillUse["FloatingSword"]or 0)>7.5 then
+and nowS>=fsCdS and nowS-(state._fsEndedAt or 0)>=10.5
+and nowS-(state.lastSkillUse["FloatingSword"]or 0)>10.5 then
 castSkillFast("FloatingSword",hrp.Position)end
 end
 return
@@ -828,12 +829,16 @@ end
 end
 end
 local function stopCombatBuffs()state.activeFightMob=nil
-setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
+setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if state._manaGuardActive then local durM=math.floor((os.clock()-(state._manaGuardAt or os.clock()))*10)/10
+state._manaGuardActive=false local qiEnS=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("CurrentQiEnergy")local maxQiS=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local qiPctS=(qiEnS and maxQiS and maxQiS.Value>0)and math.floor(100*qiEnS.Value/maxQiS.Value)or 100 local gDM=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDM then pcall(gDM,"SKILL","MANA_GUARD",{on=false,qiPct=qiPctS,sec=durM,reason="combat_end",status="Mana Guard OFF (combat ended)"})end
+end
+if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("SoulflameDomain","Toggle")end)end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("AbsoluteZeroDomain","Toggle")end)end
 if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)state._fsWasActive=false
-state._fsEndedAt=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
+state._fsEndedAt=os.clock()state.lastSkillUse["FloatingSword"]=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 end
 local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
 E.SAFEZONE_SHRINE_POS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.maybeSaveTrainShrine=SAFEZONE_SHRINE_POS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,maybeSaveTrainShrine

@@ -436,7 +436,11 @@ local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
 if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
-if state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen")==true and os.clock()-(state.lastGhostMarketCheck or 0)>=90 then return true end
+if workspace:GetAttribute("GhostMarketOpen")~=true then
+state._gmNightCleared=false
+elseif state.autoGhostMarket and not state._gmNightCleared and os.clock()-(state.lastGhostMarketCheck or 0)>=90 then
+return true
+end
 if state.autoWinterFortune and(tonumber(lp:GetAttribute("AuspiciousSnowEndsAt"))or 0)>workspace:GetServerTimeNow()then return true end local snwFn=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
 if state.autoSoulCultivation and snwFn and snwFn()then return true end
 return false
@@ -640,9 +644,13 @@ for tok in ownStr:gmatch("[^,%s]+")do
 if tok~=""then spent+=1 end
 end
 return math.max(0,total-spent)end
-local function runGhostMarketBuyer(allowWhenPaused)if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
+local function runGhostMarketBuyer(allowWhenPaused)if workspace:GetAttribute("GhostMarketOpen")~=true then
+state._gmNightCleared=false
+if not allowWhenPaused then return false end
+end
+if(not allowWhenPaused and not state.autoGhostMarket)or not R.GhostMarketRequest or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("InFallenRift")==true then return false end
-if not allowWhenPaused and workspace:GetAttribute("GhostMarketOpen")~=true then return false end
+if not allowWhenPaused and state._gmNightCleared then return false end
 if not allowWhenPaused and os.clock()-(state.lastGhostMarketCheck or 0)<90 then return false end
 state.lastGhostMarketCheck=os.clock()local function travelToGhostStall()local w1=workspace:FindFirstChild("World1")local gmPr=nil local gmF=w1 and w1:FindFirstChild("GhostMarket")if gmF then
 gmPr=gmF:FindFirstChild("GhostMarketPrompt",true)or gmF:FindFirstChildWhichIsA("ProximityPrompt",true)end
@@ -665,8 +673,10 @@ walkedInit=true
 ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)end
 end
 end
-if not(ok and sOk and type(data)=="table")then local gDG0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local gSafe0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr
-if gDG0 then pcall(gDG0,"ECON","SHOP_STATE",{shop="GhostMarket",walked=walkedInit,bought=0,offers=0,ok=false,reason=gSafe0 and gSafe0(rMsg,48)or "get_state_fail"})end
+if not(ok and sOk and type(data)=="table")then local gDG0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local gSafe0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr local rStr0=gSafe0 and gSafe0(rMsg,48)or "get_state_fail"if rStr0:lower():find("gone",1,true)or rStr0:lower():find("closed",1,true)or rStr0:lower():find("night",1,true)then
+state._gmNightCleared=true
+end
+if gDG0 then pcall(gDG0,"ECON","SHOP_STATE",{shop="GhostMarket",walked=walkedInit,bought=0,offers=0,ok=false,reason=rStr0})end
 return false
 end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0 local gmMode=state.ghostMarketBuyMode or((state.ghostMarketAllowDemonic==false)and "Safe"or "Essentials")local boughtAny=false local boughtCnt=0 local walkedToStall=walkedInit local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,
 type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
@@ -732,6 +742,8 @@ if gDG2 then pcall(gDG2,"ECON","SHOP_STATE",{shop="GhostMarket",walked=walkedToS
 end
 if hadFailedOffer then
 state.lastGhostMarketCheck=os.clock()-65
+else
+state._gmNightCleared=true
 end
 return boughtAny
 end
@@ -841,36 +853,6 @@ if curOpens>0 and state._fallenRiftClearedOpensAt==curOpens then return false en
 end
 return true
 end
-local function leaveFallenRiftNow(allowWhenPaused)if not isInFallenRiftNow()then return true end
-leaveStation()if(os.clock()-(state.lastHurtAt or 0)<4.5)or lp:GetAttribute("DangerKind")=="Mob"then
-state.statusText="Fallen Rift: Clearing hurt-lock to leave..."local hlW=os.clock()while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()-hlW<4.8
-and((os.clock()-(state.lastHurtAt or 0)<4.3)or lp:GetAttribute("DangerKind")=="Mob")do
-touchLoopBeat()task.wait(0.2)end
-end local req=R.FallenRiftRequest or(ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request"))if req then
-pcall(safeInvoke,req,4.0,"Leave")local wtR=os.clock()while os.clock()-wtR<1.2 and isInFallenRiftNow()and state.running do
-touchLoopBeat()task.wait(0.1)end
-if not isInFallenRiftNow()then return true end
-end local exitCf=workspace:GetAttribute("FallenRiftExitCFrame")local w1=workspace:FindFirstChild("World1")local wFr=w1 and w1:FindFirstChild("FallenRift")local exitPr=wFr and wFr:FindFirstChild("LeaveRift",true)if not(exitPr and exitPr:IsA("ProximityPrompt"))and wFr then local markers=wFr:FindFirstChild("Markers")local exObj=markers and markers:FindFirstChild("Exit")exitPr=exObj and exObj:FindFirstChildWhichIsA("ProximityPrompt",true)end
- local exitPos=nil
-if exitPr and exitPr.Parent then local par=exitPr.Parent
-exitPos=par:IsA("Attachment")and par.WorldPosition or(par:IsA("BasePart")and par.Position or(par:IsA("Model")and par:GetPivot().Position or nil))end
-if not exitPos and typeof(exitCf)=="CFrame"then
-exitPos=exitCf.Position
-end
-if exitPos then
-state.statusText="Fallen Rift: Bosses dead, leaving Rift..."for attempt =1,3 do
-if not state.running or not isInFallenRiftNow()then break end
-travelTo(exitPos+Vector3.new(0,1.5,0),function()return not state.running or not isInFallenRiftNow()end,true,true)if not isInFallenRiftNow()then break end
-if not(exitPr and exitPr.Parent)and wFr then
-exitPr=wFr:FindFirstChild("LeaveRift",true)end
-if exitPr and exitPr:IsA("ProximityPrompt")then
-triggerPrompt(exitPr,function()return not isInFallenRiftNow()end)end local wtL=os.clock()while os.clock()-wtL<3.0 and isInFallenRiftNow()and state.running do
-touchLoopBeat()task.wait(0.15)end
-if not isInFallenRiftNow()then break end
-if(os.clock()-(state.lastHurtAt or 0)<4.5)then task.wait(2.2)end
-end
-end
-return not isInFallenRiftNow()end
 E.FALLEN_RIFT_CENTER,E.FALLEN_RIFT_MOBS,E.ensurePathWeaponReady,E.gatherSpiritWood,E.getFallenRiftClockInfo,E.getForgeMatDeficits,E.getUnspentSoulTalentPoints,E.hasLiveFallenRiftBoss=FALLEN_RIFT_CENTER,FALLEN_RIFT_MOBS,ensurePathWeaponReady,gatherSpiritWood,getFallenRiftClockInfo,getForgeMatDeficits,getUnspentSoulTalentPoints,hasLiveFallenRiftBoss
-E.hasUrgentUpdate1Work,E.isFallenRiftAllBossesDead,E.isFallenRiftOpenNow,E.isInFallenRiftNow,E.leaveFallenRiftNow,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer=hasUrgentUpdate1Work,isFallenRiftAllBossesDead,isFallenRiftOpenNow,isInFallenRiftNow,leaveFallenRiftNow,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer
-E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.stepSoulProjection=runSoulEchoBossHunt,runWinterFortuneCycle,stepSoulProjection
+E.hasUrgentUpdate1Work,E.isFallenRiftAllBossesDead,E.isFallenRiftOpenNow,E.isInFallenRiftNow,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulEchoBossHunt=hasUrgentUpdate1Work,isFallenRiftAllBossesDead,isFallenRiftOpenNow,isInFallenRiftNow,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulEchoBossHunt
+E.runWinterFortuneCycle,E.stepSoulProjection=runWinterFortuneCycle,stepSoulProjection
