@@ -661,7 +661,8 @@ end
 local function invokeShrineActionAt(shrineId,shrinePos,prompt,action,arg,stopCond)local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false,"NoShrineAction"end local _,_,hrp=getChar()if not hrp then return false,"NoChar"end local gEnv=getgenv and getgenv().__TocEnv
  local ttFn=gEnv and gEnv.travelTo local tpFn=gEnv and gEnv.triggerPrompt local usePos=prompt and getPromptPos(prompt)or shrinePos
 if usePos and(hrp.Position-usePos).Magnitude>11.2 then
-if not ttFn or not ttFn(usePos+Vector3.new(0,1.5,-3),stopCond,false,true)then
+state._shrineNoDash=true local okSt=ttFn and ttFn(usePos+Vector3.new(0,1.5,-3),stopCond,false,true)state._shrineNoDash=nil
+if not okSt then
 _,_,hrp=getChar()if not hrp or(hrp.Position-usePos).Magnitude>11.5 then
 return false,"TooFar"end
 end
@@ -735,7 +736,7 @@ if(dg.pos-hrp.Position).Magnitude<=140 then return false end
 end local prevStatus=state.statusText
 if isFlyingNow()then ensureFlight(false)end
 state.statusText="Void Tear Portal -> "..tostring(bestId)local startPos=hrp.Position local startLook=Vector3.new(hrp.CFrame.LookVector.X,0,hrp.CFrame.LookVector.Z)if startLook.Magnitude<0.1 then startLook=Vector3.new(0,0,-1)else startLook=startLook.Unit end local wallExV,groundExV=buildNavExcludes()local function isVoidDirClear(dVec)if rayCollidable(startPos+Vector3.new(0,2.0,0),dVec*14,wallExV)~=nil then return false end
- local flV=rayFloor(startPos+dVec*8.5+Vector3.new(0,4.0,0),-14,groundExV)return flV~=nil and math.abs(flV.Position.Y-startPos.Y)<=5.5
+ local flV=rayFloor(startPos+dVec*8.5+Vector3.new(0,5.0,0),-16,groundExV)return flV~=nil and math.abs(flV.Position.Y-startPos.Y)<=7.5
 end
 if not isVoidDirClear(startLook)then local foundOpen=false
 for deg =45,315,45 do local rad=math.rad(deg)local cand=Vector3.new(startLook.X*math.cos(rad)-startLook.Z*math.sin(rad),0,startLook.X*math.sin(rad)+startLook.Z*math.cos(rad)).Unit
@@ -775,9 +776,11 @@ end
 end
 end
 end local tgtP=portalPos or(startPos+startLook*8)local flatD=Vector2.new(hrpN.Position.X-tgtP.X,hrpN.Position.Z-tgtP.Z).Magnitude
+if tgtP.Y>hrpN.Position.Y+2.5 and flatD<=6.5 then
+pcall(function()hmN.Jump=true end)end
 if flatD>2.8 then
-hmN:MoveTo(Vector3.new(tgtP.X,hrpN.Position.Y,tgtP.Z))else
-oscStep=oscStep+1 local sign=((math.floor(oscStep/4)%2)==0)and 1 or-1 local nudge=portalFwd*(sign*2.4)hmN:MoveTo(Vector3.new(tgtP.X+nudge.X,hrpN.Position.Y,tgtP.Z+nudge.Z))end
+hmN:MoveTo(Vector3.new(tgtP.X,tgtP.Y,tgtP.Z))else
+oscStep=oscStep+1 local sign=((math.floor(oscStep/4)%2)==0)and 1 or-1 local nudge=portalFwd*(sign*2.4)hmN:MoveTo(Vector3.new(tgtP.X+nudge.X,tgtP.Y,tgtP.Z+nudge.Z))end
 task.wait(0.08)end
 if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
@@ -827,7 +830,8 @@ return false
 end local gEnv=getgenv and getgenv().__TocEnv local ttFn=gEnv and gEnv.travelTo
 if lp:GetAttribute("Skill_FloatingSword_Active")==true then
 pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=hrp.Position,aimDirection=hrp.CFrame.LookVector,targetPosition=hrp.Position+hrp.CFrame.LookVector*10,targetInstance=nil,})end)end local walkT0=os.clock()if fromDist>11.2 then
-state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."if not ttFn or not ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)then
+state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."state._shrineNoDash=true local okWalkSh=ttFn and ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)state._shrineNoDash=nil
+if not okWalkSh then
 state.statusText=prevStatus
 return false
 end

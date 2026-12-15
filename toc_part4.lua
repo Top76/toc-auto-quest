@@ -711,7 +711,7 @@ and lp:GetAttribute("IsAbsoluteZeroDomainGrowing")~=true
 and lp:GetAttribute("IsSoulflameDomainGrowing")~=true then local dashProbeLen=inCave and 42 or 40 local dashOk=not sphereCollidable(cur+Vector3.new(0,2.2,0),cachedDir*dashProbeLen,1.0,wallExclude)if dashOk and inCave then local midFl=rayFloor(cur+cachedDir*20+Vector3.new(0,12,0),-36,groundExclude)if not midFl or midFl.Position.Y<480 then
 dashOk=false
 end
-end local dashId=state.dashSkillId or "QiDash"if dashOk and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true
+end local dashId=state.dashSkillId or "QiDash"if dashOk and not state._shrineNoDash and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true
 and(dashId~="QiDash"or not isInWaterForDash(hm,root,groundExclude))then
 lastDash=now
 state.lastSkillUse[dashId]=now local lv,rv=root.CFrame.LookVector,root.CFrame.RightVector local f=cachedDir:Dot(Vector3.new(lv.X,0,lv.Z))local rt=cachedDir:Dot(Vector3.new(rv.X,0,rv.Z))local dStr=math.abs(f)>=math.abs(rt)and(f>=0 and "Forward"or "Backward")or(rt>=0 and "Right"or "Left")pcall(function()R.RequestSkill:FireServer(dashId,"Cast",{direction=dStr,lockTarget=nil,})end)end

@@ -501,7 +501,7 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 local nowR = os.clock()
                 state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, nowR)
                 state._skillCdUntil = state._skillCdUntil or {}
-                local extraCd = (sk == "FloatingSword" and 10.2) or (sk == "QiBlast" and 8.0) or 1.8
+                local extraCd = (sk == "FloatingSword" and 10.2) or (sk == "QiBlast" and 10.5) or 1.8
                 state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, nowR + extraCd)
                 if sk == "Flight" or sk == "SwordFlight" then
                     state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 3.5)
@@ -4842,7 +4842,10 @@ local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, st
     local tpFn = gEnv and gEnv.triggerPrompt
     local usePos = prompt and getPromptPos(prompt) or shrinePos
     if usePos and (hrp.Position - usePos).Magnitude > 11.2 then
-        if not ttFn or not ttFn(usePos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
+        state._shrineNoDash = true
+        local okSt = ttFn and ttFn(usePos + Vector3.new(0, 1.5, -3), stopCond, false, true)
+        state._shrineNoDash = nil
+        if not okSt then
             _, _, hrp = getChar()
             if not hrp or (hrp.Position - usePos).Magnitude > 11.5 then
                 return false, "TooFar"
@@ -4971,8 +4974,8 @@ local function tryVoidTearFastTravel(dest, stopCond)
     local wallExV, groundExV = buildNavExcludes()
     local function isVoidDirClear(dVec)
         if rayCollidable(startPos + Vector3.new(0, 2.0, 0), dVec * 14, wallExV) ~= nil then return false end
-        local flV = rayFloor(startPos + dVec * 8.5 + Vector3.new(0, 4.0, 0), -14, groundExV)
-        return flV ~= nil and math.abs(flV.Position.Y - startPos.Y) <= 5.5
+        local flV = rayFloor(startPos + dVec * 8.5 + Vector3.new(0, 5.0, 0), -16, groundExV)
+        return flV ~= nil and math.abs(flV.Position.Y - startPos.Y) <= 7.5
     end
     if not isVoidDirClear(startLook) then
         local foundOpen = false
@@ -5041,13 +5044,16 @@ local function tryVoidTearFastTravel(dest, stopCond)
         end
         local tgtP = portalPos or (startPos + startLook * 8)
         local flatD = Vector2.new(hrpN.Position.X - tgtP.X, hrpN.Position.Z - tgtP.Z).Magnitude
+        if tgtP.Y > hrpN.Position.Y + 2.5 and flatD <= 6.5 then
+            pcall(function() hmN.Jump = true end)
+        end
         if flatD > 2.8 then
-            hmN:MoveTo(Vector3.new(tgtP.X, hrpN.Position.Y, tgtP.Z))
+            hmN:MoveTo(Vector3.new(tgtP.X, tgtP.Y, tgtP.Z))
         else
             oscStep = oscStep + 1
             local sign = ((math.floor(oscStep / 4) % 2) == 0) and 1 or -1
             local nudge = portalFwd * (sign * 2.4)
-            hmN:MoveTo(Vector3.new(tgtP.X + nudge.X, hrpN.Position.Y, tgtP.Z + nudge.Z))
+            hmN:MoveTo(Vector3.new(tgtP.X + nudge.X, tgtP.Y, tgtP.Z + nudge.Z))
         end
         task.wait(0.08)
     end
@@ -5149,7 +5155,10 @@ local function tryShrineFastTravel(dest, stopCond)
     local walkT0 = os.clock()
     if fromDist > 11.2 then
         state.statusText = "Heading to Shrine (" .. tostring(fromShrine.id) .. ")..."
-        if not ttFn or not ttFn(fromShrine.pos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
+        state._shrineNoDash = true
+        local okWalkSh = ttFn and ttFn(fromShrine.pos + Vector3.new(0, 1.5, -3), stopCond, false, true)
+        state._shrineNoDash = nil
+        if not okWalkSh then
             state.statusText = prevStatus
             return false
         end
@@ -6555,7 +6564,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                         end
                     end
                     local dashId = state.dashSkillId or "QiDash"
-                    if dashOk and not state.combatBlocking and lp:GetAttribute("IsBlocking") ~= true
+                    if dashOk and not state._shrineNoDash and not state.combatBlocking and lp:GetAttribute("IsBlocking") ~= true
                         and (dashId ~= "QiDash" or not isInWaterForDash(hm, root, groundExclude)) then
                         lastDash = now
                         state.lastSkillUse[dashId] = now
@@ -13111,7 +13120,7 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                             effAoe = 24
                             effBurst = true
                         elseif sk.id == "QiBlast" then
-                            cd = math.max(cd, 10.5)
+                            cd = math.max(cd, 12.0)
                             basePwr = 2.0
                             effBurst = true
                             effFiller = false
@@ -16338,8 +16347,9 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
         local okR, r1, _, r2 = unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "Refine", it.uid, blessOn, stoneArg))
         local gDF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if not okR then
-            local errReason = (type(r1) == "table" and (r1.message or r1.reason or r1.error)) or (type(r1) == "string" and r1) or "failed"
+            local errReason = (type(r1) == "table" and (r1.message or r1.reason or r1.error or r1.outcome or r1.result)) or (type(r1) == "string" and r1) or "failed"
             if gDF then pcall(gDF, "FORGE", "FORGE_REFINE", { item = tostring(it.name or it.kind or it.uid), before = refBefore, after = curRef, bless = blessOn, jadeUsed = 0, ok = false, status = string.format("%s +%d (%s)", tostring(it.kind or it.slot), refBefore, tostring(errReason):sub(1, 28)) }) end
+            task.wait(0.35)
             break
         end
         didRefine = true
@@ -16366,7 +16376,7 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
         else
             break
         end
-        task.wait(0.22)
+        task.wait(0.35)
     end
     if didRefine then
         pcall(function() R.ForgeRequest:InvokeServer("RefineEnd") end)

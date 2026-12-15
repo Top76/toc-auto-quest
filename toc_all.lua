@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="885c98d"end
+if getgenv then getgenv().__TocBuildVer="0363d92"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -140,7 +140,7 @@ end))end
 local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillResEv:IsA("RemoteEvent")then
 table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
 if ok==false and type(msg)=="string"then local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillReject
-if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 10.2)or(sk=="QiBlast"and 8.0)or 1.8
+if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 10.2)or(sk=="QiBlast"and 10.5)or 1.8
 state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+extraCd)if sk=="Flight"or sk=="SwordFlight"then
 state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+3.5)end
 elseif sk=="AirJump"then
@@ -2258,7 +2258,8 @@ end
 local function invokeShrineActionAt(shrineId,shrinePos,prompt,action,arg,stopCond)local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false,"NoShrineAction"end local _,_,hrp=getChar()if not hrp then return false,"NoChar"end local gEnv=getgenv and getgenv().__TocEnv
  local ttFn=gEnv and gEnv.travelTo local tpFn=gEnv and gEnv.triggerPrompt local usePos=prompt and getPromptPos(prompt)or shrinePos
 if usePos and(hrp.Position-usePos).Magnitude>11.2 then
-if not ttFn or not ttFn(usePos+Vector3.new(0,1.5,-3),stopCond,false,true)then
+state._shrineNoDash=true local okSt=ttFn and ttFn(usePos+Vector3.new(0,1.5,-3),stopCond,false,true)state._shrineNoDash=nil
+if not okSt then
 _,_,hrp=getChar()if not hrp or(hrp.Position-usePos).Magnitude>11.5 then
 return false,"TooFar"end
 end
@@ -2332,7 +2333,7 @@ if(dg.pos-hrp.Position).Magnitude<=140 then return false end
 end local prevStatus=state.statusText
 if isFlyingNow()then ensureFlight(false)end
 state.statusText="Void Tear Portal -> "..tostring(bestId)local startPos=hrp.Position local startLook=Vector3.new(hrp.CFrame.LookVector.X,0,hrp.CFrame.LookVector.Z)if startLook.Magnitude<0.1 then startLook=Vector3.new(0,0,-1)else startLook=startLook.Unit end local wallExV,groundExV=buildNavExcludes()local function isVoidDirClear(dVec)if rayCollidable(startPos+Vector3.new(0,2.0,0),dVec*14,wallExV)~=nil then return false end
- local flV=rayFloor(startPos+dVec*8.5+Vector3.new(0,4.0,0),-14,groundExV)return flV~=nil and math.abs(flV.Position.Y-startPos.Y)<=5.5
+ local flV=rayFloor(startPos+dVec*8.5+Vector3.new(0,5.0,0),-16,groundExV)return flV~=nil and math.abs(flV.Position.Y-startPos.Y)<=7.5
 end
 if not isVoidDirClear(startLook)then local foundOpen=false
 for deg =45,315,45 do local rad=math.rad(deg)local cand=Vector3.new(startLook.X*math.cos(rad)-startLook.Z*math.sin(rad),0,startLook.X*math.sin(rad)+startLook.Z*math.cos(rad)).Unit
@@ -2372,9 +2373,11 @@ end
 end
 end
 end local tgtP=portalPos or(startPos+startLook*8)local flatD=Vector2.new(hrpN.Position.X-tgtP.X,hrpN.Position.Z-tgtP.Z).Magnitude
+if tgtP.Y>hrpN.Position.Y+2.5 and flatD<=6.5 then
+pcall(function()hmN.Jump=true end)end
 if flatD>2.8 then
-hmN:MoveTo(Vector3.new(tgtP.X,hrpN.Position.Y,tgtP.Z))else
-oscStep=oscStep+1 local sign=((math.floor(oscStep/4)%2)==0)and 1 or-1 local nudge=portalFwd*(sign*2.4)hmN:MoveTo(Vector3.new(tgtP.X+nudge.X,hrpN.Position.Y,tgtP.Z+nudge.Z))end
+hmN:MoveTo(Vector3.new(tgtP.X,tgtP.Y,tgtP.Z))else
+oscStep=oscStep+1 local sign=((math.floor(oscStep/4)%2)==0)and 1 or-1 local nudge=portalFwd*(sign*2.4)hmN:MoveTo(Vector3.new(tgtP.X+nudge.X,tgtP.Y,tgtP.Z+nudge.Z))end
 task.wait(0.08)end
 if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
@@ -2424,7 +2427,8 @@ return false
 end local gEnv=getgenv and getgenv().__TocEnv local ttFn=gEnv and gEnv.travelTo
 if lp:GetAttribute("Skill_FloatingSword_Active")==true then
 pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=hrp.Position,aimDirection=hrp.CFrame.LookVector,targetPosition=hrp.Position+hrp.CFrame.LookVector*10,targetInstance=nil,})end)end local walkT0=os.clock()if fromDist>11.2 then
-state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."if not ttFn or not ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)then
+state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."state._shrineNoDash=true local okWalkSh=ttFn and ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)state._shrineNoDash=nil
+if not okWalkSh then
 state.statusText=prevStatus
 return false
 end
@@ -3194,7 +3198,7 @@ and lp:GetAttribute("IsAbsoluteZeroDomainGrowing")~=true
 and lp:GetAttribute("IsSoulflameDomainGrowing")~=true then local dashProbeLen=inCave and 42 or 40 local dashOk=not sphereCollidable(cur+Vector3.new(0,2.2,0),cachedDir*dashProbeLen,1.0,wallExclude)if dashOk and inCave then local midFl=rayFloor(cur+cachedDir*20+Vector3.new(0,12,0),-36,groundExclude)if not midFl or midFl.Position.Y<480 then
 dashOk=false
 end
-end local dashId=state.dashSkillId or "QiDash"if dashOk and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true
+end local dashId=state.dashSkillId or "QiDash"if dashOk and not state._shrineNoDash and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true
 and(dashId~="QiDash"or not isInWaterForDash(hm,root,groundExclude))then
 lastDash=now
 state.lastSkillUse[dashId]=now local lv,rv=root.CFrame.LookVector,root.CFrame.RightVector local f=cachedDir:Dot(Vector3.new(lv.X,0,lv.Z))local rt=cachedDir:Dot(Vector3.new(rv.X,0,rv.Z))local dStr=math.abs(f)>=math.abs(rt)and(f>=0 and "Forward"or "Backward")or(rt>=0 and "Right"or "Left")pcall(function()R.RequestSkill:FireServer(dashId,"Cast",{direction=dStr,lockTarget=nil,})end)end
@@ -6686,7 +6690,7 @@ basePwr=4.2
 effAoe=24
 effBurst=true
 elseif sk.id=="QiBlast"then
-cd=math.max(cd,10.5)basePwr=2.0
+cd=math.max(cd,12.0)basePwr=2.0
 effBurst=true
 effFiller=false
 end
@@ -8321,8 +8325,8 @@ break
 end
 blessOn=true
 end local refBefore=curRef local jadeBefore=jade local okR,r1,_,r2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Refine",it.uid,blessOn,stoneArg))local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if not okR then local errReason=(type(r1)=="table"and(r1.message or r1.reason or r1.error))or(type(r1)=="string"and r1)or "failed"if gDF then pcall(gDF,"FORGE","FORGE_REFINE",{item=tostring(it.name or it.kind or it.uid),before=refBefore,after=curRef,bless=blessOn,jadeUsed=0,ok=false,status=string.format("%s +%d (%s)",tostring(it.kind or it.slot),refBefore,tostring(errReason):sub(1,28))})end
-break
+if not okR then local errReason=(type(r1)=="table"and(r1.message or r1.reason or r1.error or r1.outcome or r1.result))or(type(r1)=="string"and r1)or "failed"if gDF then pcall(gDF,"FORGE","FORGE_REFINE",{item=tostring(it.name or it.kind or it.uid),before=refBefore,after=curRef,bless=blessOn,jadeUsed=0,ok=false,status=string.format("%s +%d (%s)",tostring(it.kind or it.slot),refBefore,tostring(errReason):sub(1,28))})end
+task.wait(0.35)break
 end
 didRefine=true local newSnap=pickForgeSnap(r1,r2)or refreshForgeSnap()if newSnap then
 mats=newSnap.materials or mats local foundNew=nil
@@ -8335,7 +8339,7 @@ curRef=nextRef
 else
 break
 end
-task.wait(0.22)end
+task.wait(0.35)end
 if didRefine then
 pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
 return didRefine

@@ -756,7 +756,7 @@ basePwr=4.2
 effAoe=24
 effBurst=true
 elseif sk.id=="QiBlast"then
-cd=math.max(cd,10.5)basePwr=2.0
+cd=math.max(cd,12.0)basePwr=2.0
 effBurst=true
 effFiller=false
 end
