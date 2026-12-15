@@ -6324,9 +6324,9 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService=game:GetService("HttpService")
 local BOSS_DROP_DEFS,CAVE_GALLERY_POS,CHEST_TIER_DEFS,PILL_BY_ID,R,Remotes,autoOptimizeAptitude,autoOptimizeRoots,autoUpgradeMeridians,baseCombatHealth=E.BOSS_DROP_DEFS,E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.Remotes,E.autoOptimizeAptitude,E.autoOptimizeRoots,E.autoUpgradeMeridians,E.baseCombatHealth
 local canEntryBreakthrough,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,collectReadyBosses,combatResourcesReady,getBreakthroughInfoCached,getChar,getDangerMobs=E.canEntryBreakthrough,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
-local getMobPos,hasReadyMapChest,isBossSelected,isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough=E.getMobPos,E.hasReadyMapChest,E.isBossSelected,E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough
-local isInWaterForDash,isLegitAnchor,isSectBasePos,leaveStation,lp,pickFastestStatToFarm,resolvePath,safeInvoke,setCombatAirAim,state=E.isInWaterForDash,E.isLegitAnchor,E.isSectBasePos,E.leaveStation,E.lp,E.pickFastestStatToFarm,E.resolvePath,E.safeInvoke,E.setCombatAirAim,E.state
-local toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
+local getMobPos,hasReadyMapChest,isActivelyTraining,isBossSelected,isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow=E.getMobPos,E.hasReadyMapChest,E.isActivelyTraining,E.isBossSelected,E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow
+local isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor,isSectBasePos,leaveStation,lp,pickFastestStatToFarm,resolvePath,safeInvoke,setCombatAirAim=E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor,E.isSectBasePos,E.leaveStation,E.lp,E.pickFastestStatToFarm,E.resolvePath,E.safeInvoke,E.setCombatAirAim
+local state,toVec3,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough=E.state,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough
 local function refreshSkillMeta(force)local now=os.clock()if not force and state.skillMeta and(now-(state.skillMeta.at or 0)<30)then
 return state.skillMeta
 end local ok,sState=safeInvoke(R.GetSkillState,5.5)if ok and type(sState)=="table"then local byId={}for _,s in ipairs(sState.skills or{})do
@@ -6344,7 +6344,8 @@ or lp:GetAttribute("IsDharmaCharging")==true
 or lp:GetAttribute("IsGoldenBell")==true
 or lp:GetAttribute("IsSoulReaping")==true
 or lp:GetAttribute("Skill_QiankunSack_Active")==true
-or os.clock()<(state._channelBusyUntil or 0)end
+or lp:GetAttribute("CurrentTrainingStation")~=nil
+or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or lp:GetAttribute("TrainingType")=="RootAwakening"or isActivelyTraining()or os.clock()<(state._channelBusyUntil or 0)end
 local function fireSkillRemote(...)if isInSectBaseNow()then return false end local args=table.pack(...)return pcall(function()R.RequestSkill:FireServer(table.unpack(args,1,args.n))end)end
 local function isCharSkillReady(hm,hrp)return hm and hrp and hrp.Parent and hm.Health>0
 and hm:GetState()~=Enum.HumanoidStateType.Dead
@@ -6436,7 +6437,8 @@ return true
 end
 return false
 end
-local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword)local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()then
+local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword)local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()or isActivelyTraining()or lp:GetAttribute("CurrentTrainingStation")~=nil
+or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"then
 return
 end local flying=isFlyingNow()local groundedOk=(not flying)and(not hrp.Anchored)and(not isLegitAnchor())local myHp=hm.MaxHealth local isPathGrind=(pathFocus~=nil)local swordFocus=(pathFocus=="Sword")local targetRatio=(targetHum and targetHum.MaxHealth or 0)/math.max(1,myHp)local throttleDmg=isPathGrind and(not targetHum or targetRatio<0.05)if isPathGrind and not swordFocus and lp:GetAttribute("Skill_FloatingSword_Active")==true then
  local posStop=hrp.Position local dirStop=hrp.CFrame.LookVector
@@ -6444,9 +6446,9 @@ pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posS
 if throttleDmg then
 if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
-if lp:GetAttribute("Skill_SoulflameDomain_Active")==true then
+if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
-if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true then
+if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
 if swordFocus and inCombat and not state._manaGuardActive then local metaS=refreshSkillMeta(false)local nowS=os.clock()local fsActS=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActS then state._fsWasActive=true
 elseif state._fsWasActive then state._fsWasActive=false;state._fsEndedAt=nowS end local fsCdS=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
@@ -6486,9 +6488,9 @@ end
 if state._manaGuardActive then
 if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
-if lp:GetAttribute("Skill_SoulflameDomain_Active")==true then
+if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
-if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true then
+if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
 end local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
@@ -6506,7 +6508,7 @@ if not groundedOk then return end
 if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active")~=true
 and not isSkillBusyAttr()and os.clock()-(state.lastSkillUse["DharmaAvatar"]or 0)>31 then
 state.lastSkillUse["DharmaAvatar"]=os.clock()task.spawn(function()fireSkillRemote("DharmaAvatar","Start")task.wait(0.55)fireSkillRemote("DharmaAvatar","Stop")end)end local spBusy=lp:GetAttribute("Skill_SpiritualPressure_Active")==true
-or(os.clock()-(state.lastSkillUse["SpiritualPressure"]or 0)<9.5)local allowDomain=inCombat and not nearSuper and not spBusy and not state._manaGuardActive and isCharSkillReady(hm,hrp)and(not targetHum or targetRatio>=0.35)if allowDomain and owned.SoulflameDomain and lp:GetAttribute("Skill_SoulflameDomain_Active")~=true then
+or(os.clock()-(state.lastSkillUse["SpiritualPressure"]or 0)<9.5)local allowDomain=inCombat and not nearSuper and not spBusy and not state._manaGuardActive and not isSkillBusyAttr()and not isFlyingNow()and isCharSkillReady(hm,hrp)and(not targetHum or targetRatio>=0.35)if allowDomain and owned.SoulflameDomain and lp:GetAttribute("Skill_SoulflameDomain_Active")~=true then
 state.lastDomainToggleAt=os.clock()fireSkillRemote("SoulflameDomain","Toggle")end
 if allowDomain and owned.AbsoluteZeroDomain and lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")~=true then
 state.lastDomainToggleAt=os.clock()fireSkillRemote("AbsoluteZeroDomain","Toggle")end
@@ -6677,9 +6679,9 @@ end
 end
 end
 local function stopCombatBuffs()state.activeFightMob=nil
-setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if lp:GetAttribute("Skill_SoulflameDomain_Active")==true then
+setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("SoulflameDomain","Toggle")end)end
-if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true then
+if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("AbsoluteZeroDomain","Toggle")end)end
 if lp:GetAttribute("Skill_FloatingSword_Active")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 end

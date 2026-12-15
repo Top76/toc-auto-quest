@@ -12383,6 +12383,11 @@ local function isSkillBusyAttr()
         or lp:GetAttribute("IsGoldenBell") == true
         or lp:GetAttribute("IsSoulReaping") == true
         or lp:GetAttribute("Skill_QiankunSack_Active") == true
+        or lp:GetAttribute("CurrentTrainingStation") ~= nil
+        or lp:GetAttribute("TrainingState") == "Entering"
+        or lp:GetAttribute("TrainingState") == "Exiting"
+        or lp:GetAttribute("TrainingType") == "RootAwakening"
+        or isActivelyTraining()
         or os.clock() < (state._channelBusyUntil or 0)
 end
 
@@ -12562,7 +12567,9 @@ end
 
 local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFight, preferOrigSword)
     local _, hm, hrp = getChar()
-    if not hrp or not hm or hm.Health <= 0 or isInTrialOrBreakthrough() then
+    if not hrp or not hm or hm.Health <= 0 or isInTrialOrBreakthrough()
+        or isActivelyTraining() or lp:GetAttribute("CurrentTrainingStation") ~= nil
+        or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting" then
         return
     end
     local flying = isFlyingNow()
@@ -12585,11 +12592,11 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
         if lp:GetAttribute("Skill_QiStrengthening_Active") == true and not isSkillBusyAttr() then
             fireSkillRemote("QiStrengthening", "ToggleForm")
         end
-        if lp:GetAttribute("Skill_SoulflameDomain_Active") == true then
+        if lp:GetAttribute("Skill_SoulflameDomain_Active") == true and not isSkillBusyAttr() then
             state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
             fireSkillRemote("SoulflameDomain", "Toggle")
         end
-        if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true then
+        if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true and not isSkillBusyAttr() then
             state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
             fireSkillRemote("AbsoluteZeroDomain", "Toggle")
         end
@@ -12652,11 +12659,11 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
         if lp:GetAttribute("Skill_QiStrengthening_Active") == true and not isSkillBusyAttr() then
             fireSkillRemote("QiStrengthening", "ToggleForm")
         end
-        if lp:GetAttribute("Skill_SoulflameDomain_Active") == true then
+        if lp:GetAttribute("Skill_SoulflameDomain_Active") == true and not isSkillBusyAttr() then
             state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
             fireSkillRemote("SoulflameDomain", "Toggle")
         end
-        if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true then
+        if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true and not isSkillBusyAttr() then
             state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
             fireSkillRemote("AbsoluteZeroDomain", "Toggle")
         end
@@ -12696,7 +12703,7 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
     end
     local spBusy = lp:GetAttribute("Skill_SpiritualPressure_Active") == true
         or (os.clock() - (state.lastSkillUse["SpiritualPressure"] or 0) < 9.5)
-    local allowDomain = inCombat and not nearSuper and not spBusy and not state._manaGuardActive and isCharSkillReady(hm, hrp) and (not targetHum or targetRatio >= 0.35)
+    local allowDomain = inCombat and not nearSuper and not spBusy and not state._manaGuardActive and not isSkillBusyAttr() and not isFlyingNow() and isCharSkillReady(hm, hrp) and (not targetHum or targetRatio >= 0.35)
     if allowDomain and owned.SoulflameDomain and lp:GetAttribute("Skill_SoulflameDomain_Active") ~= true then
         state.lastDomainToggleAt = os.clock()
         fireSkillRemote("SoulflameDomain", "Toggle")
@@ -13023,11 +13030,11 @@ local function stopCombatBuffs()
     setCombatAirAim(nil)
     clearFlightAttrs()
     setCombatBlock(false)
-    if lp:GetAttribute("Skill_SoulflameDomain_Active") == true then
+    if lp:GetAttribute("Skill_SoulflameDomain_Active") == true and not isSkillBusyAttr() then
         state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
         pcall(function() R.RequestSkill:FireServer("SoulflameDomain", "Toggle") end)
     end
-    if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true then
+    if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true and not isSkillBusyAttr() then
         state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
         pcall(function() R.RequestSkill:FireServer("AbsoluteZeroDomain", "Toggle") end)
     end
