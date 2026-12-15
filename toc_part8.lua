@@ -302,8 +302,15 @@ landPos=resolveZoneStandPos(zoneInfo,hrpInit and hrpInit.Position,failedZoneSpot
 else local fl0=rayFloor(origPos+Vector3.new(0,40,0),-180)if fl0 and fl0.Position.Y>=origPos.Y-28 then
 landPos=fl0.Position
 end
+end local reachedTargetZoneEarly=false local zoneTravelStop=function()if stopCond and stopCond()then return true end
+if isZoneTarget then local _,_,hChk=getChar()if hChk and not isFlyingNow()and isCurrentlyInTargetZone(hChk.Position,zoneInfo,statCap)then
+reachedTargetZoneEarly=true
+return true
 end
-if not travelTo(landPos+Vector3.new(0,3.5,0),stopCond)then
+end
+return false
+end
+if not travelTo(landPos+Vector3.new(0,3.5,0),zoneTravelStop)and not reachedTargetZoneEarly then
 state.rushMountUntil=nil
 return false
 end

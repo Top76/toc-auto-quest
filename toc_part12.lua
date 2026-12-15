@@ -656,7 +656,7 @@ if not isFlyingNow()then
 ensureFlight(true)end
 if isFlyingNow()then
 if nowS<(state._flightLoopBreakUntil or 0)then local climbP=hrp.Position+Vector3.new(0,22,0)setCombatAirAim(Vector3.new(0,1,0))stepCombatAirSteer(hrp,hum,climbP,3.5,nil,999)return trueDist
-end local steerPt=safeGoal+Vector3.new(0,isDevouring and 0 or(dist3D<=12 and 0.4 or 1.4),0)if not ncDirect then local ceilHit=(blocked or stuck)and sphereCollidable(hrp.Position+Vector3.new(0,1.6,0),Vector3.new(0,18,0),1.15,soulNavEx)or nil
+end local steerPt=safeGoal+Vector3.new(0,(isDevouring and distFlat>62)and 16 or(isDevouring and 0 or(dist3D<=12 and 0.4 or 1.4)),0)if(not ncDirect)or stuck then local ceilHit=(blocked or stuck)and sphereCollidable(hrp.Position+Vector3.new(0,1.6,0),Vector3.new(0,18,0),1.15,soulNavEx)or nil
 if soulEscPt and nowS<soulEscUntil then local holdDone=nowS>=(soulEscUntil-0.65)if(hrp.Position-soulEscPt).Magnitude<=5.0 or(holdDone and not ceilHit and not blocked)then
 soulEscPt=nil
 soulEscUntil=0

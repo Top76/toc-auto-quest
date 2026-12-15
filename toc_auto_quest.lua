@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="75ac033"end
+if getgenv then getgenv().__TocBuildVer="d7fbd3d"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -345,7 +345,7 @@ local CAVE_GALLERY_POS=Vector3.new(-23572,594,68)
 local SCAN_ANGLES={-156,-132,-108,-88,-70,-54,-38,-24,-12,0,12,24,38,54,70,88,108,132,156,180}
 local function isCavePos(v)return v~=nil and v.X<-10000
 end
-local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100 and pos.Y>=450
+local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100 and pos.Y>=350
 end
 local function isSectBasePos(v)return v~=nil and v.X>22000 and v.Z>22000
 end
