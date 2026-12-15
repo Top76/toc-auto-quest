@@ -18844,17 +18844,23 @@ if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent") then
             end
         elseif kind == "echoes" and type(payload) == "table" then
             state._soulEchoMap = state._soulEchoMap or {}
+            state._soulEchoIgnore = state._soulEchoIgnore or {}
+            local nowIgn = os.clock()
             for _, rid in ipairs(payload.remove or {}) do
                 state._soulEchoMap[rid] = nil
             end
             for _, ec in ipairs(payload.add or {}) do
-                if type(ec) == "table" and ec.id ~= nil and typeof(ec.pos) == "Vector3" then
-                    state._soulEchoMap[ec.id] = { id = ec.id, pos = ec.pos, kind = ec.kind, exp = os.clock() + 580 }
+                if type(ec) == "table" and ec.id ~= nil and typeof(ec.pos) == "Vector3" and (state._soulEchoIgnore[ec.id] or 0) <= nowIgn then
+                    state._soulEchoMap[ec.id] = { id = ec.id, pos = ec.pos, kind = ec.kind, exp = nowIgn + 580 }
                 end
             end
         elseif kind == "echoHeard" and type(payload) == "table" then
             if state._soulEchoMap and payload.id ~= nil then
                 state._soulEchoMap[payload.id] = nil
+            end
+            if payload.id ~= nil then
+                state._soulEchoIgnore = state._soulEchoIgnore or {}
+                state._soulEchoIgnore[payload.id] = os.clock() + 600
             end
         elseif kind == "trial" and type(payload) == "table" then
             state._furnaceHolding = nil
@@ -19191,7 +19197,7 @@ local function returnSoulToBody(bodyPos)
                 task.wait(0.45)
             end
             local t0 = os.clock()
-            local lastP, stillAt, lastRetStuckAt = hrp.Position, t0, 0
+            local lastP, stillAt, lastRetStuckAt, nearBodySince = hrp.Position, t0, 0, nil
             while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < retTimeout do
                 touchLoopBeat()
                 _, hum, hrp = getChar()
@@ -19199,9 +19205,27 @@ local function returnSoulToBody(bodyPos)
                 bPos = findMySoulBodyPos() or bPos
                 local dv = bPos - hrp.Position
                 local d3 = dv.Magnitude
-                if d3 <= 60 and trySoulShortSnap(bPos, bPos, true, 60) then
-                    task.wait(0.15)
-                    continue
+                if d3 > 10 and d3 <= 60 then
+                    local approachP = bPos - dv.Unit * 5.5
+                    if trySoulShortSnap(approachP, bPos, true, 60) then
+                        task.wait(0.12)
+                        continue
+                    end
+                end
+                if d3 <= 6.5 then
+                    nearBodySince = nearBodySince or os.clock()
+                    if os.clock() - nearBodySince >= 2.2 then
+                        -- Re-arm ReturnRadius (ArmDistance = 5) by stepping 10 studs out, then walking cleanly back into body
+                        setCombatAirAim(nil)
+                        if isFlyingNow() then ensureFlight(false) end
+                        hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
+                        hum:MoveTo(bPos + Vector3.new(10, 0, 0))
+                        task.wait(0.55)
+                        nearBodySince = os.clock()
+                        continue
+                    end
+                else
+                    nearBodySince = nil
                 end
                 local vGap = math.abs(dv.Y)
                 if (hrp.Position - lastP).Magnitude >= 2.2 then
@@ -20042,6 +20066,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             local claimOk = eOk and (eRes == true or (type(eRes) == "table" and eRes.ok ~= false))
                             if claimOk or bestEc._tries >= 3 then
                                 state._soulEchoMap[bestEc.id] = nil
+                                state._soulEchoIgnore = state._soulEchoIgnore or {}
+                                state._soulEchoIgnore[bestEc.id] = os.clock() + (claimOk and 600 or 240)
                                 if claimOk then didAny = true end
                                 diagLog("SOUL", "SOUL_ECHO", {
                                     id = tostring(bestEc.id),
@@ -22210,6 +22236,8 @@ local function runDaytimeSoulProjBossCycle()
                 local okClaim = eOk and (eRes == true or (type(eRes) == "table" and eRes.ok ~= false))
                 if okClaim or ec._tries >= 3 then
                     state._soulEchoMap[ec.id] = nil
+                    state._soulEchoIgnore = state._soulEchoIgnore or {}
+                    state._soulEchoIgnore[ec.id] = os.clock() + (okClaim and 600 or 240)
                     local eDelta = math.max(0, (tonumber(lp:GetAttribute("SoulEssence")) or e0) - e0)
                     if okClaim then
                         echoes += 1
@@ -22354,9 +22382,11 @@ local function runDaytimeSoulProjBossCycle()
             if hmI and hrpI then
                 local distBody = bodyPos and (hrpI.Position - bodyPos).Magnitude or 40
                 local distRing = (hrpI.Position - idleRingPos).Magnitude
+                local dyRing = math.abs(idleRingPos.Y - hrpI.Position.Y)
                 if distBody < 22 or distRing > 55 then
                     local dGoal = idleRingPos
-                    if state.autoFlight and (distRing > 24 or math.abs(dGoal.Y - hrpI.Position.Y) > 5) then
+                    local wantFlyR = state.autoFlight and (isFlyingNow() and (distRing > 14 or dyRing > 4) or (distRing > 38 or dyRing > 8))
+                    if wantFlyR then
                         if not isFlyingNow() then pcall(ensureFlight, true) end
                         if isFlyingNow() then
                             local toR = (dGoal + Vector3.new(0, 2, 0)) - hrpI.Position
