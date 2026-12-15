@@ -786,5 +786,30 @@ gEnv.runFallenRiftCycle=runFallenRiftCycle
 gEnv.runSoulCultivationCycle=runSoulCultivationCycle
 end
 end
-E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.hasActiveSoulGaze,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence,E.returnSoulToBody=findMySoulBodyPos,getNextSoulUpgradeBuy,hasActiveSoulGaze,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,needsMoreSoulEssence,returnSoulToBody
-E.runFallenRiftCycle,E.runSoulCultivationCycle,E.trySoulShortSnap=runFallenRiftCycle,runSoulCultivationCycle,trySoulShortSnap
+local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
+state.replayDate=today
+state.replayCounts={}state.replayCooldowns={}end
+state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
+local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
+end
+local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
+if state.bossRecovery or isInTrialOrBreakthrough()then return false end
+syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
+return false
+end
+if(state.replayCooldowns[bossKey]or 0)>os.clock()then
+return false
+end
+if bossKey=="Yanluo"then
+if state.replayYanluo==false then return false end
+return lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("InYanluoArena")==nil
+elseif bossKey=="HeartDemon"then
+if state.replayHeartDemon==false then return false end
+if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=workspace:FindFirstChild("World1")
+ local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and lp.Stats.QiRealm.Value or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and lp.Stats.PhysiqueRealm.Value or 0
+return tNpcs~=nil and math.max(qR,pR)>=10
+end
+return false
+end
+E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.getReplayCount,E.hasActiveSoulGaze,E.isBossReplayReady,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady=findMySoulBodyPos,getNextSoulUpgradeBuy,getReplayCount,hasActiveSoulGaze,isBossReplayReady,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady
+E.needsMoreSoulEssence,E.returnSoulToBody,E.runFallenRiftCycle,E.runSoulCultivationCycle,E.syncReplayDay,E.trySoulShortSnap=needsMoreSoulEssence,returnSoulToBody,runFallenRiftCycle,runSoulCultivationCycle,syncReplayDay,trySoulShortSnap

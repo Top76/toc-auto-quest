@@ -273,12 +273,17 @@ if not R.PathRequest then return false end local okD,depthTbl=unpackRemoteOk(saf
 evo=(okE and type(evoTbl)=="table")and evoTbl or(state._pathSnap and state._pathSnap.evo),}local dTbl=state._pathSnap.depth local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and tonumber(lp.Stats.PhysiqueRealm.Value)or 0 local gates=dTbl and dTbl.gates
 state._needLooseGate=(qR==10)and not isGateCleared(gates,"LooseImmortal")state._needUndyingGate=(pR==10)and not isGateCleared(gates,"UndyingBody")state._needLawThunder=(tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<3 and(qR>=10 or state.autoPathTurbo)local didAct=false local pMod=ReplicatedStorage:FindFirstChild("Paths")local pcReq=pMod and pMod:FindFirstChild("PathConfig")local okPC,PC=pcall(function()return pcReq and require(pcReq)end)
 if okPC and type(PC)=="table"then
-for _,pDef in ipairs(PC.Paths or{})do local pid=pDef.id local curStage=tonumber(lp:GetAttribute("PathStage_"..pid))or 0 local maxStage=tonumber(PC.MaxStage)or(PC.Stages and #PC.Stages)or 6 local insight=tonumber(lp:GetAttribute("PathInsight_"..pid))or 0 local wins=tonumber(lp:GetAttribute("PathWins_"..pid))or 0 local duels=tonumber(lp:GetAttribute("PathDuels_"..pid))or 0 local realm=tonumber(lp:GetAttribute("PathRealm"))or qR
- local nxtStg=(curStage<maxStage and PC.Stages)and PC.Stages[curStage+1]or nil
-if type(nxtStg)=="table"then local needIns=(PC.stageInsight and tonumber(PC.stageInsight(curStage+1)))or tonumber(nxtStg.insight)or 99999999 local needWins=tonumber(nxtStg.victories)or 0 local needDuels=tonumber(nxtStg.duels)or 0 local needRealm=tonumber(nxtStg.realm)or 0 local needBodyR=tonumber(nxtStg.bodyRealm)or 0
+for _,pDef in ipairs(PC.Paths or{})do local pid=pDef.id local maxStage=tonumber(PC.MaxStage)or(PC.Stages and #PC.Stages)or 6
+for _stepP =1,6 do local curStage=tonumber(lp:GetAttribute("PathStage_"..pid))or 0
+if curStage>=maxStage then break end local insight=tonumber(lp:GetAttribute("PathInsight_"..pid))or 0 local wins=tonumber(lp:GetAttribute("PathWins_"..pid))or 0 local duels=tonumber(lp:GetAttribute("PathDuels_"..pid))or 0 local realm=tonumber(lp:GetAttribute("PathRealm"))or qR local nxtStg=PC.Stages and PC.Stages[curStage+1]or nil
+if type(nxtStg)~="table"then break end local needIns=(PC.stageInsight and tonumber(PC.stageInsight(curStage+1)))or tonumber(nxtStg.insight)or 99999999 local needWins=tonumber(nxtStg.victories)or 0 local needDuels=tonumber(nxtStg.duels)or 0 local needRealm=tonumber(nxtStg.realm)or 0 local needBodyR=tonumber(nxtStg.bodyRealm)or 0
 if insight>=needIns and wins>=needWins and duels>=needDuels and realm>=needRealm and pR>=needBodyR then local okB=unpackRemoteOk(safeInvoke(R.PathRequest,5.5,"Breakthrough",pid))if okB then
 didAct=true
-state.statusText=string.format("Path Stage %d: %s",curStage+1,tostring(pDef.name or pid))diagLog("PROG","PATH_UPGRADE",{target="Path:"..tostring(pid),fromLv=curStage,toLv=curStage+1,ok=true})task.wait(0.25)end
+state.statusText=string.format("Path Stage %d: %s",curStage+1,tostring(pDef.name or pid))diagLog("PROG","PATH_UPGRADE",{target="Path:"..tostring(pid),fromLv=curStage,toLv=curStage+1,ok=true})task.wait(0.25)else
+break
+end
+else
+break
 end
 end
 end

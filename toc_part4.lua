@@ -1,11 +1,11 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ProximityPromptService,RunService,VirtualInputManager=game:GetService("ProximityPromptService"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local GROTTO_NODES,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,SECT_HALL_DOOR,SECT_HALL_LAND,WORLD_CENTER,adjustTargetAvoidSectGates,buildNavExcludes=E.GROTTO_NODES,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.SECT_HALL_DOOR,E.SECT_HALL_LAND,E.WORLD_CENTER,E.adjustTargetAvoidSectGates,E.buildNavExcludes
-local clearFlightAttrs,closeShrinePanel,computeCaveWaypoints,computeGridPath,diagLog,ensureFlight,ensureSectBaseExit,ensureWaterRunning,getChar,getDangerMobs=E.clearFlightAttrs,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.diagLog,E.ensureFlight,E.ensureSectBaseExit,E.ensureWaterRunning,E.getChar,E.getDangerMobs
-local getShrineCatalog,hasFlightClearance,invokeShrineActionAt,isCavePos,isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow,isInCaveNow=E.getShrineCatalog,E.hasFlightClearance,E.invokeShrineActionAt,E.isCavePos,E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow,E.isInCaveNow
-local isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isSectBasePos,isTrappedInGeometry,isYellowSpringsPos=E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isSectBasePos,E.isTrappedInGeometry,E.isYellowSpringsPos
-local leaveStation,lp,maybeAutoCaveFlightFloatingSword,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround,scanBestDirection=E.leaveStation,E.lp,E.maybeAutoCaveFlightFloatingSword,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround,E.scanBestDirection
-local sphereCollidable,state,stepFlightControl,touchLoopBeat,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
+local clearFlightAttrs,closeShrinePanel,computeCaveWaypoints,computeGridPath,diagLog,ensureFlight,ensureSectBaseExit,ensureWaterRunning,findEscapePoint,getChar=E.clearFlightAttrs,E.closeShrinePanel,E.computeCaveWaypoints,E.computeGridPath,E.diagLog,E.ensureFlight,E.ensureSectBaseExit,E.ensureWaterRunning,E.findEscapePoint,E.getChar
+local getDangerMobs,getShrineCatalog,hasFlightClearance,invokeShrineActionAt,isCavePos,isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow=E.getDangerMobs,E.getShrineCatalog,E.hasFlightClearance,E.invokeShrineActionAt,E.isCavePos,E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow
+local isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isSectBasePos,isTrappedInGeometry=E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isSectBasePos,E.isTrappedInGeometry
+local isYellowSpringsPos,leaveStation,lp,maybeAutoCaveFlightFloatingSword,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround=E.isYellowSpringsPos,E.leaveStation,E.lp,E.maybeAutoCaveFlightFloatingSword,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround
+local scanBestDirection,sphereCollidable,state,stepFlightControl,touchLoopBeat,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.scanBestDirection,E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
 local function tryShrineFastTravel(dest,stopCond)local wantCombo=state.comboShrineTargetId
 state.comboShrineTargetId=nil
 if not state.autoFastTravel or not state.running or not state.autoQuest then return false end
@@ -102,41 +102,6 @@ state.lastHurtAt=os.clock()end
 state.statusText=prevStatus
 diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,walkSec=math.floor(walkSec*100)/100,waitSec=math.floor(waitSec*100)/100,invokeSec=math.floor(invokeSec*100)/100,retries=retryN,msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
 end
-local function findEscapePoint(pos,goalPos,wallExclude,groundExclude,inCave,wantAir,char)local bestPt,bestScore=nil,-math.huge local goalFlat=goalPos and Vector3.new(goalPos.X-pos.X,0,goalPos.Z-pos.Z)local goalDir=(goalFlat and goalFlat.Magnitude>0.5)and goalFlat.Unit or Vector3.new(1,0,0)local yOffs=wantAir and{0,12,24,-8}or(inCave and{0,6,-4}or{0,8,-4})
- local cardDirs={Vector3.new(5.5,0,0),Vector3.new(-5.5,0,0),Vector3.new(0,0,5.5),Vector3.new(0,0,-5.5)}for _,rad in ipairs({10,18,30})do
-for deg =0,315,45 do local r=math.rad(deg)local dir=Vector3.new(math.cos(r),0,math.sin(r))for _,dy in ipairs(yOffs)do local cand=pos+dir*rad+Vector3.new(0,dy,0)local testPt=cand local valid=true
-if not wantAir then local fl=rayFloor(cand+Vector3.new(0,6,0),-24,groundExclude)if not fl or(inCave and fl.Position.Y<475)then
-valid=false
-else
-testPt=Vector3.new(cand.X,fl.Position.Y+3,cand.Z)end
-elseif inCave then local ceilChk=rayCeiling(testPt,8,wallExclude)if ceilChk and(ceilChk.Position.Y-testPt.Y)<5.5 then
-valid=false
-end
-end
-if valid and isSafeToRestoreCollision(testPt,wallExclude,char)then local openSides=0
-for _,cd in ipairs(cardDirs)do
-if not rayCollidable(testPt+Vector3.new(0,0.6,0),cd,wallExclude)then
-openSides+=1
-end
-end
-if openSides>=2 then local losClear=not rayCollidable(testPt+Vector3.new(0,0.6,0),dir*4,wallExclude)local pocketPen=isNearStuckPocket(testPt)and-120 or 0 local sc=openSides*15+(openSides>=3 and 10 or 0)+(losClear and 18 or 0)+dir:Dot(goalDir)*14-rad*0.45-math.abs(dy)*0.35+pocketPen
-if sc>bestScore then
-bestScore=sc
-bestPt=testPt
-end
-end
-end
-end
-end
-if bestPt and bestScore>=40 then break end
-end
-if not bestPt and not inCave then local upHit=rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,180,0),wallExclude)local skyHit=upHit and rayFloor(Vector3.new(pos.X,upHit.Position.Y+120,pos.Z),-145,groundExclude)or nil
-if skyHit and skyHit.Position.Y>pos.Y+2 then
-bestPt=Vector3.new(pos.X,skyHit.Position.Y+3.6,pos.Z)else
-bestPt=pos+Vector3.new(0,16,0)end
-end
-return bestPt
-end
 local function analyzePhaseStrategy(cur,activeTarget,dest,wallExclude,groundExclude,inCave,flying,roofedDest,char,prefSide)local targetPt=activeTarget or dest local flatVec=Vector3.new(targetPt.X-cur.X,0,targetPt.Z-cur.Z)local flatDist=flatVec.Magnitude local goalDir=flatDist>0.1 and flatVec.Unit or Vector3.new(1,0,0)local cardDirs={Vector3.new(4.5,0,0),Vector3.new(-4.5,0,0),Vector3.new(0,0,4.5),Vector3.new(0,0,-4.5)}
  local function validateExit(pt,dirVec)local cand=pt
 if not flying then local probeTop=inCave and math.min(cur.Y+12,pt.Y+12)or(math.max(cur.Y,pt.Y)+14)local fl=rayFloor(Vector3.new(pt.X,probeTop,pt.Z),inCave and-40 or-38,groundExclude)if not fl or(fl.Normal and fl.Normal.Y<0.52)then return nil end
@@ -216,14 +181,14 @@ elseif rTr then
 _lastTrackP=rTr.Position
 end
 end
-end)local function _runTravel()local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true
-if not state.running or not state.autoQuest then return false end local wt=os.clock()while state.running and state.autoQuest and(not ProximityPromptService.Enabled)and os.clock()-wt<15 do
-task.wait(0.1)end local char,hum,hrp=getChar()if not hrp then return false end
+end)local _failReason="unknown"local function _runTravel()local keepFlyingOpt=type(opts)=="table"and opts.keepFlying==true local forceAirMount=type(opts)=="table"and opts.forceAirMount==true local noFlightOpt=type(opts)=="table"and opts.noFlight==true
+if not state.running or not state.autoQuest then _failReason="stopped";return false end local wt=os.clock()while state.running and state.autoQuest and(not ProximityPromptService.Enabled)and os.clock()-wt<15 do
+task.wait(0.1)end local char,hum,hrp=getChar()if not hrp then _failReason="no_hrp";return false end
 if state.combatBlocking or lp:GetAttribute("IsBlocking")==true or lp:GetAttribute("Skill_Block_Active")==true then
 state.combatBlocking=false
 state.combatBlockAt=0
 pcall(function()R.RequestSkill:FireServer("Block","Stop")end)end
-leaveStation()unstickAnchor(hum,hrp)if hrp.Anchored and not isFlyingNow()then return false end
+leaveStation()unstickAnchor(hum,hrp)if hrp.Anchored and not isFlyingNow()then _failReason="anchored";return false end
 if isInSectBaseNow()and not isSectBasePos(dest)then
 if not ensureSectBaseExit(stopCond)then
 state.statusText="SectBase: Unable to reach ExitVeil"return false
@@ -297,7 +262,7 @@ landDest=openLandInit
 end
 end
 end
-end local allowFlightInit=state.autoFlight and(not inCaveInit or state.autoCaveFlight)and not isInTrialOrBreakthrough()local initLandDist=(landDest~=dest)and(p0-landDest).Magnitude or initFlatDist local initFlyT=false
+end local allowFlightInit=(not noFlightOpt)and state.autoFlight and(not inCaveInit or state.autoCaveFlight)and not isInTrialOrBreakthrough()local initLandDist=(landDest~=dest)and(p0-landDest).Magnitude or initFlatDist local initFlyT=false
 if allowFlightInit then local rushingInit=state.rushMountUntil and os.clock()<state.rushMountUntil local airClimbInit=forceAirMount or(dest.Y-p0.Y>12)local elevDrop=math.abs(dest.Y-p0.Y)>25 and initFlatDist>26 local mountDist=inCaveInit and 28 or(airClimbInit and 22 or(rushingInit and 42 or(elevDrop and 46 or 58)))local dismountDist=inCaveInit and 14 or(airClimbInit and 10 or(rushingInit and 12 or 18))
 if not(inSectInit and not destInSect)and(initDist3D>mountDist or initLandDist>mountDist or airClimbInit)and(initLandDist>dismountDist or airClimbInit)and hasFlightClearance(p0,wallExclude,inCaveInit,groundExclude)then
 initFlyT=true
@@ -504,14 +469,15 @@ cam.CFrame=CFrame.lookAt(cp,cp+steerAim)end
 end
 end
 end)conn=RunService.Heartbeat:Connect(function(dt)if travelClosed or done or not state.running or not state.autoQuest or state.loopGen~=myLoopGen then
+if not done then _failReason=travelClosed and "closed"or(state.loopGen~=myLoopGen and "loopgen"or "stopped")end
 done=true
 cleanupTravel()return
 end
 if not _skipCaveCheck and isInTrialOrBreakthrough()then
-done=true
+_failReason="trial"done=true
 cleanupTravel()return
 end local c,hm,root=getChar()if not root then
-done=true
+_failReason="no_root"done=true
 cleanupTravel()return
 end
 hm.Sit=false
@@ -948,22 +914,22 @@ end
 end)local evadeTriggered=false
 while not done and not travelClosed do
 touchLoopBeat()if stopCond and stopCond()then
-done=true
+_failReason="stop_cond"done=true
 break
 end local nowLoop=os.clock()if nowLoop-travelStart>(flyWasActive and 65 or 45)then
-done=true
+_failReason="timeout"done=true
 break
 end local gEv=(not state.evadingDanger)and(getgenv().__TocEnv and getgenv().__TocEnv.evadeLethalBossIfNeeded)if gEv and(nowLoop-(state.lastTravelDangerChk or 0)>=0.35)then
 state.lastTravelDangerChk=nowLoop
 if gEv(state.activeFightMob,{travelCheck=true,dest=dest,dryRun=true})then
 evadeTriggered=true
-done=true
+_failReason="evade"done=true
 break
 end
 end
 maybeAutoCaveFlightFloatingSword()task.wait(0.05)end
 steerAim=nil
-if travelClosed and not done then return false end
+if travelClosed and not done then _failReason="closed_ext";return false end
 cleanupTravel()if evadeTriggered then local gEv=getgenv().__TocEnv and getgenv().__TocEnv.evadeLethalBossIfNeeded
 if gEv then
 gEv(state.activeFightMob,{travelCheck=true,dest=dest})end
@@ -1005,9 +971,9 @@ end local _okT=_runTravel()_trackStop=true local _elT=os.clock()-_tStart local _
 if not _stoppedByCaller and _pStart and typeof(dest)=="Vector3"and _elT>=3.0 and(_pStart-dest).Magnitude>=25 then local gRL=gEnvTr and gEnvTr.diagRecordRouteLeg
 if gRL then pcall(gRL,_pStart,dest,_elT,_pathAcc,_okT,_loopCount1>_loopCount0)end
 end
-if gD and not _stoppedByCaller then
+if gD and not _stoppedByCaller and _failReason~="stop_cond"then
 if not _okT then
-pcall(gD,"MOVE","TRAVEL_FAIL",{pos=_endPos or _pStart,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,status=tostring(state.statusText or ""),})elseif _elT>=14.0 then
+pcall(gD,"MOVE","TRAVEL_FAIL",{pos=_endPos or _pStart,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,reason=_failReason,status=tostring(state.statusText or ""),})elseif _elT>=14.0 then
 pcall(gD,"MOVE","TRAVEL_SLOW",{pos=_endPos,from=_pStart,dest=dest,distLeft=_distLeft,sec=math.floor(_elT*10)/10,status=tostring(state.statusText or ""),})end
 end
 return _okT

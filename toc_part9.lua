@@ -525,13 +525,15 @@ stopCombatBuffs()return false
 end
 state.statusText="Fighting "..(mob:GetAttribute("MobDisplayName")or mob.Name)autoEquipBestTitle("Combat",classifyTitleTarget(mob,bossFight))local mPosInit=getMobPos(mob)if mPosInit and mHum then
 state.activeFightMob=mob local extOk,extSize=pcall(function()return mob:GetExtentsSize()end)
- local mobRad=extOk and extSize and math.clamp(math.max(extSize.X,extSize.Z)*0.42,2.5,8.5)or 3.5 local meleeDist=mobRad+(bossFight and 3.8 or 2.8)local canHoverFlight=state.autoFlight and not wantCave and(getFlightSkillId(false)=="Flight")local mobIdStr=tostring(mob:GetAttribute("MobId")or "")local hasSwordManifestKit=(lp:GetAttribute("Awakened_FloatingSword")==true)or(lp:GetAttribute("SwordManifest")==true)
+ local mobRad=extOk and extSize and math.clamp(math.max(extSize.X,extSize.Z)*0.42,2.5,8.5)or 3.5 local meleeDist=mobRad+(bossFight and 3.6 or(pathFocus=="Dagger"and 1.8 or 2.5))local canHoverFlight=state.autoFlight and not wantCave and(getFlightSkillId(false)=="Flight")local mobIdStr=tostring(mob:GetAttribute("MobId")or "")local hasSwordManifestKit=(lp:GetAttribute("Awakened_FloatingSword")==true)or(lp:GetAttribute("SwordManifest")==true)
 or(state.skillMeta and state.skillMeta.owned and state.skillMeta.owned.FloatingSword==true)local isAerialKiteTarget=(obj.aerialKite==true)or(mobIdStr=="FallenImmortalAscendant"or mobIdStr=="AscendantBoundHeart"or mobIdStr=="FallenImmortalGeneral"or mobIdStr=="HeartDemon")local aerialKite=canHoverFlight and(pathFocus==nil)and hasSwordManifestKit and isAerialKiteTarget local attemptBaseHp,attemptMultiplier=baseCombatHealth(readyHum)
  local initEx=getCombatGroundExclude(getChar(),mob)local mobIsDragon=mob:GetAttribute("MobCombatStyle")=="Dragon"or mobIdStr=="AzureDragon"local initAir=mobIsDragon or aerialKite or(mHrp~=nil and isMobAirborne(mHrp,initEx,mob))local keepFlyInit=initAir and canHoverFlight local approachPos
 if mobIsDragon then
 approachPos=mPosInit
 elseif aerialKite then local _,_,curR=getChar()local awayF=curR and Vector3.new(curR.Position.X-mPosInit.X,0,curR.Position.Z-mPosInit.Z)or Vector3.new(1,0,0)local awayU=awayF.Magnitude>1 and awayF.Unit or Vector3.new(1,0,0)approachPos=mPosInit+awayU*44+Vector3.new(0,28,0)elseif mHrp then local navWallEx,navGroundEx=buildNavExcludes()approachPos=pickClearApproachPos(mHrp.Position,meleeDist,navWallEx,navGroundEx,-mHrp.CFrame.LookVector)else
-approachPos=mPosInit+Vector3.new(0,1.5,0)end local travelFails=0 local airHandover=false local preRespawnAt=state.lastSmartRespawnAt local initTravelOk=travelTo(approachPos,function()if(not state.respawnTeleporting and preRespawnAt==state.lastSmartRespawnAt and readyHum.Health<=0)or stopCond()or not mob.Parent or mHum.Health<=0 then
+approachPos=mPosInit+Vector3.new(0,1.5,0)end local travelFails=0 local airHandover=false local preRespawnAt=state.lastSmartRespawnAt local _,_,initHrpChk=getChar()local shortFlatMobApproach=(not bossFight)and(not initAir)and initHrpChk~=nil
+and Vector2.new(approachPos.X-initHrpChk.Position.X,approachPos.Z-initHrpChk.Position.Z).Magnitude<=82
+and math.abs(approachPos.Y-initHrpChk.Position.Y)<=10 local initTravelOpts=initAir and{keepFlying=canHoverFlight,forceAirMount=true}or(shortFlatMobApproach and{noFlight=true}or nil)local initTravelOk=travelTo(approachPos,function()if(not state.respawnTeleporting and preRespawnAt==state.lastSmartRespawnAt and readyHum.Health<=0)or stopCond()or not mob.Parent or mHum.Health<=0 then
 return true
 end
 if not mHrp or not mHrp.Parent then local liveR=mob:FindFirstChild("HumanoidRootPart")if liveR then mHrp=liveR end
@@ -543,7 +545,7 @@ return true
 end
 end
 return false
-end,false,false,initAir and{keepFlying=canHoverFlight,forceAirMount=true}or nil)if preRespawnAt~=state.lastSmartRespawnAt then local _,freshHum=getChar()if freshHum then
+end,false,false,initTravelOpts)if preRespawnAt~=state.lastSmartRespawnAt then local _,freshHum=getChar()if freshHum then
 readyHum=freshHum
 attemptBaseHp,attemptMultiplier=baseCombatHealth(readyHum)end
 end
@@ -574,10 +576,11 @@ stopCombatBuffs()return false
 end local postChar,_,postHrp=getChar()local postAir=mobIsDragon or aerialKite or isMobAirborne(mHrp,getCombatGroundExclude(postChar,mob),mob)if not(postAir and canHoverFlight)and isFlyingNow()then
 ensureFlight(false)elseif postAir and canHoverFlight and not isFlyingNow()and postHrp then
 ensureFlight(true)end
-ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local atkSt={lastAttack=0,lastLauncher=0,lastHeavy=0,lastSkill=0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth
- local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local mobFightT0=os.clock()local RANGED_SKILLS=(pathFocus=="Fist")and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}
-or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{{id="RiftSlash",cd=10.2,range=260},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 12.45 or 8.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},
-{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)local posture=tonumber(lp:GetAttribute("Posture"))or 0 local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
+ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local mobFightT0=os.clock()local atkSt={lastAttack=state._meleeLastAttack or 0,lastLauncher=state._meleeLastLauncher or 0,lastHeavy=state._meleeLastHeavy or 0,lastSkill=0,mobT0=mobFightT0}local lastBuffCheck=os.clock()
+ local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})
+or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{{id="RiftSlash",cd=10.2,range=260},{id="HeavenlyThunder",cd=5.0,range=108},
+{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 12.45 or 8.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)local posture=tonumber(lp:GetAttribute("Posture"))or 0
+ local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
 and nowT-(state.lastSkillUse["GoldenBell"]or 0)>12.4 then
 setCombatBlock(false)state.lastSkillUse["GoldenBell"]=nowT
 task.spawn(function()pcall(function()R.RequestSkill:FireServer("GoldenBell","Start")end)task.wait(0.65)pcall(function()R.RequestSkill:FireServer("GoldenBell","Stop")end)end)end
@@ -778,7 +781,7 @@ hum:MoveTo(pos)end
 if not bossBlocking and distToMob3D<=108 then
 engaged=true
 fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.35,true,not bossFight)end
-elseif distToBoss>meleeDist+7 or vertGap>10 or distToBoss<mobRad*0.85 then
+elseif distToBoss>meleeDist+(pathFocus~=nil and 3.5 or 6.0)or vertGap>10 or distToBoss<mobRad*0.85 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 if distToPos>14 and now-(state.lastSkillUse["CombatGap"]or 0)>=1.7
 and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true then local ow=state.skillMeta and state.skillMeta.owned or{}local gapId=(ow.RiftTear and(now-(state.lastSkillUse["RiftTear"]or 0)>6.2))and "RiftTear"or(not pathFocus and ow.WhiteDeerTreadsSnow and distToPos>=16 and distToPos<=54 and(now-(state.lastSkillUse["WhiteDeerTreadsSnow"]or 0)>12.2))and "WhiteDeerTreadsSnow"or(state.dashSkillId or "QiDash")
@@ -792,7 +795,7 @@ fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.35,true,not 
 else
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 engaged=true
-hrp.AssemblyLinearVelocity=Vector3.zero local snapPos=distToPos>2.5 and pos or hrp.Position local lookVec=Vector3.new(mHrp.Position.X-snapPos.X,0,mHrp.Position.Z-snapPos.Z)if lookVec.Magnitude>0.15 then
+hrp.AssemblyLinearVelocity=Vector3.zero local snapPos=distToPos>1.8 and pos or hrp.Position local lookVec=Vector3.new(mHrp.Position.X-snapPos.X,0,mHrp.Position.Z-snapPos.Z)if lookVec.Magnitude>0.15 then
 hrp.CFrame=CFrame.lookAt(snapPos,Vector3.new(mHrp.Position.X,snapPos.Y,mHrp.Position.Z))else
 hrp.CFrame=CFrame.new(snapPos)end
 stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,COMBAT_SKILLS,atkSt,bossFight,pathFocus)end

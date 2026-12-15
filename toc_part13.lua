@@ -1,35 +1,11 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,HttpService,ReplicatedStorage=game:GetService("CoreGui"),game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,buildNavExcludes,checkAndMendGear,checkMerchantForManuals,diagLog,ensureBossFilterDefaults=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.buildNavExcludes,E.checkAndMendGear,E.checkMerchantForManuals,E.diagLog,E.ensureBossFilterDefaults
-local ensureCaveState,ensureFlight,ensurePillBuff,equipBestGearSet,findMySoulBodyPos,getBiSProgressSummary,getChar,getMobPos,getUnlockedStations,getUpdate1Snapshot=E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestGearSet,E.findMySoulBodyPos,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUnlockedStations,E.getUpdate1Snapshot
-local isActivelyTraining,isBossSelected,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings,lp,runAutoMining,runForgeMatGatherCycle=E.isActivelyTraining,E.isBossSelected,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings,E.lp,E.runAutoMining,E.runForgeMatGatherCycle
-local runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke,saveUserSettings,scanLiveMapChests,setCombatAirAim,sphereCollidable,state=E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.setCombatAirAim,E.sphereCollidable,E.state
-local stepCombatAirSteer,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt,trySoulShortSnap=E.stepCombatAirSteer,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.trySoulShortSnap
-local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
-state.replayDate=today
-state.replayCounts={}state.replayCooldowns={}end
-state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
-local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
-end
-local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if state.bossRecovery or isInTrialOrBreakthrough()then return false end
-syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
-return false
-end
-if(state.replayCooldowns[bossKey]or 0)>os.clock()then
-return false
-end
-if bossKey=="Yanluo"then
-if state.replayYanluo==false then return false end
-return lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("InYanluoArena")==nil
-elseif bossKey=="HeartDemon"then
-if state.replayHeartDemon==false then return false end
-if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=workspace:FindFirstChild("World1")
- local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and lp.Stats.QiRealm.Value or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and lp.Stats.PhysiqueRealm.Value or 0
-return tNpcs~=nil and math.max(qR,pR)>=10
-end
-return false
-end
+local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,SECT_HALL_LAND,adjustTargetAvoidSectGates,autoClaimSectFree,buildNavExcludes,checkAndMendGear,checkMerchantForManuals=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.SECT_HALL_LAND,E.adjustTargetAvoidSectGates,E.autoClaimSectFree,E.buildNavExcludes,E.checkAndMendGear,E.checkMerchantForManuals
+local diagLog,ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,ensureYellowSpringsState,equipBestGearSet,findMySoulBodyPos,getBiSProgressSummary,getChar=E.diagLog,E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.ensureYellowSpringsState,E.equipBestGearSet,E.findMySoulBodyPos,E.getBiSProgressSummary,E.getChar
+local getMobPos,getReplayCount,getUnlockedStations,getUpdate1Snapshot,isActivelyTraining,isBossReplayReady,isBossSelected,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getMobPos,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.isActivelyTraining,E.isBossReplayReady,E.isBossSelected,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
+local isYellowSpringsPos,leaveStation,loadUserSettings,lp,runAutoMining,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle=E.isYellowSpringsPos,E.leaveStation,E.loadUserSettings,E.lp,E.runAutoMining,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle
+local safeInvoke,saveUserSettings,scanLiveMapChests,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer,syncAutoPausePills,syncReplayDay,toVec3=E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.syncReplayDay,E.toVec3
+local touchLoopBeat,travelTo,triggerPrompt,trySoulShortSnap=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.trySoulShortSnap
 local function runSingleBossReplay(bossKey,ignoreMaster)if not isBossReplayReady(bossKey,ignoreMaster)then return false end local gEnv=getgenv and getgenv().__TocEnv
  local fightFn=gEnv and gEnv.fightMobs
 if not fightFn then return false end
@@ -520,5 +496,71 @@ hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
 end
 task.wait(0.05)end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+end
+local function returnSoulToBodyImpl(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
+if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
+ local bPos=findMySoulBodyPos()or bodyPos
+if bPos then local _,hum,hrp=getChar()if hum and hrp then
+if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpringsState then
+pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
+end
+if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince=hrp.Position,t0,0,nil
+while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
+touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
+bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
+if d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
+if trySoulShortSnap(approachP,bPos,true,60)then
+task.wait(0.12)continue
+end
+end
+if d3<=6.5 then
+nearBodySince=nearBodySince or os.clock()if os.clock()-nearBodySince>=2.2 then
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
+hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(bPos+Vector3.new(10,0,0))task.wait(0.55)nearBodySince=os.clock()continue
+end
+else
+nearBodySince=nil
+end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
+lastP=hrp.Position
+stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local ncRet=(state.soulNoclipSnap==true)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if ncRet and isFlyingNow()and(blocked or stuck)then
+state._soulSmartPhaseUntil=os.clock()+1.1
+end
+if stuck and os.clock()-lastRetStuckAt>=2.5 then
+lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
+end
+if d3<=10.5 and not blocked and vGap<=4.5 then
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)task.wait(0.1)elseif state.autoFlight and(d3>12 or vGap>4.0 or blocked or stuck or isFlyingNow())then
+if not isFlyingNow()then ensureFlight(true)end
+if isFlyingNow()then
+if os.clock()<(state._flightLoopBreakUntil or 0)then local climbP=hrp.Position+Vector3.new(0,22,0)setCombatAirAim(Vector3.new(0,1,0))stepCombatAirSteer(hrp,hum,climbP,4,nil,999)else local steerPt=bPos+Vector3.new(0,2.2,0)if not ncRet then
+if(bPos-SECT_HALL_LAND).Magnitude<35 and hrp.Position.Z<-130 and hrp.Position.Y<185 then
+steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*10,192,hrp.Position.Z+dv.Unit.Z*10)elseif bPos.Y-hrp.Position.Y>6 then
+steerPt=Vector3.new(hrp.Position.X-dv.Unit.X*4,bPos.Y+12,hrp.Position.Z-dv.Unit.Z*4)elseif blocked or stuck then local climbY=math.max(hrp.Position.Y,bPos.Y)+(stuck and 22 or 12)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*8,climbY,hrp.Position.Z+dv.Unit.Z*8)end
+end
+steerPt=adjustTargetAvoidSectGates(hrp.Position,steerPt,true)local toS=steerPt-hrp.Position
+setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,ncRet and nil or gEx,95)end
+else
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
+end
+task.wait(0.05)else
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
+task.wait(0.1)end
+end
+end
+end
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,_,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
+if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
+usedRemote=true
+pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,distLeft=remDist,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
+return lp:GetAttribute("SoulProjected")~=true
+end
+if getgenv and getgenv().__TocEnv then
+getgenv().__TocEnv.returnSoulToBody=returnSoulToBodyImpl
 end
 E.createGui,E.runBeastAwakeningTrial,E.runBossReplays=createGui,runBeastAwakeningTrial,runBossReplays

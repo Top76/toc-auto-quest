@@ -1,4 +1,5 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local R,Remotes,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians=E.R,E.Remotes,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians
 local claimAllRewards,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findQiAreaPart,getChar=E.claimAllRewards,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findQiAreaPart,E.getChar
 local getDangerMobs,getMobPos,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isActivelyTraining,isCavePos,isCurrentlyInTargetZone=E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isActivelyTraining,E.isCavePos,E.isCurrentlyInTargetZone
@@ -719,30 +720,51 @@ wepReady=ensureWeaponDrawnState(wantKind)else local eqKind=lp:GetAttribute("Weap
 if eqPath and eqStg>=fistStg then
 wepReady=ensureWeaponDrawnState(eqKind)else
 ensureWeaponDrawnState(nil)end
-end local swordFocus=(pathFocus=="Sword")local weaveHeavy=(pathFocus=="Fist")or(wantKind~=nil and wepReady)local swordUnarmed=swordFocus and not wepReady
-fireSwordManifestVolley(now,mHrp,st)if bossBlocking and now-st.lastLauncher>=4.2 then
-st.lastLauncher=now
-st.lastAttack=now
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
-R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif weaveHeavy and not bossBlocking and now-(st.lastHeavy or 0)>=3.55 and now-st.lastAttack>=0.36 then
-st.lastHeavy=now
-st.lastAttack=now
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
-R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif weaveHeavy and not bossBlocking and not isFlyingNow()and now-(st.lastLauncher or 0)>=5.05 and now-st.lastAttack>=0.36 then
-st.lastLauncher=now
-st.lastAttack=now
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
-R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif bossFight and st.wantHeavy and not bossBlocking and now-(st.lastHeavy or 0)>=2.2 and now-st.lastAttack>=0.32 then
+end local swordFocus=(pathFocus=="Sword")local mobFightAge=(st and st.mobT0)and(now-st.mobT0)or 2.0 local weaveHeavy=(bossFight or mobFightAge>=1.35)and((pathFocus=="Fist")or(wantKind~=nil and wepReady))local swordUnarmed=swordFocus and not wepReady local wepKey=tostring(lp:GetAttribute("WeaponKind")or "Fist")..":"..tostring(lp:GetAttribute("WeaponStyle")or "")..":"..(lp:GetAttribute("WeaponDrawn")==true and "1"or "0")
+ local mCfg=state._meleeCfgCache
+if not mCfg or mCfg.key~=wepKey then local m1Cd,hRec,lRec=0.52,0.80,0.60
+pcall(function()local cfgFolder=ReplicatedStorage:FindFirstChild("Configs")local cacMod=cfgFolder and cfgFolder:FindFirstChild("CombatAnimationConfig")if cacMod then local CAC=require(cacMod)if type(CAC)=="table"and type(CAC.forPlayer)=="function"then local cM1,cHvy=CAC.forPlayer(lp)if type(cM1)=="table"and tonumber(cM1.Cooldown)then
+m1Cd=tonumber(cM1.Cooldown)+0.03
+end
+if type(cHvy)=="table"and tonumber(cHvy.Recovery)then
+hRec=tonumber(cHvy.Recovery)+0.05
+end
+if type(CAC.Launcher)=="table"and tonumber(CAC.Launcher.Recovery)then
+lRec=tonumber(CAC.Launcher.Recovery)+0.05
+end
+end
+end
+end)mCfg={key=wepKey,m1Cd=m1Cd,hRec=hRec,lRec=lRec}state._meleeCfgCache=mCfg
+end local lastAtk=math.max(st.lastAttack or 0,state._meleeLastAttack or 0)local lastHvy=math.max(st.lastHeavy or 0,state._meleeLastHeavy or 0)local lastLch=math.max(st.lastLauncher or 0,state._meleeLastLauncher or 0)local lockUntil=state._meleeLockUntil or 0
+fireSwordManifestVolley(now,mHrp,st)if now>=lockUntil then
+if bossBlocking and now-lastLch>=5.10 then
+st.lastLauncher=now;state._meleeLastLauncher=now
+st.lastAttack=now;state._meleeLastAttack=now
+state._meleeLockUntil=now+mCfg.lRec
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.lRec)state.swingId+=1
+R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif weaveHeavy and not bossBlocking and now-lastHvy>=3.60 and now-lastAtk>=mCfg.m1Cd then
+st.lastHeavy=now;state._meleeLastHeavy=now
+st.lastAttack=now;state._meleeLastAttack=now
+state._meleeLockUntil=now+mCfg.hRec
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.hRec)state.swingId+=1
+R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif weaveHeavy and not bossBlocking and not isFlyingNow()and now-lastLch>=5.10 and now-lastAtk>=mCfg.m1Cd then
+st.lastLauncher=now;state._meleeLastLauncher=now
+st.lastAttack=now;state._meleeLastAttack=now
+state._meleeLockUntil=now+mCfg.lRec
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.lRec)state.swingId+=1
+R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif bossFight and st.wantHeavy and not bossBlocking and now-lastHvy>=3.60 and now-lastAtk>=mCfg.m1Cd then
 st.wantHeavy=false
-st.lastHeavy=now
-st.lastAttack=now
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
-R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif now-st.lastAttack>=(swordUnarmed and 1.35 or(weaveHeavy and 0.505 or 0.51))then
-st.lastAttack=now
+st.lastHeavy=now;state._meleeLastHeavy=now
+st.lastAttack=now;state._meleeLastAttack=now
+state._meleeLockUntil=now+mCfg.hRec
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.hRec)state.swingId+=1
+R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif now-lastAtk>=(swordUnarmed and 1.35 or mCfg.m1Cd)then
+st.lastAttack=now;state._meleeLastAttack=now
 state.comboIdx=(state.comboIdx%4)+1
 state.swingId+=1
 R.BasicCombatAttack:FireServer(state.comboIdx,state.swingId)if bossFight and state.comboIdx==4 then
 st.wantHeavy=true
+end
 end
 end local skillInterval=bossStaggered and 0.22 or(swordUnarmed and 0.35 or(weaveHeavy and 1.15 or 0.48))if now-st.lastSkill>=skillInterval then
 st.lastSkill=now local _,myHum,myHrp=getChar()local dist3D=(myHrp and mHrp)and(mHrp.Position-myHrp.Position).Magnitude or 10 local flying=isFlyingNow()local meta=refreshSkillMeta(false)local owned=meta and meta.owned or{}local artsSnap=state._pathSnap and state._pathSnap.arts or nil
