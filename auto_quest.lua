@@ -733,7 +733,7 @@ local function safeInvoke(remote, timeout, ...)
     local invSec = os.clock() - tInv0
     if invSec >= 1.8 then
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-        if gD then pcall(gD, "PERF", "REMOTE_SLOW", { r = remote.Name, sec = math.floor(invSec * 100) / 100, status = string.format("%s took %.2fs", remote.Name, invSec) }) end
+        if gD then pcall(gD, "PERF", "REMOTE_SLOW", { r = remote.Name, remote = remote.Name, sec = math.floor(invSec * 100) / 100, status = string.format("%s took %.2fs", remote.Name, invSec) }) end
     end
     return true, table.unpack(res, 2, res.n)
 end
@@ -19183,23 +19183,29 @@ local function returnSoulToBody(bodyPos)
                 elseif state.autoFlight and (d3 > 12 or vGap > 4.0 or blocked or stuck or isFlyingNow()) then
                     if not isFlyingNow() then ensureFlight(true) end
                     if isFlyingNow() then
-                        local steerPt = bPos + Vector3.new(0, 2.2, 0)
-                        if not ncRet then
-                            if (bPos - SECT_HALL_LAND).Magnitude < 35 and hrp.Position.Z < -130 and hrp.Position.Y < 185 then
-                                -- Climb cleanly above SectHall roof (Y=180) before flying back to SECT_HALL_LAND!
-                                steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 10, 192, hrp.Position.Z + dv.Unit.Z * 10)
-                            elseif bPos.Y - hrp.Position.Y > 6 then
-                                -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
-                                steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
-                            elseif blocked or stuck then
-                                local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
-                                steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
+                        if os.clock() < (state._flightLoopBreakUntil or 0) then
+                            local climbP = hrp.Position + Vector3.new(0, 22, 0)
+                            setCombatAirAim(Vector3.new(0, 1, 0))
+                            stepCombatAirSteer(hrp, hum, climbP, 4, nil, 999)
+                        else
+                            local steerPt = bPos + Vector3.new(0, 2.2, 0)
+                            if not ncRet then
+                                if (bPos - SECT_HALL_LAND).Magnitude < 35 and hrp.Position.Z < -130 and hrp.Position.Y < 185 then
+                                    -- Climb cleanly above SectHall roof (Y=180) before flying back to SECT_HALL_LAND!
+                                    steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 10, 192, hrp.Position.Z + dv.Unit.Z * 10)
+                                elseif bPos.Y - hrp.Position.Y > 6 then
+                                    -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
+                                    steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
+                                elseif blocked or stuck then
+                                    local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
+                                    steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
+                                end
                             end
+                            steerPt = adjustTargetAvoidSectGates(hrp.Position, steerPt, true)
+                            local toS = steerPt - hrp.Position
+                            setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
+                            stepCombatAirSteer(hrp, hum, steerPt, 4, ncRet and nil or gEx, 95)
                         end
-                        steerPt = adjustTargetAvoidSectGates(hrp.Position, steerPt, true)
-                        local toS = steerPt - hrp.Position
-                        setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
-                        stepCombatAirSteer(hrp, hum, steerPt, 4, ncRet and nil or gEx, 48)
                     else
                         hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
                         hum:MoveTo(bPos)
@@ -19986,10 +19992,21 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         if qSpot then
                             activeStep = true
                             state.statusText = "Soul Echo: Scanning " .. tostring(qSpot.id or "Boss") .. " Echo..."
-                            local dQ = moveSoulToward(qSpot.pos, true, "echo")
-                            if dQ <= 180 then
+                            local dQ = (hrp.Position - qSpot.pos).Magnitude
+                            if dQ <= 140 then
+                                -- Already comfortably inside the 180-stud Echo scan radius; hold cleanly instead of charging into bodyPos/SectHall gates
+                                soulStillAt = os.clock()
+                                soulLastPos = hrp.Position
+                                setCombatAirAim(nil)
+                                if isFlyingNow() then pcall(ensureFlight, false); state._soulDismountAt = os.clock() end
                                 qSpot._nearAt = qSpot._nearAt or os.clock()
                                 if os.clock() - qSpot._nearAt >= 2.8 then qSpot.visited = true end
+                            else
+                                dQ = moveSoulToward(qSpot.pos, true, "echo")
+                                if dQ <= 180 then
+                                    qSpot._nearAt = qSpot._nearAt or os.clock()
+                                    if os.clock() - qSpot._nearAt >= 2.8 then qSpot.visited = true end
+                                end
                             end
                         elseif soulStage >= 5 and hasActiveSoulGaze() then
                             local gzN = state._activeSoulGaze
@@ -21644,7 +21661,7 @@ local function runSoulBreakthroughStep(soulStage, cap, allowWhenPaused)
     ess = tonumber(lp:GetAttribute("SoulEssence")) or ess
     local diveCd = tostring(lp:GetAttribute("SoulTalents") or ""):find("StillSea", 1, true) and 47 or 92
     local diveSrvReady = workspace:GetServerTimeNow() >= (tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0)
-    if soulStage >= 3 and isSoulDiveSupported() and (soulStage < 6 or ess < cap or allowWhenPaused) and diveSrvReady and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
+    if soulStage >= 3 and isSoulDiveSupported() and (needsMoreSoulEssence(soulStage, ess, cap) or allowWhenPaused) and diveSrvReady and (allowWhenPaused or os.clock() >= (state._nextSoulDiveAt or 0)) then
         if lp:GetAttribute("SoulProjected") == true then returnSoulToBody(nil) end
         equipBestGearSet("Soul", false)
         leaveStation()
