@@ -17715,7 +17715,8 @@ local function stepSoulProjection()
     local bodies = workspace:FindFirstChild("SoulBodies")
     if bodies then
         for _, sb in ipairs(bodies:GetChildren()) do
-            if tonumber(sb:GetAttribute("OwnerUserId")) == lp.UserId then
+            local ow = tonumber(sb:GetAttribute("SoulOwner") or sb:GetAttribute("OwnerUserId"))
+            if ow == lp.UserId or sb.Name == (lp.Name .. "'s body") then
                 local sp = sb:IsA("BasePart") and sb.Position or sb:GetPivot().Position
                 if sp then anchorPos = sp; break end
             end
@@ -19179,7 +19180,10 @@ local function findMySoulBodyPos()
     local bodies = workspace:FindFirstChild("SoulBodies")
     if bodies then
         for _, sb in ipairs(bodies:GetChildren()) do
-            if tonumber(sb:GetAttribute("OwnerUserId")) == lp.UserId then
+            local ow = tonumber(sb:GetAttribute("SoulOwner") or sb:GetAttribute("OwnerUserId"))
+            if ow == lp.UserId or sb.Name == (lp.Name .. "'s body") then
+                local hrpB = sb:FindFirstChild("HumanoidRootPart")
+                if hrpB and hrpB:IsA("BasePart") then return hrpB.Position end
                 local okP, p = pcall(function() return sb:IsA("BasePart") and sb.Position or sb:GetPivot().Position end)
                 if okP and typeof(p) == "Vector3" then return p end
             end
@@ -21836,11 +21840,13 @@ local function returnSoulToBodyImpl(bodyPos)
                 if d3 <= 6.5 then
                     nearBodySince = nearBodySince or os.clock()
                     if os.clock() - nearBodySince >= 2.2 then
-                        -- Re-arm ReturnRadius (ArmDistance = 5) by stepping 10 studs out, then walking cleanly back into body
+                        -- Re-arm ReturnRadius (ArmDistance = 5) by stepping 9 studs radially out, then walking cleanly back into body
                         setCombatAirAim(nil)
                         if isFlyingNow() then ensureFlight(false) end
+                        local outR = Vector3.new(hrp.Position.X - bPos.X, 0, hrp.Position.Z - bPos.Z)
+                        outR = outR.Magnitude > 0.2 and outR.Unit or Vector3.new(1, 0, 0)
                         hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
-                        hum:MoveTo(bPos + Vector3.new(10, 0, 0))
+                        hum:MoveTo(Vector3.new(bPos.X + outR.X * 9.5, bPos.Y, bPos.Z + outR.Z * 9.5))
                         task.wait(0.55)
                         nearBodySince = os.clock()
                         continue
