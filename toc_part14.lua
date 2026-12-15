@@ -149,45 +149,80 @@ local function runDaytimeSoulProjBossCycle()local gEnv=getgenv and getgenv().__T
 if soulStage<5 or not R.SoulRequest or not R.SoulCultRequest then return false end
 if lp:GetAttribute("InFallenRift")==true or isInTrialOrBreakthrough()then return false end local getClk=gEnv.getSoulClockHour
  local clk0=getClk and getClk()or 12
-if clk0<5.0 or clk0>=18.2 then return false end local YS_HALL_ANCHOR=Vector3.new(-25351,532,672)
- local YS_IDLE_RING=Vector3.new(-25383,532,672)local FALLBACK_POS={YanluoKing=Vector3.new(-25420,524,480),WhiteImpermanence=Vector3.new(-25385,525,650),BlackImpermanence=Vector3.new(-25375,525,650),Xuemang=Vector3.new(-24459,513,302),}local function logEv(kind,fields)local gD=gEnv.diagLog
+if clk0<5.0 or clk0>=18.2 then return false end local FALLBACK_POS={YanluoKing=Vector3.new(-25420,524,480),WhiteImpermanence=Vector3.new(-25385,525,650),BlackImpermanence=Vector3.new(-25375,525,650),Xuemang=Vector3.new(-24459,513,302),}
+ local function logEv(kind,fields)local gD=gEnv.diagLog
 if gD then pcall(gD,"SOUL",kind,fields)end
+end local function resolveDayTrainSpot(forceStatCap)local statCap=forceStatCap
+if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)if statLower=="physique"and state._soulPhysProjBlocked==true then
+statLower="qi"end
+statCap=(statLower=="physique")and "Physique"or "Qi"end local isPhy=(statCap=="Physique")local spot={statCap=statCap,toolName=isPhy and "Body Tempering"or "Qi Gathering",areaName=isPhy and "Hall of the Ten Courts"or "Naihe Bridge",pos=isPhy and Vector3.new(-25351,532,672)or Vector3.new(-25605,537,598),idleRing=isPhy and Vector3.new(-25383,532,672)or Vector3.new(-25573,537,598),expectedMult=250000000,
+multAttr=isPhy and "CurrentPhysiqueAreaMultiplier"or "CurrentQiAreaMultiplier",nameAttr=isPhy and "CurrentPhysiqueAreaName"or "CurrentQiAreaName",}local cands=getUnlockedStations(statCap)if type(cands)=="table"then
+for _,stC in ipairs(cands)do
+if stC and stC.pos and isYellowSpringsPos(stC.pos)and(stC.mult or 1)>=1000000 then
+spot.pos=stC.pos
+spot.areaName=tostring(stC.areaName or stC.stationType or spot.areaName)spot.toolName=tostring(stC.toolName or spot.toolName)spot.expectedMult=tonumber(stC.mult)or spot.expectedMult
+spot.idleRing=stC.pos+Vector3.new(isPhy and-32 or 32,0,0)break
 end
-if lp:GetAttribute("SoulProjected")~=true then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
+end
+end
+return spot
+end local activeSpot=resolveDayTrainSpot(nil)if lp:GetAttribute("SoulProjected")~=true then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
 if workspace:GetServerTimeNow()<readyAt then return false end
 if isInSmithyNow()then pcall(ensureSmithyState,false)end local _,_,h0=getChar()if not h0 or not isYellowSpringsPos(h0.Position)then
 state.statusText="Soul-Proj Day: Entering Yellow Springs (x250M)..."if not ensureYellowSpringsState(true,function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
 end)then
 return false
 end
-end
-_,_,h0=getChar()if h0 and(h0.Position-YS_HALL_ANCHOR).Magnitude>18 then
-state.statusText="Soul-Proj Day: Moving to Hall of the Ten Courts (x250M)..."travelTo(YS_HALL_ANCHOR,function()local cN=getClk and getClk()or 12
+end local function tryProjectAtSpot(spot)local _,_,hS=getChar()if hS and(hS.Position-spot.pos).Magnitude>14 then
+state.statusText=string.format("Soul-Proj Day: Moving to %s (%s x%dM)...",spot.areaName,spot.statCap,math.floor((spot.expectedMult or 1)/1000000))travelTo(spot.pos,function()local cN=getClk and getClk()or 12
 return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or cN>=18.2 or cN<5.0
-end)end
-pcall(equipBestGearSet,"Soul",true)if isFlyingNow()then pcall(ensureFlight,false)end local cP,hmP,rP=getChar()if not(cP and hmP and rP)then return false end
-if lp:GetAttribute("TrainingState")~="Training"then local qTool=cP:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if qTool then
-if qTool.Parent~=cP then pcall(function()hmP:EquipTool(qTool)end)end
-pcall(function()qTool:Activate()end)local wtT=os.clock()while os.clock()-wtT<3.5 and lp:GetAttribute("TrainingState")~="Training"and state.running do
-task.wait(0.08)end
+end)end local multNow=tonumber(lp:GetAttribute(spot.multAttr))or 1
+if multNow<(spot.expectedMult or 1)then local _,hmN,rN=getChar()if hmN and rN then
+if isFlyingNow()then pcall(ensureFlight,false)end local nEnd=os.clock()+2.5
+while os.clock()<nEnd and(tonumber(lp:GetAttribute(spot.multAttr))or 1)<(spot.expectedMult or 1)and state.running do
+hmN:MoveTo(spot.pos)task.wait(0.12)end
 end
+end
+pcall(equipBestGearSet,"Soul",true)if isFlyingNow()then pcall(ensureFlight,false)end local cP,hmP,rP=getChar()if not(cP and hmP and rP)then return false,"no_char"end local tTool=cP:FindFirstChild(spot.toolName)or lp.Backpack:FindFirstChild(spot.toolName)if not tTool then return false,"no_tool"end
+if lp:GetAttribute("TrainingState")~="Training"or lp:GetAttribute("TrainingType")~=spot.statCap then
+if tTool.Parent~=cP then pcall(function()hmP:EquipTool(tTool)end)end
+pcall(function()tTool:Activate()end)local wtT=os.clock()while os.clock()-wtT<3.5 and lp:GetAttribute("TrainingState")~="Training"and state.running do
+if spot.statCap=="Physique"then pcall(function()tTool:Activate()end)end
+task.wait(0.1)end
 end
 if lp:GetAttribute("TrainingState")~="Training"and not isActivelyTraining()then
-return false
-end
-state.statusText="Soul-Proj Day: Projecting at Hall of the Ten Courts (x250M)..."local okPrj=unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Project"))local wtP=os.clock()while os.clock()-wtP<2.5 and lp:GetAttribute("SoulProjected")~=true and state.running do
+return false,"not_training"end local statObj=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(spot.statCap)
+ local valBefore=statObj and tonumber(statObj.Value)or 0
+state.statusText=string.format("Soul-Proj Day: Projecting %s @ %s...",spot.statCap,spot.areaName)unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Project"))local wtP=os.clock()while os.clock()-wtP<2.5 and lp:GetAttribute("SoulProjected")~=true and state.running do
 task.wait(0.08)end
 if lp:GetAttribute("SoulProjected")~=true then
-state._soulNightCooldownUntil=os.clock()+15
-return false
-end
+return false,"project_rejected"end
 task.wait(1.45)local bInit=findMySoulBodyPos()or rP.Position local _,hmOut,rOut=getChar()if hmOut and rOut and bInit and(rOut.Position-bInit).Magnitude<24 then local stepEnd=os.clock()+2.0
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()<stepEnd do
 _,hmOut,rOut=getChar()if not hmOut or not rOut or(rOut.Position-bInit).Magnitude>=24 then break end
-hmOut.WalkSpeed=math.max(hmOut.WalkSpeed,44)hmOut:MoveTo(YS_IDLE_RING)task.wait(0.08)end
+hmOut.WalkSpeed=math.max(hmOut.WalkSpeed,44)hmOut:MoveTo(spot.idleRing)task.wait(0.08)end
 end
-logEv("SOUL_DAY_PROJ_START",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or 0,pos=bInit,gear="Soul",status="Projected at Hall of the Ten Courts (x250M)",})end local cycT0=os.clock()local essStart=tonumber(lp:GetAttribute("SoulEssence"))or 0 local kills,echoes=0,0 local exitReason="done"local bodyPos=findMySoulBodyPos()or YS_HALL_ANCHOR local lastEchoInvoke=0 local function soulHpRatio()local _,hmS=getChar()
-if hmS and hmS.MaxHealth and hmS.MaxHealth>0 then
+if spot.statCap=="Physique"and statObj then
+task.wait(2.2)local valAfter=tonumber(statObj.Value)or valBefore
+if valAfter<=valBefore then
+return false,"no_physique_gain",bInit
+end
+end
+return true,"ok",bInit
+end local okSpot,failReason,bInit=tryProjectAtSpot(activeSpot)if not okSpot and activeSpot.statCap=="Physique"then
+state._soulPhysProjBlocked=true
+logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason=tostring(failReason),status="Physique projection unavailable ("..tostring(failReason).."); falling back to Qi @ Naihe Bridge (x250M)",})if lp:GetAttribute("SoulProjected")==true then
+pcall(returnSoulToBody,bInit)return false
+end
+activeSpot=resolveDayTrainSpot("Qi")okSpot,failReason,bInit=tryProjectAtSpot(activeSpot)end
+if not okSpot or lp:GetAttribute("SoulProjected")~=true then
+state._soulNightCooldownUntil=os.clock()+15
+return false
+end
+state._dayProjSpot=activeSpot local realMult=tonumber(lp:GetAttribute(activeSpot.multAttr))or 1 local realArea=tostring(lp:GetAttribute(activeSpot.nameAttr)or activeSpot.areaName)logEv("SOUL_DAY_PROJ_START",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or 0,pos=bInit,gear="Soul",stat=activeSpot.statCap,tool=activeSpot.toolName,area=realArea,mult=realMult,
+status=string.format("Projected %s @ %s (x%dM)",activeSpot.statCap,realArea,math.floor(realMult/1000000)),})elseif type(state._dayProjSpot)=="table"then
+activeSpot=state._dayProjSpot
+end local cycT0=os.clock()local essStart=tonumber(lp:GetAttribute("SoulEssence"))or 0 local kills,echoes=0,0 local exitReason="done"local bodyPos=findMySoulBodyPos()or activeSpot.pos local idleRingPos=activeSpot.idleRing or(bodyPos+Vector3.new(32,0,0))local lastEchoInvoke=0 local function soulHpRatio()local _,hmS=getChar()if hmS and hmS.MaxHealth and hmS.MaxHealth>0 then
 return hmS.Health/hmS.MaxHealth
 end
 return 1.0
@@ -296,8 +331,8 @@ end
 end
 else local _,hmI,hrpI=getChar()if hrpI and not isYellowSpringsPos(hrpI.Position)then
 pcall(ensureYellowSpringsState,true,function()return not state.running end)_,hmI,hrpI=getChar()end
-if hmI and hrpI then local distBody=bodyPos and(hrpI.Position-bodyPos).Magnitude or 40 local distRing=(hrpI.Position-YS_IDLE_RING).Magnitude
-if distBody<22 or distRing>55 then local dGoal=YS_IDLE_RING
+if hmI and hrpI then local distBody=bodyPos and(hrpI.Position-bodyPos).Magnitude or 40 local distRing=(hrpI.Position-idleRingPos).Magnitude
+if distBody<22 or distRing>55 then local dGoal=idleRingPos
 if state.autoFlight and(distRing>24 or math.abs(dGoal.Y-hrpI.Position.Y)>5)then
 if not isFlyingNow()then pcall(ensureFlight,true)end
 if isFlyingNow()then local toR=(dGoal+Vector3.new(0,2,0))-hrpI.Position
@@ -309,7 +344,7 @@ hmI.WalkSpeed=math.max(hmI.WalkSpeed,42)hmI:MoveTo(dGoal)end
 else
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 end
-end local gainedSoFar=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or essStart)-essStart)state.statusText=string.format("Soul-Proj Day: Body x250M | %d Kills, %d Echoes (+%d Ess | Night @ 18:20)",kills,echoes,gainedSoFar)task.wait(0.8)end
+end local gainedSoFar=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or essStart)-essStart)state.statusText=string.format("Soul-Proj Day: %s @ %s | %d Kills, %d Echoes (+%d Ess | Night @ 18:20)",activeSpot.statCap,activeSpot.areaName,kills,echoes,gainedSoFar)task.wait(0.8)end
 end
 setCombatAirAim(nil)if exitReason=="hp_retreat"then
 logEv("SOUL_HP_RETREAT",{hpPct=math.floor(soulHpRatio()*100),kills=kills,echoes=echoes})end local _,_,hEnd=getChar()if lp:GetAttribute("SoulProjected")==true and hEnd and bodyPos and isYellowSpringsPos(bodyPos)and not isYellowSpringsPos(hEnd.Position)then
