@@ -428,8 +428,8 @@ addU1Toggle("Auto Soul Cultivation (Stage 1->6)","autoSoulCultivation",function(
 if state.soulOnlyFocusMode then state.autoSoulCultivation=true end
 state.lastSoulCultCheck=0
 saveUserSettings();buildUpdate1Tab(false)end)end
-addU1Toggle("Soul Noclip + Short Snap (<=60m)","soulNoclipSnap")addU1Toggle("All-In-One Soul Dual-Task (Train + Farm)","soulDualTask")addU1Toggle("Auto VoidTear Portal Travel (24 Spots)","autoVoidTear")addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)","autoRelics",function()state._lastRelicSwapAt=0 end)addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)","autoEvolveBloodlines")local rPre=mkRow(pg,nxt(),24)
-for idxP,pName in ipairs({"Balanced","Cultivation","Combat"})do local sel=(state.forgeRunePreset or "Balanced")==pName local pb=mkBtn(rPre,idxP,(sel and "▶ "or "")..pName,24,sel and Color3.fromRGB(52,120,150)or Color3.fromRGB(52,52,64),nil,10)pb.Size=UDim2.new(0.333,-3,1,0)pb.Activated:Connect(function()state.forgeRunePreset=pName
+addU1Toggle("Soul Noclip + Short Snap (<=60m)","soulNoclipSnap")addU1Toggle("All-In-One Soul Dual-Task (Train + Farm)","soulDualTask")addU1Toggle("Dual-Task Farm Lowest Path","soulDualTaskPath")addU1Toggle("Auto VoidTear Portal Travel (24 Spots)","autoVoidTear")addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)","autoRelics",function()state._lastRelicSwapAt=0 end)addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)","autoEvolveBloodlines")
+ local rPre=mkRow(pg,nxt(),24)for idxP,pName in ipairs({"Balanced","Cultivation","Combat"})do local sel=(state.forgeRunePreset or "Balanced")==pName local pb=mkBtn(rPre,idxP,(sel and "▶ "or "")..pName,24,sel and Color3.fromRGB(52,120,150)or Color3.fromRGB(52,52,64),nil,10)pb.Size=UDim2.new(0.333,-3,1,0)pb.Activated:Connect(function()state.forgeRunePreset=pName
 saveUserSettings();buildUpdate1Tab(false)end)end local function runManualU1(fn)if state._manualU1Task then return end
 task.spawn(function()state._manualU1Task=true local prevAQ=state.autoQuest
 state.autoQuest=true

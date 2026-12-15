@@ -321,7 +321,7 @@ end)if not trained then task.wait(2)end
 end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
 "autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoForgeMinigame","autoBiSForge","autoJadeRefine","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoBuySupplies","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop",
-"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","soulNoclipSnap","soulDualTask","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
+"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","soulNoclipSnap","soulDualTask","soulDualTaskPath","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
@@ -451,7 +451,7 @@ autoOptimizeBloodline("Combat")task.spawn(function()pcall(equipBestRoots,"Combat
 if gEnvG and gEnvG.equipBestGearSet and not pathFocus then
 pcall(gEnvG.equipBestGearSet,obj.gearSet or "Combat",false)end
 pcall(ensureCombatBuffs,false,nil,pathFocus=="Fist",pathFocus)end)else
-task.spawn(function()pcall(ensureCombatBuffs,false,nil,false,nil)end)end local mobSet={}if obj.mob then mobSet[obj.mob]=true end
+task.spawn(function()pcall(ensureCombatBuffs,false,nil,pathFocus=="Fist",pathFocus)end)end local mobSet={}if obj.mob then mobSet[obj.mob]=true end
 for _,id in ipairs(obj.mobs or{})do mobSet[id] =true end
 for _,id in ipairs(obj.variants or{})do mobSet[id] =true end local wantCave=false
 if obj.inCave~=nil then
