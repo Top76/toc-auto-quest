@@ -1,3 +1,4 @@
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -7,22 +8,25 @@ MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
 try:
     BUILD_VER = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=str(d), text=True, stderr=subprocess.DEVNULL).strip() or "dev"
+    dirty = subprocess.check_output(["git", "status", "--porcelain", "--", "auto_quest.lua", "split_toc.py"], cwd=str(d), text=True, stderr=subprocess.DEVNULL).strip()
+    if dirty:
+        BUILD_VER = f"{BUILD_VER}-{hashlib.sha256(src.encode('utf-8')).hexdigest()[:6]}"
 except Exception:
     BUILD_VER = "dev"
 
 markers = [
     "\nlocal function rescueIfUnderground(",
     "\nlocal function closeShrinePanel(",
-    "\nlocal function findEscapePoint(",
-    "\nlocal function findCaveArchPrompt(",
-    "\nlocal TrialRunService =",
-    "\nlocal function pickFastestStatToFarm(",
+    "\nlocal function tryShrineFastTravel(",
+    "\nlocal function finishDialogue(",
+    "\nlocal function checkMerchantForManuals(",
+    "\nlocal function isReqUnlocked(",
     "\nlocal trainWithTool, maybeSaveTrainShrine, periodicTrainMaint",
-    "\nlocal function findMatchingMob(",
+    "\nlocal function evadeLethalBossIfNeeded(",
     "\nlocal function isObjComplete(",
     "\nlocal function runForgeUpgradeCycle(",
     "\nlocal function runFallenRiftCycle(",
-    "\nlocal function syncReplayDay(",
+    "\nlocal function runSoulBreakthroughStep(",
     "\nlocal function startMainLoop(",
 ]
 idx = [src.find(m) for m in markers]
@@ -45,6 +49,7 @@ DYNAMIC_EXPORTS = {
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
     "diagRecordSkillCast", "diagRecordSkillReject", "diagRecordRouteLeg",
+    "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
