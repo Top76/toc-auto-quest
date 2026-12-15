@@ -12991,7 +12991,7 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
     if not info or not info.owned or info.replaced == true then return false end
     local baseCd = tonumber(info.cooldown) or 0
     if skillId == "QiBlast" then
-        baseCd = math.max(baseCd + 0.85, lp:GetAttribute("Awakened_QiBlast") == true and 12.85 or 5.65)
+        baseCd = math.max(baseCd + 0.85, lp:GetAttribute("Awakened_QiBlast") == true and 14.6 or 5.65)
     elseif skillId == "FloatingSword" then
         baseCd = math.max(baseCd + 0.9, 11.9)
     elseif baseCd > 0 then
@@ -22157,6 +22157,9 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                 if stC and stC.pos and isYellowSpringsPos(stC.pos) and (stC.mult or 1) >= 1000000 then
                     spot.pos = stC.pos
                     spot.areaName = tostring(stC.areaName or stC.stationType or spot.areaName)
+                    if spot.areaName == "Hall of the Ten Courts" and spot.pos.Y > 534 then
+                        spot.pos = Vector3.new(spot.pos.X, 527, spot.pos.Z)
+                    end
                     spot.toolName = tostring(stC.toolName or spot.toolName)
                     spot.expectedMult = tonumber(stC.mult) or spot.expectedMult
                     spot.idleRing = YS_PLAZA_IDLE
@@ -22186,10 +22189,12 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
 
         local function tryProjectAtSpot(spot)
             local _, _, hS = getChar()
-            if hS and (hS.Position - spot.pos).Magnitude > 14 then
+            local curM0 = tonumber(lp:GetAttribute(spot.multAttr)) or 1
+            if curM0 < (spot.expectedMult or 1) and hS and (hS.Position - spot.pos).Magnitude > 14 then
                 state.statusText = string.format("%s: Moving to %s (%s x%dM)...", tagLabel, spot.areaName, spot.statCap, math.floor((spot.expectedMult or 1) / 1000000))
                 travelTo(spot.pos, function()
                     local cN = getClk and getClk() or 12
+                    if (tonumber(lp:GetAttribute(spot.multAttr)) or 1) >= (spot.expectedMult or 1) and not isFlyingNow() then return true end
                     return (not isModeActiveNow()) or ((not allInOne) and (cN >= 18.2 or cN < 5.0))
                 end)
             end
