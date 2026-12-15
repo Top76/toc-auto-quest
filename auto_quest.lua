@@ -14454,18 +14454,25 @@ getgenv().__TocCombatReadiness = combatReadiness
 
 local function fightMobs(obj, stopCond, questId)
     local pathFocus = obj.pathFocus
+    local isSoulProjCombat = (lp:GetAttribute("SoulProjected") == true)
     leaveStation()
-    autoOptimizeBloodline("Combat")
-    task.spawn(function()
-        pcall(equipBestRoots, "Combat")
-        pcall(equipBestManual, "Combat")
-        pcall(autoEquipBestRelics, pathFocus and "Insight" or "DropLuck", false)
-        local gEnvG = getgenv and getgenv().__TocEnv
-        if gEnvG and gEnvG.equipBestGearSet and not pathFocus then
-            pcall(gEnvG.equipBestGearSet, obj.gearSet or "Combat", false)
-        end
-        pcall(ensureCombatBuffs, false, nil, pathFocus == "Fist", pathFocus)
-    end)
+    if not isSoulProjCombat then
+        autoOptimizeBloodline("Combat")
+        task.spawn(function()
+            pcall(equipBestRoots, "Combat")
+            pcall(equipBestManual, "Combat")
+            pcall(autoEquipBestRelics, pathFocus and "Insight" or "DropLuck", false)
+            local gEnvG = getgenv and getgenv().__TocEnv
+            if gEnvG and gEnvG.equipBestGearSet and not pathFocus then
+                pcall(gEnvG.equipBestGearSet, obj.gearSet or "Combat", false)
+            end
+            pcall(ensureCombatBuffs, false, nil, pathFocus == "Fist", pathFocus)
+        end)
+    else
+        task.spawn(function()
+            pcall(ensureCombatBuffs, false, nil, false, nil)
+        end)
+    end
 
     local mobSet = {}
     if obj.mob then mobSet[obj.mob] = true end
@@ -14483,7 +14490,9 @@ local function fightMobs(obj, stopCond, questId)
         wantCave = true
     end
 
-    if wantCave and not isInCaveNow() then
+    if isSoulProjCombat then
+        -- Never respawn-warp or auto-transit cave/shrine portals while SoulProjected (prevents shattering soul & losing Soul Pouch)
+    elseif wantCave and not isInCaveNow() then
         local targetV = toVec3(obj.targetPosition)
         local deepShortcutOk = false
         if targetV and targetV.X < -24250 and not isYellowSpringsPos(targetV) and state.autoFastTravel then
@@ -16559,6 +16568,7 @@ local function getBiSProgressSummary(snap)
 end
 
 local function equipBestGearSet(setKey, force)
+    if lp:GetAttribute("SoulProjected") == true then return false end
     if (not force and not state.autoSwapGearSet) or not R.ForgeRequest or isInTrialOrBreakthrough() then return false end
     local setDef = BIS_GEAR_SETS[setKey]
     if not setDef then return false end
@@ -19165,10 +19175,24 @@ local function returnSoulToBody(bodyPos)
     if bPos then
         local _, hum, hrp = getChar()
         if hum and hrp then
+            if isYellowSpringsPos(bPos) ~= isYellowSpringsPos(hrp.Position) and ensureYellowSpringsState then
+                pcall(ensureYellowSpringsState, isYellowSpringsPos(bPos))
+                _, hum, hrp = getChar()
+            end
+        end
+        if hum and hrp then
             local gEx = buildNavExcludes()
+            local initD3 = (bPos - hrp.Position).Magnitude
+            local retTimeout = math.max(16, math.min(45, math.floor(initD3 / 30) + 12))
+            -- Arm ReturnRadius cleanly if soul never moved past ArmDistance (5 studs)
+            if initD3 < 6.0 then
+                hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
+                hum:MoveTo(bPos + Vector3.new(9, 0, 0))
+                task.wait(0.45)
+            end
             local t0 = os.clock()
             local lastP, stillAt, lastRetStuckAt = hrp.Position, t0, 0
-            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < 12 do
+            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < retTimeout do
                 touchLoopBeat()
                 _, hum, hrp = getChar()
                 if not hum or not hrp then break end
@@ -19311,7 +19335,7 @@ local function isSoulNightWorkReady()
     if cap > 0 and ess >= cap and (soulStage == 1 or soulStage == 3 or soulStage == 4 or soulStage == 5) then return projReady end
     local needEss = needsMoreSoulEssence(soulStage, ess, cap)
     if soulStage >= 5 and needEss and hasActiveSoulGaze() then return true end
-    if soulStage >= 3 and needEss and isSoulDiveSupported() then
+    if soulStage >= 3 and needEss and lp:GetAttribute("SoulProjected") ~= true and isSoulDiveSupported() then
         local diveReadyAt = tonumber(lp:GetAttribute("SoulDiveReadyAt")) or 0
         if nowSrv >= diveReadyAt and os.clock() >= (state._nextSoulDiveAt or 0) then return true end
     end
@@ -19319,8 +19343,10 @@ local function isSoulNightWorkReady()
     local pendE = state._pendingBossEchoPos
     local hasPendEcho = (pendE ~= nil and os.clock() < (pendE.exp or 0) and not isInsideSectGateVeil(pendE.pos))
     local safeDayEchoWindow = (clkH >= 5.0 and clkH < getSafeDayEchoEnd(hasPendEcho and pendE.major))
-    if soulStage >= 2 and needEss and projReady and safeDayEchoWindow and (findNearestLiveSoulEcho() ~= nil or hasPendEcho) then
-        return true
+    if not (state.soulOnlyFocusMode and soulStage >= 5 and clkH >= 5.0 and clkH < 18.2) then
+        if soulStage >= 2 and needEss and projReady and safeDayEchoWindow and (findNearestLiveSoulEcho() ~= nil or hasPendEcho) then
+            return true
+        end
     end
     if not isSoulNightNow() then return false end
     if not needEss then return false end
@@ -20109,6 +20135,7 @@ do
         gEnv.SOUL_OPEN_PLAIN = SOUL_OPEN_PLAIN
         gEnv.needsMoreSoulEssence = needsMoreSoulEssence
         gEnv.areAllSoulUpgradesMaxed = areAllSoulUpgradesMaxed
+        gEnv.getNextSoulUpgradeBuy = getNextSoulUpgradeBuy
         gEnv.isSoulNightWorkReady = isSoulNightWorkReady
         gEnv.runGhostMarketBuyer = runGhostMarketBuyer
         gEnv.runWinterFortuneCycle = runWinterFortuneCycle
@@ -21882,11 +21909,420 @@ getgenv().__TocAutoQuestStop = function()
     if gui and gui.Parent then gui:Destroy() end
 end
 
+local function runDaytimeSoulProjBossCycle()
+    local gEnv = getgenv and getgenv().__TocEnv or {}
+    local soulStage = tonumber(lp:GetAttribute("SoulStage")) or 1
+    if soulStage < 5 or not R.SoulRequest or not R.SoulCultRequest then return false end
+    if lp:GetAttribute("InFallenRift") == true or isInTrialOrBreakthrough() then return false end
+    local getClk = gEnv.getSoulClockHour
+    local clk0 = getClk and getClk() or 12
+    if clk0 < 5.0 or clk0 >= 18.2 then return false end
+
+    local YS_HALL_ANCHOR = Vector3.new(-25351, 532, 672)
+    local YS_IDLE_RING = Vector3.new(-25383, 532, 672)
+    local FALLBACK_POS = {
+        YanluoKing = Vector3.new(-25420, 524, 480),
+        WhiteImpermanence = Vector3.new(-25385, 525, 650),
+        BlackImpermanence = Vector3.new(-25375, 525, 650),
+        Xuemang = Vector3.new(-24459, 513, 302),
+    }
+
+    local function logEv(kind, fields)
+        local gD = gEnv.diagLog
+        if gD then pcall(gD, "SOUL", kind, fields) end
+    end
+
+    -- Phase 1: Position body at Hall of the Ten Courts (x250M), equip Soul gear, start Qi Gathering, and Project!
+    if lp:GetAttribute("SoulProjected") ~= true then
+        local readyAt = tonumber(lp:GetAttribute("SoulReadyAt")) or 0
+        if workspace:GetServerTimeNow() < readyAt then return false end
+        if isInSmithyNow() then pcall(ensureSmithyState, false) end
+        local _, _, h0 = getChar()
+        if not h0 or not isYellowSpringsPos(h0.Position) then
+            state.statusText = "Soul-Proj Day: Entering Yellow Springs (x250M)..."
+            if not ensureYellowSpringsState(true, function()
+                return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
+            end) then
+                return false
+            end
+        end
+        _, _, h0 = getChar()
+        if h0 and (h0.Position - YS_HALL_ANCHOR).Magnitude > 18 then
+            state.statusText = "Soul-Proj Day: Moving to Hall of the Ten Courts (x250M)..."
+            travelTo(YS_HALL_ANCHOR, function()
+                local cN = getClk and getClk() or 12
+                return not state.running or not state.autoQuest or not state.soulOnlyFocusMode or cN >= 18.2 or cN < 5.0
+            end)
+        end
+        pcall(equipBestGearSet, "Soul", true)
+        if isFlyingNow() then pcall(ensureFlight, false) end
+        local cP, hmP, rP = getChar()
+        if not (cP and hmP and rP) then return false end
+        if lp:GetAttribute("TrainingState") ~= "Training" then
+            local qTool = cP:FindFirstChild("Qi Gathering") or lp.Backpack:FindFirstChild("Qi Gathering")
+            if qTool then
+                if qTool.Parent ~= cP then pcall(function() hmP:EquipTool(qTool) end) end
+                pcall(function() qTool:Activate() end)
+                local wtT = os.clock()
+                while os.clock() - wtT < 3.5 and lp:GetAttribute("TrainingState") ~= "Training" and state.running do
+                    task.wait(0.08)
+                end
+            end
+        end
+        if lp:GetAttribute("TrainingState") ~= "Training" and not isActivelyTraining() then
+            return false
+        end
+        state.statusText = "Soul-Proj Day: Projecting at Hall of the Ten Courts (x250M)..."
+        local okPrj = unpackRemoteOk(safeInvoke(R.SoulRequest, 5.5, "Project"))
+        local wtP = os.clock()
+        while os.clock() - wtP < 2.5 and lp:GetAttribute("SoulProjected") ~= true and state.running do
+            task.wait(0.08)
+        end
+        if lp:GetAttribute("SoulProjected") ~= true then
+            state._soulNightCooldownUntil = os.clock() + 15
+            return false
+        end
+        task.wait(1.45)
+        -- Step >= 26 studs away from body so soul never accidentally re-merges inside ReturnRadius
+        local bInit = findMySoulBodyPos() or rP.Position
+        local _, hmOut, rOut = getChar()
+        if hmOut and rOut and bInit and (rOut.Position - bInit).Magnitude < 24 then
+            local stepEnd = os.clock() + 2.0
+            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() < stepEnd do
+                _, hmOut, rOut = getChar()
+                if not hmOut or not rOut or (rOut.Position - bInit).Magnitude >= 24 then break end
+                hmOut.WalkSpeed = math.max(hmOut.WalkSpeed, 44)
+                hmOut:MoveTo(YS_IDLE_RING)
+                task.wait(0.08)
+            end
+        end
+        logEv("SOUL_DAY_PROJ_START", {
+            stage = soulStage,
+            ess = tonumber(lp:GetAttribute("SoulEssence")) or 0,
+            pos = bInit,
+            gear = "Soul",
+            status = "Projected at Hall of the Ten Courts (x250M)",
+        })
+    end
+
+    -- Phase 2: Endless Stage 5+ Daytime Boss & Echo Loop while body trains x250M!
+    local cycT0 = os.clock()
+    local essStart = tonumber(lp:GetAttribute("SoulEssence")) or 0
+    local kills, echoes = 0, 0
+    local exitReason = "done"
+    local bodyPos = findMySoulBodyPos() or YS_HALL_ANCHOR
+    local lastEchoInvoke = 0
+
+    local function soulHpRatio()
+        local _, hmS = getChar()
+        if hmS and hmS.MaxHealth and hmS.MaxHealth > 0 then
+            return hmS.Health / hmS.MaxHealth
+        end
+        return 1.0
+    end
+
+    local function shouldExitDayCycle()
+        if not state.running or not state.autoQuest or not state.soulOnlyFocusMode then
+            return true, "paused_or_off"
+        end
+        if lp:GetAttribute("SoulProjected") ~= true then
+            return true, "unprojected"
+        end
+        if lp:GetAttribute("SoulTrial") ~= nil or isInTrialOrBreakthrough() then
+            return true, "trial"
+        end
+        local cH = getClk and getClk() or 12
+        if cH >= 18.2 or cH < 5.0 then
+            return true, "night_prep"
+        end
+        if soulHpRatio() < 0.35 then
+            return true, "hp_retreat"
+        end
+        local stNow = tonumber(lp:GetAttribute("SoulStage")) or soulStage
+        if stNow >= 6 and gEnv.areAllSoulUpgradesMaxed and gEnv.areAllSoulUpgradesMaxed() then
+            return true, "stage6_maxed"
+        end
+        if hasActiveSoulGaze and hasActiveSoulGaze() then
+            return true, "gaze_spawned"
+        end
+        local eNow = tonumber(lp:GetAttribute("SoulEssence")) or 0
+        local cNow = tonumber(lp:GetAttribute("SoulEssenceCap")) or 2500
+        if gEnv.needsMoreSoulEssence and not gEnv.needsMoreSoulEssence(stNow, eNow, cNow) then
+            return true, "ess_capped"
+        end
+        return false, nil
+    end
+
+    local function findNearestReachableEcho(curPos)
+        if type(state._soulEchoMap) ~= "table" or not curPos then return nil end
+        local nowE = os.clock()
+        local curInYS = isYellowSpringsPos(curPos)
+        local bestEc, bestD = nil, math.huge
+        for eid, ec in pairs(state._soulEchoMap) do
+            if not ec or (ec.exp and ec.exp <= nowE) or typeof(ec.pos) ~= "Vector3" then
+                state._soulEchoMap[eid] = nil
+            elseif isYellowSpringsPos(ec.pos) == curInYS and isCavePos(ec.pos) == isCavePos(curPos) then
+                local dE = (curPos - ec.pos).Magnitude
+                if dE < bestD then bestD = dE; bestEc = ec end
+            end
+        end
+        return bestEc, bestD
+    end
+
+    local function claimLiveEchoesNow(maxSec)
+        local deadline = os.clock() + (maxSec or 14)
+        local claimedAny = false
+        while os.clock() < deadline do
+            touchLoopBeat()
+            local ex, exR = shouldExitDayCycle()
+            if ex then exitReason = exR; return claimedAny, true end
+            local _, hm, hrp = getChar()
+            if not hm or not hrp then break end
+            bodyPos = findMySoulBodyPos() or bodyPos
+            local ec, dE = findNearestReachableEcho(hrp.Position)
+            if not ec then break end
+            state.statusText = string.format("Soul-Proj Day: Claiming Boss Echo (%dm)...", math.floor(dE or 0))
+            local snapped = trySoulShortSnap(ec.pos, bodyPos, false, 60)
+            _, hm, hrp = getChar()
+            if not hrp then break end
+            local dNow = (hrp.Position - ec.pos).Magnitude
+            if not snapped and dNow > 9.5 then
+                local tgtP = ec.pos
+                if bodyPos and (tgtP - bodyPos).Magnitude < 18 then
+                    local outB = Vector3.new(tgtP.X - bodyPos.X, 0, tgtP.Z - bodyPos.Z)
+                    if outB.Magnitude < 0.2 then outB = Vector3.new(-1, 0, 0) end
+                    tgtP = Vector3.new(bodyPos.X + outB.Unit.X * 18, tgtP.Y, bodyPos.Z + outB.Unit.Z * 18)
+                end
+                if state.autoFlight and (dNow > 16 or math.abs(tgtP.Y - hrp.Position.Y) > 4) then
+                    if not isFlyingNow() then pcall(ensureFlight, true) end
+                    if isFlyingNow() then
+                        local toE = (tgtP + Vector3.new(0, 2, 0)) - hrp.Position
+                        setCombatAirAim(toE.Magnitude > 0.3 and toE.Unit or nil)
+                        stepCombatAirSteer(hrp, hm, tgtP + Vector3.new(0, 2, 0), 3.5, nil, 95)
+                    else
+                        hm.WalkSpeed = math.max(hm.WalkSpeed, 46)
+                        hm:MoveTo(tgtP)
+                    end
+                else
+                    setCombatAirAim(nil)
+                    if isFlyingNow() then pcall(ensureFlight, false) end
+                    hm.WalkSpeed = math.max(hm.WalkSpeed, 46)
+                    hm:MoveTo(tgtP)
+                end
+            elseif dNow <= 10.5 and os.clock() - lastEchoInvoke >= 1.12 then
+                setCombatAirAim(nil)
+                if isFlyingNow() then pcall(ensureFlight, false) end
+                lastEchoInvoke = os.clock()
+                local e0 = tonumber(lp:GetAttribute("SoulEssence")) or 0
+                local eOk, eRes = safeInvoke(R.SoulCultRequest, 4.0, "Echo", ec.id)
+                ec._tries = (ec._tries or 0) + 1
+                local okClaim = eOk and (eRes == true or (type(eRes) == "table" and eRes.ok ~= false))
+                if okClaim or ec._tries >= 3 then
+                    state._soulEchoMap[ec.id] = nil
+                    local eDelta = math.max(0, (tonumber(lp:GetAttribute("SoulEssence")) or e0) - e0)
+                    if okClaim then
+                        echoes += 1
+                        claimedAny = true
+                    end
+                    logEv("SOUL_ECHO", {
+                        id = tostring(ec.id),
+                        ok = okClaim == true,
+                        tries = ec._tries,
+                        essDelta = eDelta,
+                        mode = "day_proj",
+                    })
+                end
+            end
+            task.wait(0.08)
+        end
+        setCombatAirAim(nil)
+        return claimedAny, false
+    end
+
+    local function findNextDayBossTarget(allowGrotto)
+        local w1B = workspace:FindFirstChild("World1")
+        local amB = w1B and w1B:FindFirstChild("MobSpawns") and w1B.MobSpawns:FindFirstChild("ActiveMobs")
+        if not amB then return nil end
+        local miniOk = os.clock() >= (state._soulMiniBossEchoAt or 0)
+        local bestT = nil
+        for _, m in ipairs(amB:GetChildren()) do
+            local mid = tostring(m:GetAttribute("MobId") or "")
+            local pri, inYS = 0, true
+            if mid == "YanluoKing" then
+                pri, inYS = 4, true
+            elseif miniOk and (mid == "WhiteImpermanence" or mid == "BlackImpermanence") then
+                pri, inYS = 1, true
+            elseif allowGrotto and mid == "Xuemang" then
+                pri, inYS = 3, false
+            end
+            if pri > 0 and m:GetAttribute("RootedInWard") ~= true and m:GetAttribute("MobInvulnerable") ~= true then
+                local mh = m:FindFirstChildOfClass("Humanoid")
+                local mp = (m:FindFirstChild("HumanoidRootPart") and m.HumanoidRootPart.Position) or FALLBACK_POS[mid]
+                if mh and mh.Health > 0 and mp then
+                    local zoneMatch = inYS and isYellowSpringsPos(mp) or (not inYS and isCavePos(mp) and not isYellowSpringsPos(mp))
+                    if zoneMatch and (not bestT or pri > bestT.pri) then
+                        bestT = { mob = m, hum = mh, id = mid, pos = mp, pri = pri, inYS = inYS }
+                    end
+                end
+            end
+        end
+        return bestT
+    end
+
+    while state.running do
+        touchLoopBeat()
+        local ex, exR = shouldExitDayCycle()
+        if ex then exitReason = exR; break end
+        bodyPos = findMySoulBodyPos() or bodyPos
+
+        -- 1. Always claim any live Soul Echoes first!
+        local _, stoppedInEcho = claimLiveEchoesNow(16)
+        if stoppedInEcho then break end
+
+        -- 2. Auto-spend Stage 6 upgrades when enough Soul Essence is accumulated
+        local stNow = tonumber(lp:GetAttribute("SoulStage")) or soulStage
+        local essNow = tonumber(lp:GetAttribute("SoulEssence")) or 0
+        if stNow >= 6 and gEnv.getNextSoulUpgradeBuy then
+            local nxtU = gEnv.getNextSoulUpgradeBuy(essNow)
+            if nxtU and R.SoulCultRequest then
+                local uOk, uRes = safeInvoke(R.SoulCultRequest, 4.5, "Upgrade", nxtU)
+                if uOk and (uRes == true or (type(uRes) == "table" and uRes.ok ~= false)) then
+                    logEv("SOUL_UPGRADE", { track = tostring(nxtU), ess = tonumber(lp:GetAttribute("SoulEssence")) or essNow, mode = "day_proj" })
+                end
+            end
+        end
+
+        -- 3. Pick next Echo-dropping Boss (Tier 1 Yellow Springs; Tier 2 Xuemang if SpringsGate works for Soul)
+        local cH = getClk and getClk() or 12
+        local allowGrotto = (state._soulArchBlocked ~= true) and (cH < 17.6)
+        local tgt = findNextDayBossTarget(allowGrotto)
+        if tgt then
+            local _, _, curH = getChar()
+            local curInYS = curH ~= nil and isYellowSpringsPos(curH.Position)
+            local canFight = true
+            if tgt.inYS ~= curInYS then
+                state.statusText = tgt.inYS and "Soul-Proj Day: Returning through SpringsArch..." or "Soul-Proj Day: Probing SpringsGate -> Xuemang..."
+                local okX = ensureYellowSpringsState(tgt.inYS, function()
+                    local eX = shouldExitDayCycle()
+                    return eX
+                end)
+                if not okX then
+                    canFight = false
+                    if not tgt.inYS then
+                        state._soulArchBlocked = true
+                        logEv("SOUL_ARCH_BLOCKED", { target = tgt.id, status = "SpringsGate sealed/unavailable for Soul; staying in Yellow Springs" })
+                    end
+                end
+            end
+            if canFight then
+                state.statusText = string.format("Soul-Proj Day: Slaying %s (Body x250M)...", tgt.id)
+                local bEnd = os.clock() + 42
+                pcall(fightMobs, {
+                    mobs = { tgt.id },
+                    inCave = true,
+                    targetPosition = tgt.pos,
+                    gearSet = "Soul",
+                    text = "Soul-Proj Day Boss: " .. tgt.id,
+                }, function()
+                    local eF = shouldExitDayCycle()
+                    if eF or not tgt.mob.Parent or tgt.hum.Health <= 0 or os.clock() >= bEnd then return true end
+                    return false
+                end, nil)
+                if not tgt.mob.Parent or tgt.hum.Health <= 0 then
+                    kills += 1
+                    if tgt.pri == 1 then
+                        state._soulMiniBossEchoAt = os.clock() + 185
+                    end
+                    -- Wait up to 3.0s at kill spot for Boss Echo event to arrive in _soulEchoMap, then claim immediately!
+                    local wEc0 = os.clock()
+                    while os.clock() - wEc0 < 3.0 do
+                        local _, _, hK = getChar()
+                        if hK and findNearestReachableEcho(hK.Position) ~= nil then break end
+                        local eW, eWR = shouldExitDayCycle()
+                        if eW then exitReason = eWR; break end
+                        task.wait(0.15)
+                    end
+                    local _, stp2 = claimLiveEchoesNow(14)
+                    if stp2 then break end
+                end
+                -- If we crossed into Nine Bends Grotto for Xuemang, return to Yellow Springs right after claiming Echo
+                if not tgt.inYS then
+                    local _, _, hAfter = getChar()
+                    if hAfter and not isYellowSpringsPos(hAfter.Position) then
+                        pcall(ensureYellowSpringsState, true, function() return not state.running end)
+                    end
+                end
+            end
+        else
+            -- All target bosses on cooldown: return to Yellow Springs if outside, then hover safe ring away from bodyPos!
+            local _, hmI, hrpI = getChar()
+            if hrpI and not isYellowSpringsPos(hrpI.Position) then
+                pcall(ensureYellowSpringsState, true, function() return not state.running end)
+                _, hmI, hrpI = getChar()
+            end
+            if hmI and hrpI then
+                local distBody = bodyPos and (hrpI.Position - bodyPos).Magnitude or 40
+                local distRing = (hrpI.Position - YS_IDLE_RING).Magnitude
+                if distBody < 22 or distRing > 55 then
+                    local dGoal = YS_IDLE_RING
+                    if state.autoFlight and (distRing > 24 or math.abs(dGoal.Y - hrpI.Position.Y) > 5) then
+                        if not isFlyingNow() then pcall(ensureFlight, true) end
+                        if isFlyingNow() then
+                            local toR = (dGoal + Vector3.new(0, 2, 0)) - hrpI.Position
+                            setCombatAirAim(toR.Magnitude > 0.3 and toR.Unit or nil)
+                            stepCombatAirSteer(hrpI, hmI, dGoal + Vector3.new(0, 2, 0), 4, nil, 95)
+                        else
+                            hmI.WalkSpeed = math.max(hmI.WalkSpeed, 42)
+                            hmI:MoveTo(dGoal)
+                        end
+                    else
+                        setCombatAirAim(nil)
+                        if isFlyingNow() then pcall(ensureFlight, false) end
+                        hmI.WalkSpeed = math.max(hmI.WalkSpeed, 42)
+                        hmI:MoveTo(dGoal)
+                    end
+                else
+                    setCombatAirAim(nil)
+                    if isFlyingNow() then pcall(ensureFlight, false) end
+                end
+            end
+            local gainedSoFar = math.max(0, (tonumber(lp:GetAttribute("SoulEssence")) or essStart) - essStart)
+            state.statusText = string.format("Soul-Proj Day: Body x250M | %d Kills, %d Echoes (+%d Ess | Night @ 18:20)", kills, echoes, gainedSoFar)
+            task.wait(0.8)
+        end
+    end
+
+    -- Phase 3: Clean body-merge return to bank full Soul Pouch!
+    setCombatAirAim(nil)
+    if exitReason == "hp_retreat" then
+        logEv("SOUL_HP_RETREAT", { hpPct = math.floor(soulHpRatio() * 100), kills = kills, echoes = echoes })
+    end
+    local _, _, hEnd = getChar()
+    if lp:GetAttribute("SoulProjected") == true and hEnd and bodyPos and isYellowSpringsPos(bodyPos) and not isYellowSpringsPos(hEnd.Position) then
+        pcall(ensureYellowSpringsState, true, function() return not state.running end)
+    end
+    if lp:GetAttribute("SoulProjected") == true then
+        state.statusText = "Soul-Proj Day: Merging back to body (Banking Soul Pouch)..."
+        pcall(returnSoulToBody, bodyPos)
+    end
+    local essEnd = tonumber(lp:GetAttribute("SoulEssence")) or essStart
+    logEv("SOUL_DAY_PROJ_END", {
+        sec = math.floor((os.clock() - cycT0) * 10) / 10,
+        kills = kills,
+        echoes = echoes,
+        essDelta = math.max(0, essEnd - essStart),
+        reason = tostring(exitReason),
+        status = string.format("Ended (%s): %d kills, %d echoes, +%d Ess", tostring(exitReason), kills, echoes, math.max(0, essEnd - essStart)),
+    })
+    return true
+end
+
 do
     local gEnv = getgenv and getgenv().__TocEnv
     if gEnv then
         gEnv.fightMobs = fightMobs
         gEnv.huntOpBossDrops = huntOpBossDrops
+        gEnv.runDaytimeSoulProjBossCycle = runDaytimeSoulProjBossCycle
     end
 end
 
@@ -22006,15 +22442,25 @@ local function startMainLoop()
                     local pendE = state._pendingBossEchoPos
                     local hasPendE = (pendE ~= nil and os.clock() < (pendE.exp or 0))
                     local needMoreS = (gS and gS.needsMoreSoulEssence) and gS.needsMoreSoulEssence(sStage, sEss, sCap) or (sStage < 6 or sEss < sCap)
-                    if sStage >= 2 and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 65 and not hasPendE and needMoreS and not isInTrialOrBreakthrough() then
+                    -- Stage 5+ Endless Projection: body trains Hall of the Ten Courts (x250M) in Soul gear while projected soul hunts Echo Bosses continuously until 18:20!
+                    if sStage >= 5 and clkNow >= 5.0 and clkNow < 18.2 and needMoreS and not isInTrialOrBreakthrough()
+                        and (lp:GetAttribute("SoulProjected") == true or readyInS <= 0) then
+                        local okDp, resDp = pcall(runDaytimeSoulProjBossCycle)
+                        if not okDp then
+                            state.statusText = "Soul-Proj Day Err: " .. tostring(resDp):sub(1, 56)
+                            local gD = gS and gS.diagLog
+                            if gD then pcall(gD, "SYS", "LUA_ERR", { msg = tostring(resDp), status = "runDaytimeSoulProjBossCycle" }) end
+                        end
+                        didEchoBoss = (okDp and resDp == true)
+                    elseif sStage >= 2 and sStage < 5 and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 65 and not hasPendE and needMoreS and not isInTrialOrBreakthrough() then
                         local okE, resE = pcall(runSoulEchoBossHunt)
                         didEchoBoss = (okE and resE == true)
                     end
                     if not didEchoBoss then
-                        local waitAtEcho = hasPendE and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 75
+                        local waitAtEcho = (sStage < 5) and hasPendE and clkNow >= 5.0 and clkNow < echoCut and readyInS <= 75
                         local dayTrainWin = (clkNow >= 5.0 and clkNow < 18.2) and (not waitAtEcho)
                         if dayTrainWin then
-                            -- Daytime waiting window: train at best endgame station (Hall of the Ten Courts x250M in Yellow Springs!) instead of idling x1 on plain; warp back to SOUL_OPEN_PLAIN at 18:20!
+                            -- Daytime waiting window (or 2.5m SoulReadyAt cooldown for Stage 5+): train at best endgame station (Hall of the Ten Courts x250M in Yellow Springs!)
                             local okB, bInfo = getBreakthroughInfoCached(6.0)
                             local statMode = state.endgameStatMode or "Auto"
                             local statToFarm = (statMode == "Qi" and "qi") or (statMode == "Physique" and "physique") or pickFastestStatToFarm(okB and bInfo or nil)
@@ -22033,7 +22479,8 @@ local function startMainLoop()
                                 local cH = (gS and gS.getSoulClockHour and gS.getSoulClockHour()) or 12
                                 if cH >= 18.2 or cH < 5.0 then return true end
                                 local rIn = math.max(0, (tonumber(lp:GetAttribute("SoulReadyAt")) or 0) - workspace:GetServerTimeNow())
-                                if sStage >= 2 and cH < echoCut and rIn <= 55 and os.clock() - trainT0 >= 45 then return true end
+                                if sStage >= 5 and rIn <= 0 and os.clock() - trainT0 >= 4 then return true end
+                                if sStage >= 2 and sStage < 5 and cH < echoCut and rIn <= 55 and os.clock() - trainT0 >= 45 then return true end
                                 return false
                             end)
                         else
