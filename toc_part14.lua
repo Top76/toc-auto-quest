@@ -153,7 +153,8 @@ if clk0<5.0 or clk0>=18.2 then return false end local FALLBACK_POS={YanluoKing=V
  local function logEv(kind,fields)local gD=gEnv.diagLog
 if gD then pcall(gD,"SOUL",kind,fields)end
 end local function resolveDayTrainSpot(forceStatCap)local statCap=forceStatCap
-if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)if statLower=="physique"and state._soulPhysProjBlocked==true then
+if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)local hasAutoTrain=(lp:GetAttribute("AutoTrain")==true or lp:GetAttribute("AutoTrainEnabled")==true or lp:GetAttribute("HasAutoTrain")==true)
+if statLower=="physique"and(state._soulPhysProjBlocked==true or not hasAutoTrain)then
 statLower="qi"end
 statCap=(statLower=="physique")and "Physique"or "Qi"end local isPhy=(statCap=="Physique")local YS_PLAZA_IDLE=Vector3.new(-25480,526,540)local spot={statCap=statCap,toolName=isPhy and "Body Tempering"or "Qi Gathering",areaName=isPhy and "Hall of the Ten Courts"or "Naihe Bridge",pos=isPhy and Vector3.new(-25351,532,672)or Vector3.new(-25605,537,598),idleRing=YS_PLAZA_IDLE,expectedMult=250000000,
 multAttr=isPhy and "CurrentPhysiqueAreaMultiplier"or "CurrentQiAreaMultiplier",nameAttr=isPhy and "CurrentPhysiqueAreaName"or "CurrentQiAreaName",}local cands=getUnlockedStations(statCap)if type(cands)=="table"then
@@ -357,8 +358,11 @@ setCombatAirAim(nil)if exitReason=="hp_retreat"then
 logEv("SOUL_HP_RETREAT",{hpPct=math.floor(soulHpRatio()*100),kills=kills,echoes=echoes})end local _,_,hEnd=getChar()if lp:GetAttribute("SoulProjected")==true and hEnd and bodyPos and isYellowSpringsPos(bodyPos)and not isYellowSpringsPos(hEnd.Position)then
 pcall(ensureYellowSpringsState,true,function()return not state.running end)end
 if lp:GetAttribute("SoulProjected")==true then
-state.statusText="Soul-Proj Day: Merging back to body (Banking Soul Pouch)..."pcall(returnSoulToBody,bodyPos)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart
-logEv("SOUL_DAY_PROJ_END",{sec=math.floor((os.clock()-cycT0)*10)/10,kills=kills,echoes=echoes,essDelta=math.max(0,essEnd-essStart),reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart)),})return true
+state.statusText="Soul-Proj Day: Merging back to body (Banking Soul Pouch)..."pcall(returnSoulToBody,bodyPos)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart local cycSec=math.floor((os.clock()-cycT0)*10)/10
+if exitReason=="unprojected"and cycSec<15 and activeSpot and activeSpot.statCap=="Physique"then
+state._soulPhysProjBlocked=true
+logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason="unprojected_under_15s",sec=cycSec,status="Physique unprojected in "..tostring(cycSec).."s; latching fallback to Qi @ Naihe Bridge (x250M)",})end
+logEv("SOUL_DAY_PROJ_END",{sec=cycSec,kills=kills,echoes=echoes,essDelta=math.max(0,essEnd-essStart),reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart)),})return true
 end
 do local gEnv=getgenv and getgenv().__TocEnv
 if gEnv then

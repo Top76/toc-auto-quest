@@ -16,13 +16,13 @@ if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
 return false
 end local _,_,hrp=getChar()if not hrp or isInsideSectHall(hrp.Position)then return false end local inYS=isYellowSpringsPos(hrp.Position)
- local destInYS=isYellowSpringsPos(dest)if(isInCaveNow()and not inYS)or(isCavePos(dest)and not destInYS)then return false end local crossRealm=(inYS~=destInYS)for _,dg in ipairs(getDangerMobs(nil))do
+ local curInCave=isCavePos(hrp.Position)local destInYS=isYellowSpringsPos(dest)if(curInCave and not inYS)or(isCavePos(dest)and not destInYS)then return false end local crossRealm=(inYS~=destInYS)for _,dg in ipairs(getDangerMobs(nil))do
 if(dg.pos-hrp.Position).Magnitude<=140 then
 return false
 end
 end local catalog=getShrineCatalog()local fromShrine,fromDist=nil,math.huge local toShrine,toDist=nil,math.huge
 for _,s in ipairs(catalog)do
-if s.pos and(isYellowSpringsPos(s.pos)==inYS)then local sd=(hrp.Position-s.pos).Magnitude
+if s.pos and(isCavePos(s.pos)==curInCave)and(isYellowSpringsPos(s.pos)==inYS)then local sd=(hrp.Position-s.pos).Magnitude
 if sd<fromDist then
 fromDist=sd
 fromShrine=s

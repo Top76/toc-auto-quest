@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="d7fbd3d"end
+if getgenv then getgenv().__TocBuildVer="6790012"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -349,7 +349,7 @@ local CAVE_GALLERY_POS=Vector3.new(-23572,594,68)
 local SCAN_ANGLES={-156,-132,-108,-88,-70,-54,-38,-24,-12,0,12,24,38,54,70,88,108,132,156,180}
 local function isCavePos(v)return v~=nil and v.X<-10000
 end
-local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100 and pos.Y>=350
+local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100
 end
 local function isSectBasePos(v)return v~=nil and v.X>22000 and v.Z>22000
 end
@@ -2483,13 +2483,13 @@ if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
 return false
 end local _,_,hrp=getChar()if not hrp or isInsideSectHall(hrp.Position)then return false end local inYS=isYellowSpringsPos(hrp.Position)
- local destInYS=isYellowSpringsPos(dest)if(isInCaveNow()and not inYS)or(isCavePos(dest)and not destInYS)then return false end local crossRealm=(inYS~=destInYS)for _,dg in ipairs(getDangerMobs(nil))do
+ local curInCave=isCavePos(hrp.Position)local destInYS=isYellowSpringsPos(dest)if(curInCave and not inYS)or(isCavePos(dest)and not destInYS)then return false end local crossRealm=(inYS~=destInYS)for _,dg in ipairs(getDangerMobs(nil))do
 if(dg.pos-hrp.Position).Magnitude<=140 then
 return false
 end
 end local catalog=getShrineCatalog()local fromShrine,fromDist=nil,math.huge local toShrine,toDist=nil,math.huge
 for _,s in ipairs(catalog)do
-if s.pos and(isYellowSpringsPos(s.pos)==inYS)then local sd=(hrp.Position-s.pos).Magnitude
+if s.pos and(isCavePos(s.pos)==curInCave)and(isYellowSpringsPos(s.pos)==inYS)then local sd=(hrp.Position-s.pos).Magnitude
 if sd<fromDist then
 fromDist=sd
 fromShrine=s
@@ -9382,11 +9382,11 @@ end)()
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local FALLEN_RIFT_CENTER,FALLEN_RIFT_MOBS,R,SECT_HALL_LAND,adjustTargetAvoidSectGates,autoEquipBestRelics,buildNavExcludes,diagLog,ensureCaveState,ensureFlight=E.FALLEN_RIFT_CENTER,E.FALLEN_RIFT_MOBS,E.R,E.SECT_HALL_LAND,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.buildNavExcludes,E.diagLog,E.ensureCaveState,E.ensureFlight
-local ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,getChar,getFallenRiftClockInfo,getSectGateVeils,getUnspentSoulTalentPoints,hasFlightClearance,hasLiveFallenRiftBoss,isActivelyTraining=E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getSectGateVeils,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.hasLiveFallenRiftBoss,E.isActivelyTraining
-local isCavePos,isFallenRiftAllBossesDead,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInFallenRiftNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall=E.isCavePos,E.isFallenRiftAllBossesDead,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInFallenRiftNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall
-local isYellowSpringsPos,leaveStation,lp,rayFloor,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state=E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
-local stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local FALLEN_RIFT_CENTER,FALLEN_RIFT_MOBS,MAX_SURFACE_RADIUS,R,SECT_HALL_LAND,adjustTargetAvoidSectGates,autoEquipBestRelics,buildNavExcludes,diagLog,ensureCaveState=E.FALLEN_RIFT_CENTER,E.FALLEN_RIFT_MOBS,E.MAX_SURFACE_RADIUS,E.R,E.SECT_HALL_LAND,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.buildNavExcludes,E.diagLog,E.ensureCaveState
+local ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,getChar,getFallenRiftClockInfo,getSectGateVeils,getUnspentSoulTalentPoints,hasFlightClearance,hasLiveFallenRiftBoss=E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getSectGateVeils,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.hasLiveFallenRiftBoss
+local isActivelyTraining,isCavePos,isFallenRiftAllBossesDead,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInFallenRiftNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil=E.isActivelyTraining,E.isCavePos,E.isFallenRiftAllBossesDead,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInFallenRiftNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil
+local isInsideSectHall,isYellowSpringsPos,leaveStation,lp,rayFloor,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable=E.isInsideSectHall,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable
+local state,stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.state,E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function leaveFallenRiftNow(allowWhenPaused)if not isInFallenRiftNow()then return true end
 leaveStation()if(os.clock()-(state.lastHurtAt or 0)<4.5)or lp:GetAttribute("DangerKind")=="Mob"then
 state.statusText="Fallen Rift: Clearing hurt-lock to leave..."local hlW=os.clock()while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()-hlW<4.8
@@ -9796,11 +9796,11 @@ pcall(gD,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_m
 return lp:GetAttribute("SoulProjected")~=true
 end
 local function findNearestLiveSoulEcho()if type(state._soulEchoMap)~="table"then return nil end local nowE=os.clock()
- local _,_,hrpE=getChar()local bestEc,bestD=nil,math.huge
+ local _,_,hrpE=getChar()local projNowE=(lp:GetAttribute("SoulProjected")==true)local curCaveE=hrpE~=nil and isCavePos(hrpE.Position)local curYSE=hrpE~=nil and isYellowSpringsPos(hrpE.Position)local bestEc,bestD=nil,math.huge
 for eid,ec in pairs(state._soulEchoMap)do
 if not ec or(ec.exp and ec.exp<=nowE)or typeof(ec.pos)~="Vector3"then
 state._soulEchoMap[eid]=nil
-elseif ec.pos.X<14000 and(not isCavePos(ec.pos)or isYellowSpringsPos(ec.pos))and not isInsideSectGateVeil(ec.pos)then local d=hrpE and(hrpE.Position-ec.pos).Magnitude or 0
+elseif ec.pos.X<14000 and(not isCavePos(ec.pos)or isYellowSpringsPos(ec.pos))and not isInsideSectGateVeil(ec.pos)and((not projNowE)or(isCavePos(ec.pos)==curCaveE and isYellowSpringsPos(ec.pos)==curYSE))then local d=hrpE and(hrpE.Position-ec.pos).Magnitude or 0
 if d<bestD then bestD=d;bestEc=ec end
 end
 end
@@ -9958,9 +9958,16 @@ if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()
 do local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_PROJECT",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or ess,body=bodyPos,})end
-end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local projStartedAt=os.clock()local ferryEnd=projStartedAt+(allowWhenPaused and 90 or(wantDayEcho and 95 or 620))local function nextQueuedEchoSpot()local q=state._pendingBossEchoQueue
+end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local projStartedAt=os.clock()local ferryEnd=projStartedAt+(allowWhenPaused and 90 or(wantDayEcho and 95 or 620))local function sameSoulRealm(pt)if typeof(pt)~="Vector3"or not bodyPos then return false end
+if isCavePos(pt)~=isCavePos(bodyPos)or isYellowSpringsPos(pt)~=isYellowSpringsPos(bodyPos)then
+return false
+end
+if not isCavePos(bodyPos)then local surfLim=(MAX_SURFACE_RADIUS or 6200)if math.abs(pt.X)>surfLim or math.abs(pt.Z)>surfLim then return false end
+end
+return true
+end local function nextQueuedEchoSpot()local q=state._pendingBossEchoQueue
 if type(q)~="table"then return nil end local nowQ=os.clock()for i =#q,1,-1 do
- local it=q[i]if not it or(it.exp and it.exp<=nowQ)or it.visited or typeof(it.pos)~="Vector3"or(bodyPos and(it.pos-bodyPos).Magnitude>tether)then
+ local it=q[i]if not it or(it.exp and it.exp<=nowQ)or it.visited or typeof(it.pos)~="Vector3"or(bodyPos and((it.pos-bodyPos).Magnitude>tether or not sameSoulRealm(it.pos)))then
 table.remove(q,i)end
 end
 return q[1]end local function shouldStopFerry()if not state.running or(not allowWhenPaused and not state.autoQuest)then return true end
@@ -10088,8 +10095,7 @@ end
 end
 state.statusText="Soul Ferrying: Waiting for Lost Soul (Night)..."local lastFerryInvoke=0 local lastEchoInvoke=0
 while not shouldStopFerry()do
-touchLoopBeat()bodyPos=findMySoulBodyPos()or bodyPos local _,hum,hrp=getChar()if not hum or not hrp then break end local ferry=state._activeFerry local activeStep=false
-if ferry and(tonumber(ferry.endsAt)or 0)>workspace:GetServerTimeNow()and typeof(ferry.pos)=="Vector3"then
+touchLoopBeat()bodyPos=findMySoulBodyPos()or bodyPos local _,hum,hrp=getChar()if not hum or not hrp then break end local ferry=state._activeFerry local activeStep=false local ferryInBounds=ferry and(tonumber(ferry.endsAt)or 0)>workspace:GetServerTimeNow()and typeof(ferry.pos)=="Vector3"and sameSoulRealm(ferry.pos)and(not bodyPos or(ferry.pos-bodyPos).Magnitude<=1400)if ferryInBounds then
 didAny=true
 activeStep=true
 if ferry.phase=="waiting"then
@@ -10115,10 +10121,10 @@ elseif ferry.phase=="devour"then
 state.statusText="Soul Ferrying: Chasing Lost Soul..."if not trySoulShortSnap(ferry.pos,bodyPos,false,60)then
 moveSoulToward(ferry.pos,true,"devour")end
 end
-elseif soulStage>=2 and state._soulEchoMap then local bestEc,bestED=nil,tether local nowE=os.clock()for eid,ec in pairs(state._soulEchoMap)do
+elseif soulStage>=2 and state._soulEchoMap then local maxEchoLim=math.min(tether,4500)local bestEc,bestED=nil,maxEchoLim local nowE=os.clock()for eid,ec in pairs(state._soulEchoMap)do
 if ec.exp and ec.exp<=nowE then
 state._soulEchoMap[eid]=nil
-elseif bodyPos and(ec.pos-bodyPos).Magnitude<=tether and not isInsideSectGateVeil(ec.pos)then local dE=(hrp.Position-ec.pos).Magnitude
+elseif bodyPos and sameSoulRealm(ec.pos)and(ec.pos-bodyPos).Magnitude<=maxEchoLim and not isInsideSectGateVeil(ec.pos)then local dE=(hrp.Position-ec.pos).Magnitude
 if dE<bestED then bestED=dE;bestEc=ec end
 end
 end
@@ -10836,7 +10842,8 @@ if clk0<5.0 or clk0>=18.2 then return false end local FALLBACK_POS={YanluoKing=V
  local function logEv(kind,fields)local gD=gEnv.diagLog
 if gD then pcall(gD,"SOUL",kind,fields)end
 end local function resolveDayTrainSpot(forceStatCap)local statCap=forceStatCap
-if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)if statLower=="physique"and state._soulPhysProjBlocked==true then
+if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)local hasAutoTrain=(lp:GetAttribute("AutoTrain")==true or lp:GetAttribute("AutoTrainEnabled")==true or lp:GetAttribute("HasAutoTrain")==true)
+if statLower=="physique"and(state._soulPhysProjBlocked==true or not hasAutoTrain)then
 statLower="qi"end
 statCap=(statLower=="physique")and "Physique"or "Qi"end local isPhy=(statCap=="Physique")local YS_PLAZA_IDLE=Vector3.new(-25480,526,540)local spot={statCap=statCap,toolName=isPhy and "Body Tempering"or "Qi Gathering",areaName=isPhy and "Hall of the Ten Courts"or "Naihe Bridge",pos=isPhy and Vector3.new(-25351,532,672)or Vector3.new(-25605,537,598),idleRing=YS_PLAZA_IDLE,expectedMult=250000000,
 multAttr=isPhy and "CurrentPhysiqueAreaMultiplier"or "CurrentQiAreaMultiplier",nameAttr=isPhy and "CurrentPhysiqueAreaName"or "CurrentQiAreaName",}local cands=getUnlockedStations(statCap)if type(cands)=="table"then
@@ -11040,8 +11047,11 @@ setCombatAirAim(nil)if exitReason=="hp_retreat"then
 logEv("SOUL_HP_RETREAT",{hpPct=math.floor(soulHpRatio()*100),kills=kills,echoes=echoes})end local _,_,hEnd=getChar()if lp:GetAttribute("SoulProjected")==true and hEnd and bodyPos and isYellowSpringsPos(bodyPos)and not isYellowSpringsPos(hEnd.Position)then
 pcall(ensureYellowSpringsState,true,function()return not state.running end)end
 if lp:GetAttribute("SoulProjected")==true then
-state.statusText="Soul-Proj Day: Merging back to body (Banking Soul Pouch)..."pcall(returnSoulToBody,bodyPos)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart
-logEv("SOUL_DAY_PROJ_END",{sec=math.floor((os.clock()-cycT0)*10)/10,kills=kills,echoes=echoes,essDelta=math.max(0,essEnd-essStart),reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart)),})return true
+state.statusText="Soul-Proj Day: Merging back to body (Banking Soul Pouch)..."pcall(returnSoulToBody,bodyPos)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart local cycSec=math.floor((os.clock()-cycT0)*10)/10
+if exitReason=="unprojected"and cycSec<15 and activeSpot and activeSpot.statCap=="Physique"then
+state._soulPhysProjBlocked=true
+logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason="unprojected_under_15s",sec=cycSec,status="Physique unprojected in "..tostring(cycSec).."s; latching fallback to Qi @ Naihe Bridge (x250M)",})end
+logEv("SOUL_DAY_PROJ_END",{sec=cycSec,kills=kills,echoes=echoes,essDelta=math.max(0,essEnd-essStart),reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart)),})return true
 end
 do local gEnv=getgenv and getgenv().__TocEnv
 if gEnv then
