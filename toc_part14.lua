@@ -108,7 +108,13 @@ elseif bOk and bRes==false and bMsg then local bMsgS=diagSafeStr(bMsg,48)state.s
 diagLog("SOUL","SOUL_TRIAL_END",{trial="invoke",fromStage=soulStage,toStage=soulStage,ok=false,sec=math.floor((os.clock()-trT0)*10)/10,reason=bMsgS})end
 else
 state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",soulStage,soulStage+1)end
-return false
+return didStep
+end
+do local gEnvS14=getgenv and getgenv().__TocEnv
+if gEnvS14 then
+gEnvS14.runBeastAwakeningTrial=runBeastAwakeningTrial
+gEnvS14.runSoulBreakthroughStep=runSoulBreakthroughStep
+end
 end
 local gui=createGui()getgenv().__TocAutoQuestStop=function()state.running=false
 state.autoQuest=false
