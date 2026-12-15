@@ -162,16 +162,19 @@ if state._activeFerry and type(state._activeFerry.wraiths)=="table"then
 state._activeFerry.wraiths[payload.id]=nil
 end
 elseif kind=="echoes"and type(payload)=="table"then
-state._soulEchoMap=state._soulEchoMap or{}for _,rid in ipairs(payload.remove or{})do
+state._soulEchoMap=state._soulEchoMap or{}state._soulEchoIgnore=state._soulEchoIgnore or{}local nowIgn=os.clock()for _,rid in ipairs(payload.remove or{})do
 state._soulEchoMap[rid]=nil
 end
 for _,ec in ipairs(payload.add or{})do
-if type(ec)=="table"and ec.id~=nil and typeof(ec.pos)=="Vector3"then
-state._soulEchoMap[ec.id]={id=ec.id,pos=ec.pos,kind=ec.kind,exp=os.clock()+580}end
+if type(ec)=="table"and ec.id~=nil and typeof(ec.pos)=="Vector3"and(state._soulEchoIgnore[ec.id]or 0)<=nowIgn then
+state._soulEchoMap[ec.id]={id=ec.id,pos=ec.pos,kind=ec.kind,exp=nowIgn+580}end
 end
 elseif kind=="echoHeard"and type(payload)=="table"then
 if state._soulEchoMap and payload.id~=nil then
 state._soulEchoMap[payload.id]=nil
+end
+if payload.id~=nil then
+state._soulEchoIgnore=state._soulEchoIgnore or{}state._soulEchoIgnore[payload.id]=os.clock()+600
 end
 elseif kind=="trial"and type(payload)=="table"then
 state._furnaceHolding=nil
@@ -358,12 +361,22 @@ if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpr
 pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
 end
 if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt=hrp.Position,t0,0
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince=hrp.Position,t0,0,nil
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
 bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
-if d3<=60 and trySoulShortSnap(bPos,bPos,true,60)then
-task.wait(0.15)continue
+if d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
+if trySoulShortSnap(approachP,bPos,true,60)then
+task.wait(0.12)continue
+end
+end
+if d3<=6.5 then
+nearBodySince=nearBodySince or os.clock()if os.clock()-nearBodySince>=2.2 then
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
+hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(bPos+Vector3.new(10,0,0))task.wait(0.55)nearBodySince=os.clock()continue
+end
+else
+nearBodySince=nil
 end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
 stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local ncRet=(state.soulNoclipSnap==true)local blocked=(not ncRet)and d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck and os.clock()-lastRetStuckAt>=2.5 then
@@ -732,7 +745,7 @@ activeStep=true
 state.statusText="Soul Echo: Moving to Boss Echo..."local snapE=trySoulShortSnap(bestEc.pos,bodyPos,false,60)local distEc=snapE and(select(3,getChar())and(bestEc.pos-select(3,getChar()).Position).Magnitude or 0)or moveSoulToward(bestEc.pos,true,"echo")if distEc<=10 and os.clock()-lastEchoInvoke>=1.12 then
 lastEchoInvoke=os.clock()local essEc0=tonumber(lp:GetAttribute("SoulEssence"))or 0 local eOk,eRes=safeInvoke(R.SoulCultRequest,4.0,"Echo",bestEc.id)bestEc._tries=(bestEc._tries or 0)+1 local claimOk=eOk and(eRes==true or(type(eRes)=="table"and eRes.ok~=false))if claimOk or bestEc._tries>=3 then
 state._soulEchoMap[bestEc.id]=nil
-if claimOk then didAny=true end
+state._soulEchoIgnore=state._soulEchoIgnore or{}state._soulEchoIgnore[bestEc.id]=os.clock()+(claimOk and 600 or 240)if claimOk then didAny=true end
 diagLog("SOUL","SOUL_ECHO",{id=tostring(bestEc.id),ok=claimOk==true,tries=bestEc._tries,essDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or essEc0)-essEc0),})end
 end
 else local qSpot=(not isSoulNightNow())and nextQueuedEchoSpot()or nil

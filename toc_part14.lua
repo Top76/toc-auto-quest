@@ -273,7 +273,8 @@ hm.WalkSpeed=math.max(hm.WalkSpeed,46)hm:MoveTo(tgtP)end
 elseif dNow<=10.5 and os.clock()-lastEchoInvoke>=1.12 then
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 lastEchoInvoke=os.clock()local e0=tonumber(lp:GetAttribute("SoulEssence"))or 0 local eOk,eRes=safeInvoke(R.SoulCultRequest,4.0,"Echo",ec.id)ec._tries=(ec._tries or 0)+1 local okClaim=eOk and(eRes==true or(type(eRes)=="table"and eRes.ok~=false))if okClaim or ec._tries>=3 then
-state._soulEchoMap[ec.id]=nil local eDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or e0)-e0)if okClaim then
+state._soulEchoMap[ec.id]=nil
+state._soulEchoIgnore=state._soulEchoIgnore or{}state._soulEchoIgnore[ec.id]=os.clock()+(okClaim and 600 or 240)local eDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or e0)-e0)if okClaim then
 echoes+=1
 claimedAny=true
 end
@@ -331,9 +332,7 @@ end
 end
 else local _,hmI,hrpI=getChar()if hrpI and not isYellowSpringsPos(hrpI.Position)then
 pcall(ensureYellowSpringsState,true,function()return not state.running end)_,hmI,hrpI=getChar()end
-if hmI and hrpI then local distBody=bodyPos and(hrpI.Position-bodyPos).Magnitude or 40 local distRing=(hrpI.Position-idleRingPos).Magnitude
-if distBody<22 or distRing>55 then local dGoal=idleRingPos
-if state.autoFlight and(distRing>24 or math.abs(dGoal.Y-hrpI.Position.Y)>5)then
+if hmI and hrpI then local distBody=bodyPos and(hrpI.Position-bodyPos).Magnitude or 40 local distRing=(hrpI.Position-idleRingPos).Magnitude local dyRing=math.abs(idleRingPos.Y-hrpI.Position.Y)if distBody<22 or distRing>55 then local dGoal=idleRingPos local wantFlyR=state.autoFlight and(isFlyingNow()and(distRing>14 or dyRing>4)or(distRing>38 or dyRing>8))if wantFlyR then
 if not isFlyingNow()then pcall(ensureFlight,true)end
 if isFlyingNow()then local toR=(dGoal+Vector3.new(0,2,0))-hrpI.Position
 setCombatAirAim(toR.Magnitude>0.3 and toR.Unit or nil)stepCombatAirSteer(hrpI,hmI,dGoal+Vector3.new(0,2,0),4,nil,95)else
