@@ -1,23 +1,28 @@
 import pathlib
 import re
+import subprocess
 
 d = pathlib.Path(__file__).resolve().parent
 MASTER_PATH = d / "auto_quest.lua"
 src = MASTER_PATH.read_text(encoding="utf-8")
+try:
+    BUILD_VER = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=str(d), text=True, stderr=subprocess.DEVNULL).strip() or "dev"
+except Exception:
+    BUILD_VER = "dev"
 
 markers = [
     "\nlocal function rescueIfUnderground(",
     "\nlocal function closeShrinePanel(",
-    "\nlocal function analyzePhaseStrategy(",
-    "\nlocal ensureCaveState\n",
-    "\nlocal function setTrialBlock(",
-    "\nlocal BOSS_DROP_DEFS =",
-    "\nlocal function refreshSkillMeta(",
-    "\nlocal function isMobAirborne(",
-    "\nlocal function isInSmithyNow(",
-    "\nlocal function gatherSpiritWood(",
-    "\nlocal function isSoulDiveSupported(",
-    "\nlocal function fmtMult(",
+    "\nlocal function findEscapePoint(",
+    "\nlocal function findCaveArchPrompt(",
+    "\nlocal TrialRunService =",
+    "\nlocal function pickFastestStatToFarm(",
+    "\nlocal trainWithTool, maybeSaveTrainShrine, periodicTrainMaint",
+    "\nlocal function findMatchingMob(",
+    "\nlocal function isObjComplete(",
+    "\nlocal function runForgeUpgradeCycle(",
+    "\nlocal function runFallenRiftCycle(",
+    "\nlocal function syncReplayDay(",
     "\nlocal function startMainLoop(",
 ]
 idx = [src.find(m) for m in markers]
@@ -258,6 +263,7 @@ for k, name in enumerate(chunk_names):
         head += "\n"
     bridge = ""
     if k == 0:
+        head = f'if getgenv then getgenv().__TocBuildVer="{BUILD_VER}" end\n'
         bridge = "\n\ngetgenv().__TocEnv = {\n    " + ", ".join(f"{x} = {x}" for x in exports[0]) + "\n}"
     elif k < n_chunks - 1 and exports[k]:
         lines_b = []

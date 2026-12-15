@@ -4113,6 +4113,12 @@ local function diagEnsureState()
             lastLoopLog = 0,
             lastFlapLog = 0,
             lastScorecardAt = os.clock(),
+            lastKpiSnapAt = os.clock(),
+            sessionLogged = false,
+            startEss = tonumber(lp:GetAttribute("SoulEssence")) or 0,
+            loopRing = {},
+            loopRingIdx = 0,
+            loopRingN = 0,
         }
     end
     local d = state._diag
@@ -4120,7 +4126,9 @@ local function diagEnsureState()
     d.routeStats = d.routeStats or {}
     d.flyTrail = d.flyTrail or {}
     d.flyToggles = d.flyToggles or {}
+    d.loopRing = d.loopRing or {}
     d.lastScorecardAt = d.lastScorecardAt or os.clock()
+    d.lastKpiSnapAt = d.lastKpiSnapAt or os.clock()
     return d
 end
 
@@ -4387,9 +4395,41 @@ local function diagRecordRouteLeg(fromPos, toPos, sec, pathLen, okT, hadLoop)
     end
 end
 
-local function diagSampleWatchdog()
+local function diagLoopPercentiles(d)
+    local n = d and d.loopRingN or 0
+    if n <= 0 then return 0, 0 end
+    local tmp = {}
+    for i = 1, n do tmp[i] = d.loopRing[i] or 0 end
+    table.sort(tmp)
+    local p50 = tmp[math.max(1, math.floor(n * 0.50))] or 0
+    local p95 = tmp[math.max(1, math.ceil(n * 0.95))] or 0
+    return math.floor(p50 * 100) / 100, math.floor(p95 * 100) / 100
+end
+
+local function diagSampleWatchdog(tickMs)
     local d = diagEnsureState()
     local now = os.clock()
+    if type(tickMs) == "number" and tickMs >= 0 then
+        local idx = (d.loopRingIdx or 0) % 60 + 1
+        d.loopRingIdx = idx
+        d.loopRing[idx] = tickMs
+        if (d.loopRingN or 0) < 60 then d.loopRingN = (d.loopRingN or 0) + 1 end
+    end
+    if not d.sessionLogged and state.autoDiagLog ~= false then
+        d.sessionLogged = true
+        local bVer = tostring((getgenv and getgenv().__TocBuildVer) or "dev")
+        local jS0 = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade")
+        diagLog("SYS", "SESSION_START", {
+            ver = bVer,
+            soulStage = tonumber(lp:GetAttribute("SoulStage")) or 0,
+            soulEss = tonumber(lp:GetAttribute("SoulEssence")) or 0,
+            jade = jS0 and tonumber(jS0.Value) or 0,
+            autoJadeRefine = state.autoJadeRefine == true,
+            autoBuySupplies = state.autoBuySupplies == true,
+            ghostMode = tostring(state.ghostMarketBuyMode or ""),
+            autoBiSForge = state.autoBiSForge == true,
+        })
+    end
     local ph = diagClassifyPhase()
     -- Track exact time spent per normalized statusText (for [TOP TIME SINKS])
     if state.autoQuest then
@@ -4572,6 +4612,29 @@ local function diagSampleWatchdog()
         end
     end
 
+    -- Periodic 5-minute KPI Snapshot (Essence/hr, Jade/hr, Kills/hr, HotLoop p95, MemKB)
+    if state.autoDiagLog ~= false and now - (d.lastKpiSnapAt or 0) >= 300 then
+        d.lastKpiSnapAt = now
+        local upK = math.max(1, now - (d.startedAt or now))
+        local hrsK = upK / 3600
+        local curEssK = tonumber(lp:GetAttribute("SoulEssence")) or 0
+        local essDeltaK = math.max(0, (d.counts and d.counts._soulEssGain) or (curEssK - (d.startEss or curEssK)))
+        local lp50, lp95 = diagLoopPercentiles(d)
+        local cK = d.counts or {}
+        diagLog("PERF", "KPI_SNAPSHOT", {
+            ver = tostring((getgenv and getgenv().__TocBuildVer) or "dev"),
+            ess = curEssK,
+            essPerHr = math.floor(essDeltaK / math.max(0.01, hrsK)),
+            jade = d.lastJade or 0,
+            jadePerHr = math.floor(((cK._jadeGain or 0) / math.max(0.01, hrsK)) * 10) / 10,
+            killsPerHr = math.floor(((cK.COMBAT_KILL or 0) / math.max(0.01, hrsK)) * 10) / 10,
+            loopP50 = lp50,
+            loopP95 = lp95,
+            memKB = math.floor(collectgarbage("count")),
+            manaGuardPct = math.floor((100 * (cK._manaGuardSec or 0)) / upK),
+        })
+    end
+
     diagFlush(false)
 end
 
@@ -4627,9 +4690,14 @@ local function diagBuildSummary()
     local szKB = math.floor(((d.fileBytes or 0) / 1024) * 10) / 10
     local szStr = szKB >= 1024 and string.format("%.2f MB", szKB / 1024) or string.format("%.1f KB", szKB)
     local c = d.counts or {}
+    local bVerS = tostring((getgenv and getgenv().__TocBuildVer) or "dev")
+    local hrsS = math.max(0.01, up / 3600)
+    local lp50S, lp95S = diagLoopPercentiles(d)
     local lines = {
-        string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",
-            math.floor(up / 60), up % 60, pMain, szStr),
+        string.format("=== TOC Auto Quest Diagnostics Summary (Ver: %s | Uptime: %dm%02ds | File: %s [%s]) ===",
+            bVerS, math.floor(up / 60), up % 60, pMain, szStr),
+        string.format("KPI: Ess/hr=%.0f | Jade/hr=%.1f | Kills/hr=%.1f | LoopP50=%.1fms P95=%.1fms | Mem=%dKB",
+            (c._soulEssGain or 0) / hrsS, (c._jadeGain or 0) / hrsS, (c.COMBAT_KILL or 0) / hrsS, lp50S, lp95S, math.floor(collectgarbage("count"))),
         string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",
             c.STUCK_POCKET or 0, c.IDLE_STALL or 0, c.FLIGHT_LOOP or 0, c.FLIGHT_FLAP or 0, c.TRAVEL_FAIL or 0, c.TRAVEL_SLOW or 0, c.WARP_OK or 0, c.WARP_MISS or 0),
         string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",
@@ -5078,6 +5146,7 @@ local function tryShrineFastTravel(dest, stopCond)
             })
         end)
     end
+    local walkT0 = os.clock()
     if fromDist > 11.2 then
         state.statusText = "Heading to Shrine (" .. tostring(fromShrine.id) .. ")..."
         if not ttFn or not ttFn(fromShrine.pos + Vector3.new(0, 1.5, -3), stopCond, false, true) then
@@ -5085,6 +5154,8 @@ local function tryShrineFastTravel(dest, stopCond)
             return false
         end
     end
+    local walkSec = os.clock() - walkT0
+    local waitT0 = os.clock()
     local unlockAt = math.max(
         (state.lastShrineTravelAt or 0) + 4.08,
         (state.lastCharSpawnAt or 0) + 1.10,
@@ -5140,6 +5211,8 @@ local function tryShrineFastTravel(dest, stopCond)
         state.statusText = prevStatus
         return false
     end
+    local waitSec = os.clock() - waitT0
+    local invokeT0 = os.clock()
     state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
     local okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
     -- If server rejects with HURT_LOCK ("fighting"), wait briefly right at the Shrine and retry (especially for cross-realm YellowSprings where cave fallback takes ~40s!)
@@ -5147,15 +5220,18 @@ local function tryShrineFastTravel(dest, stopCond)
     local retryN = 0
     while (not okTravel) and retryN < maxRetry and type(msg) == "string" and msg:lower():find("fighting", 1, true) do
         retryN += 1
-        local waitSec = (retryN == 1) and 2.4 or 3.1
-        local rwEnd = os.clock() + waitSec
+        local waitSecR = (retryN == 1) and 2.4 or 3.1
+        local rwEnd = os.clock() + waitSecR
         while state.running and state.autoQuest and os.clock() < rwEnd do
             if (stopCond and stopCond()) or isInTrialOrBreakthrough() or lp:GetAttribute("DangerKind") ~= nil or lp:GetAttribute("InCombat") == true then
                 closeShrinePanel()
                 state.statusText = prevStatus
                 diagLog("MOVE", "WARP_MISS", {
                     warp = "Shrine", fromId = tostring(fromShrine.id), toId = tostring(toShrine.id),
-                    sec = math.floor((os.clock() - warpT0) * 100) / 100, msg = tostring(msg):sub(1, 80),
+                    sec = math.floor((os.clock() - warpT0) * 100) / 100,
+                    walkSec = math.floor(walkSec * 100) / 100,
+                    waitSec = math.floor(waitSec * 100) / 100,
+                    retries = retryN, msg = tostring(msg):sub(1, 80),
                 })
                 return false
             end
@@ -5167,6 +5243,7 @@ local function tryShrineFastTravel(dest, stopCond)
         state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
         okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
     end
+    local invokeSec = os.clock() - invokeT0
     if okTravel then
         state.lastShrineTravelAt = os.clock()
         task.wait(0.05)
@@ -5177,6 +5254,10 @@ local function tryShrineFastTravel(dest, stopCond)
     diagLog("MOVE", okTravel and "WARP_OK" or "WARP_MISS", {
         warp = "Shrine", fromId = tostring(fromShrine.id), toId = tostring(toShrine.id),
         sec = math.floor((os.clock() - warpT0) * 100) / 100,
+        walkSec = math.floor(walkSec * 100) / 100,
+        waitSec = math.floor(waitSec * 100) / 100,
+        invokeSec = math.floor(invokeSec * 100) / 100,
+        retries = retryN,
         msg = (not okTravel and msg) and tostring(msg):sub(1, 80) or nil,
     })
     return okTravel
@@ -8529,6 +8610,8 @@ local function checkMerchantForManuals(forceVisit)
         end
     end
     if not mp or not mp.Parent then return end
+    local merchantWorkT0 = os.clock()
+    local merchantTravelSec = visitedMerchant and (merchantWorkT0 - merchantTripT0) or 0
 
     state.lastMerchantCheck = os.clock()
     state.lastMerchantStonesSnap = stones
@@ -8733,6 +8816,16 @@ local function checkMerchantForManuals(forceVisit)
         end
     end
 
+    if visitedMerchant then
+        local gDT = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+        if gDT then
+            local mNow = os.clock()
+            local mTot = math.floor((mNow - merchantTripT0) * 10) / 10
+            local mTrv = math.floor(merchantTravelSec * 10) / 10
+            local mWrk = math.floor(math.max(0, mNow - merchantWorkT0) * 10) / 10
+            pcall(gDT, "PERF", "TRIP_END", { where = "Merchant", travelSec = mTrv, workSec = mWrk, sec = mTot, didWork = (boughtAny or boughtSuppliesOrPills) == true })
+        end
+    end
     if boughtAny then
         state._manualNeedTopAt = 0
         equipBestManual((state.endgameStatMode == "Physique") and "Physique" or "Qi", true)
@@ -16543,6 +16636,8 @@ local function runForgeUpgradeCycle(allowWhenPaused)
         if allowWhenPaused then state._manualU1Task = nil end
         return didEquipAny
     end
+    local smithyWorkT0 = os.clock()
+    local smithyTravelSec = smithyWorkT0 - smithyTripT0
     local didAny = didEquipAny
 
     if canSmelt then
@@ -16671,6 +16766,14 @@ local function runForgeUpgradeCycle(allowWhenPaused)
 
     if state.autoBiSForge then
         equipBestGearSet(state._activeGearSet or "Combat", true)
+    end
+    local gDTs = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+    if gDTs then
+        local sNow = os.clock()
+        local sTot = math.floor((sNow - smithyTripT0) * 10) / 10
+        local sTrv = math.floor(smithyTravelSec * 10) / 10
+        local sWrk = math.floor(math.max(0, sNow - smithyWorkT0) * 10) / 10
+        pcall(gDTs, "PERF", "TRIP_END", { where = "Smithy", travelSec = sTrv, workSec = sWrk, sec = sTot, didWork = didAny == true })
     end
     if not didAny then
         local gDW = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -21449,7 +21552,11 @@ state._watchdogThread = task.spawn(function()
         if os.clock() - lastDiagSample >= 1.0 then
             lastDiagSample = os.clock()
             local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSampleWatchdog
-            if gD then pcall(gD) end
+            if gD then
+                local wT0 = os.clock()
+                pcall(gD, state._lastWatchdogMs)
+                state._lastWatchdogMs = math.floor((os.clock() - wT0) * 10000) / 10
+            end
         end
         if state.autoQuest and os.clock() - lastAntiAfk >= 75 then
             lastAntiAfk = os.clock()

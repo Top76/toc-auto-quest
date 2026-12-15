@@ -6,3 +6,5 @@ Thumbs.db
 *.log
 *.tmp
 toc_routes.json
+
+.perf_snapshots/

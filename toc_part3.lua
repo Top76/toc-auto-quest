@@ -1,9 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local R,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos=E.R,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos
-local isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos=E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos
-local isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3=E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3
-local touchLoopBeat=E.touchLoopBeat
+local isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isSectBasePos,isYellowSpringsPos,lp=E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isSectBasePos,E.isYellowSpringsPos,E.lp
+local rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
 local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
 pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
 if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
@@ -340,8 +339,9 @@ if isfile and readfile then
 pcall(function()if isfile(pMain)then local okR,content=pcall(readfile,pMain)if okR and type(content)=="string"then initBytes=#content end
 end
 end)end
-state._diag={startedAt=os.clock(),buf={},lastFlush=os.clock(),fileBytes=initBytes,counts={},hotspots={},recent={},phases={},curPhase=nil,curPhaseAt=os.clock(),lastPos=nil,stillSince=os.clock(),lastIdleLog=0,lastEventText="Ready",dedupAt={},skillStats={},routeStats={},flyTrail={},flyToggles={},lastFlyState=nil,lastLoopLog=0,lastFlapLog=0,lastScorecardAt=os.clock(),}end local d=state._diag
-d.skillStats=d.skillStats or{}d.routeStats=d.routeStats or{}d.flyTrail=d.flyTrail or{}d.flyToggles=d.flyToggles or{}d.lastScorecardAt=d.lastScorecardAt or os.clock()return d
+state._diag={startedAt=os.clock(),buf={},lastFlush=os.clock(),fileBytes=initBytes,counts={},hotspots={},recent={},phases={},curPhase=nil,curPhaseAt=os.clock(),lastPos=nil,stillSince=os.clock(),lastIdleLog=0,lastEventText="Ready",dedupAt={},skillStats={},routeStats={},flyTrail={},flyToggles={},lastFlyState=nil,lastLoopLog=0,lastFlapLog=0,lastScorecardAt=os.clock(),lastKpiSnapAt=os.clock(),sessionLogged=false,
+startEss=tonumber(lp:GetAttribute("SoulEssence"))or 0,loopRing={},loopRingIdx=0,loopRingN=0,}end local d=state._diag
+d.skillStats=d.skillStats or{}d.routeStats=d.routeStats or{}d.flyTrail=d.flyTrail or{}d.flyToggles=d.flyToggles or{}d.loopRing=d.loopRing or{}d.lastScorecardAt=d.lastScorecardAt or os.clock()d.lastKpiSnapAt=d.lastKpiSnapAt or os.clock()return d
 end
 local function diagFlush(force)local d=diagEnsureState()if #d.buf==0 then return end local now=os.clock()if not force and #d.buf<20 and now-(d.lastFlush or 0)<3.0 then return end
 d.lastFlush=now local chunk=table.concat(d.buf,"\n").."\n"d.buf={}if not writefile then return end local pMain,pPrev=diagGetPaths()pcall(function()if(d.fileBytes or 0)+#chunk>=DIAG_MAX_BYTES then
@@ -467,7 +467,19 @@ if not okT then rs.fails+=1 end
 if(tonumber(sec)or 0)>=6.0 or eff<0.55 then
 diagLog("MOVE","TRAVEL_LEG",{route=rKey,sec=math.floor((tonumber(sec)or 0)*10)/10,direct=math.floor(direct),path=math.floor(pLen),effPct=math.floor(eff*100),ok=okT==true,loop=hadLoop==true,})end
 end
-local function diagSampleWatchdog()local d=diagEnsureState()local now=os.clock()local ph=diagClassifyPhase()if state.autoQuest then local stDt=(d.lastSampleAt and(now-d.lastSampleAt)>0 and(now-d.lastSampleAt)<15)and(now-d.lastSampleAt)or 0
+local function diagLoopPercentiles(d)local n=d and d.loopRingN or 0
+if n<=0 then return 0,0 end local tmp={}for i =1,n do tmp[i] =d.loopRing[i]or 0 end
+table.sort(tmp)local p50=tmp[math.max(1,math.floor(n*0.50))]or 0 local p95=tmp[math.max(1,math.ceil(n*0.95))]or 0
+return math.floor(p50*100)/100,math.floor(p95*100)/100
+end
+local function diagSampleWatchdog(tickMs)local d=diagEnsureState()local now=os.clock()if type(tickMs)=="number"and tickMs>=0 then local idx=(d.loopRingIdx or 0)%60+1
+d.loopRingIdx=idx
+d.loopRing[idx]=tickMs
+if(d.loopRingN or 0)<60 then d.loopRingN=(d.loopRingN or 0)+1 end
+end
+if not d.sessionLogged and state.autoDiagLog~=false then
+d.sessionLogged=true local bVer=tostring((getgenv and getgenv().__TocBuildVer)or "dev")local jS0=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")diagLog("SYS","SESSION_START",{ver=bVer,soulStage=tonumber(lp:GetAttribute("SoulStage"))or 0,soulEss=tonumber(lp:GetAttribute("SoulEssence"))or 0,jade=jS0 and tonumber(jS0.Value)or 0,autoJadeRefine=state.autoJadeRefine==true,autoBuySupplies=state.autoBuySupplies==true,
+ghostMode=tostring(state.ghostMarketBuyMode or ""),autoBiSForge=state.autoBiSForge==true,})end local ph=diagClassifyPhase()if state.autoQuest then local stDt=(d.lastSampleAt and(now-d.lastSampleAt)>0 and(now-d.lastSampleAt)<15)and(now-d.lastSampleAt)or 0
 if stDt>0 then
 d.statusSecs=d.statusSecs or{}local rawSt=tostring(state.statusText or "Idle")local normSt=rawSt:gsub("%(%d+[^%)]*%)","(#%)"):gsub("%d+%.?%d*s","#s"):gsub("%d+m%d+s","#m#s"):sub(1,46)d.statusSecs[normSt]=(d.statusSecs[normSt]or 0)+stDt
 end
@@ -551,6 +563,9 @@ elseif curJ~=d.lastJade then local prevJ=d.lastJade
 d.lastJade=curJ local dj=curJ-prevJ
 diagLog("ECON","JADE_DELTA",{before=prevJ,after=curJ,delta=dj,status=string.format("%s%d Jade (%d->%d) | %s",dj>=0 and "+"or "",dj,prevJ,curJ,tostring(state.statusText or ""):sub(1,32)),})end
 end
+if state.autoDiagLog~=false and now-(d.lastKpiSnapAt or 0)>=300 then
+d.lastKpiSnapAt=now local upK=math.max(1,now-(d.startedAt or now))local hrsK=upK/3600 local curEssK=tonumber(lp:GetAttribute("SoulEssence"))or 0 local essDeltaK=math.max(0,(d.counts and d.counts._soulEssGain)or(curEssK-(d.startEss or curEssK)))local lp50,lp95=diagLoopPercentiles(d)local cK=d.counts or{}diagLog("PERF","KPI_SNAPSHOT",{ver=tostring((getgenv and getgenv().__TocBuildVer)or "dev"),ess=curEssK,
+essPerHr=math.floor(essDeltaK/math.max(0.01,hrsK)),jade=d.lastJade or 0,jadePerHr=math.floor(((cK._jadeGain or 0)/math.max(0.01,hrsK))*10)/10,killsPerHr=math.floor(((cK.COMBAT_KILL or 0)/math.max(0.01,hrsK))*10)/10,loopP50=lp50,loopP95=lp95,memKB=math.floor(collectgarbage("count")),manaGuardPct=math.floor((100*(cK._manaGuardSec or 0))/upK),})end
 diagFlush(false)end
 local function diagClear()local d=diagEnsureState()d.buf={}d.counts={}d.hotspots={}d.recent={}d.phases={}d.statusSecs={}d.killStats={}d.skillStats={}d.routeStats={}d.flyTrail={}d.flyToggles={}d.startedAt=os.clock()d.curPhaseAt=os.clock()d.fileBytes=0
 d.lastEventText="Cleared"local pMain,pPrev=diagGetPaths()if writefile then
@@ -572,12 +587,12 @@ if n>=1e9 then return string.format("%.1fB",n/1e9)end
 if n>=1e6 then return string.format("%.1fM",n/1e6)end
 if n>=1e3 then return string.format("%.1fK",n/1e3)end
 return tostring(math.floor(n))end
-local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local lines={
-string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
-string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
-c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or 0,c._jadeGain or 0,c._jadeSpent or 0,c.SHOP_BUY or 0,c.SHOP_FAIL or 0,
-c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",c.WASTED_TRIP or 0,c._wastedTripSec or 0,c._manaGuardSec or 0,c.REMOTE_SLOW or 0,c.COMBAT_KILL or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}
- local phCopy={}local totalPh=0
+local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local bVerS=tostring((getgenv and getgenv().__TocBuildVer)or "dev")local hrsS=math.max(0.01,up/3600)
+ local lp50S,lp95S=diagLoopPercentiles(d)local lines={string.format("=== TOC Auto Quest Diagnostics Summary (Ver: %s | Uptime: %dm%02ds | File: %s [%s]) ===",bVerS,math.floor(up/60),up%60,pMain,szStr),string.format("KPI: Ess/hr=%.0f | Jade/hr=%.1f | Kills/hr=%.1f | LoopP50=%.1fms P95=%.1fms | Mem=%dKB",(c._soulEssGain or 0)/hrsS,(c._jadeGain or 0)/hrsS,(c.COMBAT_KILL or 0)/hrsS,lp50S,lp95S,math.floor(collectgarbage("count"))),
+string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",
+c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),
+string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or 0,c._jadeGain or 0,c._jadeSpent or 0,c.SHOP_BUY or 0,c.SHOP_FAIL or 0,c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),
+string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",c.WASTED_TRIP or 0,c._wastedTripSec or 0,c._manaGuardSec or 0,c.REMOTE_SLOW or 0,c.COMBAT_KILL or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
 for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
 if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
 totalPh+=dt
@@ -811,13 +826,12 @@ end local prevStatus=state.statusText local warpT0=os.clock()local needWait=math
 return false
 end local gEnv=getgenv and getgenv().__TocEnv local ttFn=gEnv and gEnv.travelTo
 if lp:GetAttribute("Skill_FloatingSword_Active")==true then
-pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=hrp.Position,aimDirection=hrp.CFrame.LookVector,targetPosition=hrp.Position+hrp.CFrame.LookVector*10,targetInstance=nil,})end)end
-if fromDist>11.2 then
+pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=hrp.Position,aimDirection=hrp.CFrame.LookVector,targetPosition=hrp.Position+hrp.CFrame.LookVector*10,targetInstance=nil,})end)end local walkT0=os.clock()if fromDist>11.2 then
 state.statusText="Heading to Shrine ("..tostring(fromShrine.id)..")..."if not ttFn or not ttFn(fromShrine.pos+Vector3.new(0,1.5,-3),stopCond,false,true)then
 state.statusText=prevStatus
 return false
 end
-end local unlockAt=math.max((state.lastShrineTravelAt or 0)+4.08,(state.lastCharSpawnAt or 0)+1.10,(state.lastHurtAt or 0)+6.10)local tpFn=gEnv and gEnv.triggerPrompt local preOpenTried=false
+end local walkSec=os.clock()-walkT0 local waitT0=os.clock()local unlockAt=math.max((state.lastShrineTravelAt or 0)+4.08,(state.lastCharSpawnAt or 0)+1.10,(state.lastHurtAt or 0)+6.10)local tpFn=gEnv and gEnv.triggerPrompt local preOpenTried=false
 while state.running and state.autoQuest and os.clock()<unlockAt do
 if(stopCond and stopCond())or isInTrialOrBreakthrough()or lp:GetAttribute("DangerKind")~=nil or lp:GetAttribute("InCombat")==true then
 closeShrinePanel()state.statusText=prevStatus
@@ -846,59 +860,23 @@ state.statusText=string.format("Fast Travel ready in %.1fs -> %s",math.max(0.1,u
 if(stopCond and stopCond())or not state.running or not state.autoQuest then
 closeShrinePanel()state.statusText=prevStatus
 return false
-end
-state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)local maxRetry=(crossRealm or wantCombo==toShrine.id)and 2 or 1 local retryN=0
+end local waitSec=os.clock()-waitT0 local invokeT0=os.clock()state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)local maxRetry=(crossRealm or wantCombo==toShrine.id)and 2 or 1 local retryN=0
 while(not okTravel)and retryN<maxRetry and type(msg)=="string"and msg:lower():find("fighting",1,true)do
-retryN+=1 local waitSec=(retryN==1)and 2.4 or 3.1 local rwEnd=os.clock()+waitSec
+retryN+=1 local waitSecR=(retryN==1)and 2.4 or 3.1 local rwEnd=os.clock()+waitSecR
 while state.running and state.autoQuest and os.clock()<rwEnd do
 if(stopCond and stopCond())or isInTrialOrBreakthrough()or lp:GetAttribute("DangerKind")~=nil or lp:GetAttribute("InCombat")==true then
 closeShrinePanel()state.statusText=prevStatus
-diagLog("MOVE","WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,msg=tostring(msg):sub(1,80),})return false
+diagLog("MOVE","WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,walkSec=math.floor(walkSec*100)/100,waitSec=math.floor(waitSec*100)/100,retries=retryN,msg=tostring(msg):sub(1,80),})return false
 end
 touchLoopBeat()state.statusText=string.format("Fast Travel retry %d in %.1fs -> %s",retryN,math.max(0.1,rwEnd-os.clock()),tostring(toShrine.id))task.wait(0.06)end
 if(stopCond and stopCond())or not state.running or not state.autoQuest then break end
-state.statusText="Fast Travel -> "..tostring(toShrine.id)okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)end
+state.statusText="Fast Travel -> "..tostring(toShrine.id)okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)end local invokeSec=os.clock()-invokeT0
 if okTravel then
 state.lastShrineTravelAt=os.clock()task.wait(0.05)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
 state.lastHurtAt=os.clock()end
 state.statusText=prevStatus
-diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
-end
-local function findEscapePoint(pos,goalPos,wallExclude,groundExclude,inCave,wantAir,char)local bestPt,bestScore=nil,-math.huge local goalFlat=goalPos and Vector3.new(goalPos.X-pos.X,0,goalPos.Z-pos.Z)local goalDir=(goalFlat and goalFlat.Magnitude>0.5)and goalFlat.Unit or Vector3.new(1,0,0)local yOffs=wantAir and{0,12,24,-8}or(inCave and{0,6,-4}or{0,8,-4})
- local cardDirs={Vector3.new(5.5,0,0),Vector3.new(-5.5,0,0),Vector3.new(0,0,5.5),Vector3.new(0,0,-5.5)}for _,rad in ipairs({10,18,30})do
-for deg =0,315,45 do local r=math.rad(deg)local dir=Vector3.new(math.cos(r),0,math.sin(r))for _,dy in ipairs(yOffs)do local cand=pos+dir*rad+Vector3.new(0,dy,0)local testPt=cand local valid=true
-if not wantAir then local fl=rayFloor(cand+Vector3.new(0,6,0),-24,groundExclude)if not fl or(inCave and fl.Position.Y<475)then
-valid=false
-else
-testPt=Vector3.new(cand.X,fl.Position.Y+3,cand.Z)end
-elseif inCave then local ceilChk=rayCeiling(testPt,8,wallExclude)if ceilChk and(ceilChk.Position.Y-testPt.Y)<5.5 then
-valid=false
-end
-end
-if valid and isSafeToRestoreCollision(testPt,wallExclude,char)then local openSides=0
-for _,cd in ipairs(cardDirs)do
-if not rayCollidable(testPt+Vector3.new(0,0.6,0),cd,wallExclude)then
-openSides+=1
-end
-end
-if openSides>=2 then local losClear=not rayCollidable(testPt+Vector3.new(0,0.6,0),dir*4,wallExclude)local pocketPen=isNearStuckPocket(testPt)and-120 or 0 local sc=openSides*15+(openSides>=3 and 10 or 0)+(losClear and 18 or 0)+dir:Dot(goalDir)*14-rad*0.45-math.abs(dy)*0.35+pocketPen
-if sc>bestScore then
-bestScore=sc
-bestPt=testPt
-end
-end
-end
-end
-end
-if bestPt and bestScore>=40 then break end
-end
-if not bestPt and not inCave then local upHit=rayCollidable(pos+Vector3.new(0,1.5,0),Vector3.new(0,180,0),wallExclude)local skyHit=upHit and rayFloor(Vector3.new(pos.X,upHit.Position.Y+120,pos.Z),-145,groundExclude)or nil
-if skyHit and skyHit.Position.Y>pos.Y+2 then
-bestPt=Vector3.new(pos.X,skyHit.Position.Y+3.6,pos.Z)else
-bestPt=pos+Vector3.new(0,16,0)end
-end
-return bestPt
+diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,walkSec=math.floor(walkSec*100)/100,waitSec=math.floor(waitSec*100)/100,invokeSec=math.floor(invokeSec*100)/100,retries=retryN,msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
 end
 E.adjustTargetAvoidSectGates,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject=adjustTargetAvoidSectGates,diagBuildSummary,diagClear,diagFlush,diagLog,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject
-E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint,E.getPromptPos,E.getSectGateVeils,E.invokeShrineActionAt,E.isInsideSectGateVeil,E.tryShrineFastTravel=diagSampleWatchdog,ensureSectBaseExit,findEscapePoint,getPromptPos,getSectGateVeils,invokeShrineActionAt,isInsideSectGateVeil,tryShrineFastTravel
-E.trySmartRespawnReturn,E.tryVoidTearFastTravel=trySmartRespawnReturn,tryVoidTearFastTravel
+E.diagSampleWatchdog,E.ensureSectBaseExit,E.getPromptPos,E.getSectGateVeils,E.invokeShrineActionAt,E.isInsideSectGateVeil,E.tryShrineFastTravel,E.trySmartRespawnReturn=diagSampleWatchdog,ensureSectBaseExit,getPromptPos,getSectGateVeils,invokeShrineActionAt,isInsideSectGateVeil,tryShrineFastTravel,trySmartRespawnReturn
+E.tryVoidTearFastTravel=tryVoidTearFastTravel

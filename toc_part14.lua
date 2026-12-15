@@ -146,7 +146,8 @@ end))end)state._watchdogThread=task.spawn(function()local lastAntiAfk=os.clock()
 while state.running do
 pcall(syncAutoPausePills)if os.clock()-lastDiagSample>=1.0 then
 lastDiagSample=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSampleWatchdog
-if gD then pcall(gD)end
+if gD then local wT0=os.clock()pcall(gD,state._lastWatchdogMs)state._lastWatchdogMs=math.floor((os.clock()-wT0)*10000)/10
+end
 end
 if state.autoQuest and os.clock()-lastAntiAfk>=75 then
 lastAntiAfk=os.clock()task.spawn(sendAntiAfkPulse)end

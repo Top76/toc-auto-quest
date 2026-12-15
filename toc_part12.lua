@@ -1,10 +1,234 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,adjustTargetAvoidSectGates,areAllSoulUpgradesMaxed,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState=E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.adjustTargetAvoidSectGates,E.areAllSoulUpgradesMaxed,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
-local ensureYellowSpringsState,equipBestGearSet,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy,getSectGateVeils,getUnspentSoulTalentPoints,hasFlightClearance,isActivelyTraining,isCavePos=E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy,E.getSectGateVeils,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.isActivelyTraining,E.isCavePos
-local isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall,isYellowSpringsPos,leaveStation,lp=E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall,E.isYellowSpringsPos,E.leaveStation,E.lp
-local needsMoreSoulEssence,rayFloor,runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state,stepCombatAirSteer=E.needsMoreSoulEssence,E.rayFloor,E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state,E.stepCombatAirSteer
-local touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local FALLEN_RIFT_CENTER,FALLEN_RIFT_MOBS,R,SECT_HALL_LAND,adjustTargetAvoidSectGates,autoEquipBestRelics,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState=E.FALLEN_RIFT_CENTER,E.FALLEN_RIFT_MOBS,E.R,E.SECT_HALL_LAND,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
+local ensureYellowSpringsState,equipBestGearSet,getChar,getFallenRiftClockInfo,getSectGateVeils,getUnspentSoulTalentPoints,hasFlightClearance,hasLiveFallenRiftBoss,isActivelyTraining,isCavePos=E.ensureYellowSpringsState,E.equipBestGearSet,E.getChar,E.getFallenRiftClockInfo,E.getSectGateVeils,E.getUnspentSoulTalentPoints,E.hasFlightClearance,E.hasLiveFallenRiftBoss,E.isActivelyTraining,E.isCavePos
+local isFallenRiftAllBossesDead,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInFallenRiftNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall,isYellowSpringsPos=E.isFallenRiftAllBossesDead,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInFallenRiftNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall,E.isYellowSpringsPos
+local leaveFallenRiftNow,leaveStation,lp,rayFloor,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable,state=E.leaveFallenRiftNow,E.leaveStation,E.lp,E.rayFloor,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable,E.state
+local stepCombatAirSteer,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.stepCombatAirSteer,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local function runFallenRiftCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoFallenRift)or isInTrialOrBreakthrough()then return false end
+if not isFallenRiftOpenNow()then return false end
+leaveStation()if isFlyingNow()then pcall(ensureFlight,false)end
+equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)if not isInFallenRiftNow()then local req=R.FallenRiftRequest or(ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request"))if not req then return false end
+state.statusText="Fallen Rift: Crossing into Rift..."if(os.clock()-(state.lastHurtAt or 0)<4.5)or lp:GetAttribute("DangerKind")=="Mob"then
+state.statusText="Fallen Rift: Clearing hurt-lock..."local hlWait=os.clock()while state.running and(allowWhenPaused or state.autoQuest)and os.clock()-hlWait<4.6
+and((os.clock()-(state.lastHurtAt or 0)<4.3)or lp:GetAttribute("DangerKind")=="Mob")do
+touchLoopBeat()task.wait(0.2)end
+end
+for attempt =1,5 do
+if not state.running or(not allowWhenPaused and not state.autoQuest)then return false end
+if isInFallenRiftNow()then break end local okE,r1,r2=safeInvoke(req,6.0,"Enter")local wt=os.clock()while os.clock()-wt<3.0 and not isInFallenRiftNow()and state.running do
+touchLoopBeat()task.wait(0.15)end
+if isInFallenRiftNow()then break end local msg=tostring(r2 or r1 or ""):lower()if msg:find("closed")or msg:find("eligible")then break end
+if attempt<5 then
+state.statusText="Fallen Rift: Waiting hurt-lock to enter..."task.wait(1.8)end
+end
+if not isInFallenRiftNow()then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","RIFT_ENTER_FAIL",{status=tostring(state.statusText or "")})end
+return false
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"COMBAT","RIFT_ENTER",{ok=true})end
+end local didWork=false local riftDeadline=os.clock()+1200 local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs local ascSeenAliveAt=0
+while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<riftDeadline do
+touchLoopBeat()local bossUp,bossId=hasLiveFallenRiftBoss()if bossUp and(bossId=="FallenImmortalAscendant"or bossId=="AscendantBoundHeart")then
+ascSeenAliveAt=os.clock()end
+if not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead()then
+if ascSeenAliveAt>0 and(os.clock()-ascSeenAliveAt)<9.0 then
+state.statusText="Fallen Rift: Waiting Ascendant harvest drop..."local hEnd=ascSeenAliveAt+9.0
+while state.running and(allowWhenPaused or state.autoQuest)and isInFallenRiftNow()and os.clock()<hEnd do
+touchLoopBeat()task.wait(0.25)end
+end local curOpens=tonumber(workspace:GetAttribute("FallenRiftOpensAt"))or 0
+if curOpens>0 then state._fallenRiftClearedOpensAt=curOpens end
+if leaveFallenRiftNow(allowWhenPaused)then
+didWork=true
+break
+end
+end
+if bossUp and fightFn then
+equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)local sliceEnd=os.clock()+45
+fightFn({mobs={"AscendantBoundHeart","FallenImmortalAscendant","FallenImmortalGeneral"},inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift Boss: "..tostring(bossId or "Fallen Immortal"),scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
+if mid=="AscendantBoundHeart"then return dist-20000 end
+if mid=="FallenImmortalAscendant"then return dist-10000 end
+if mid=="FallenImmortalGeneral"then return dist-8000 end
+return dist
+end,},function()if not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=sliceEnd then
+return true
+end local stillBoss=hasLiveFallenRiftBoss()return not stillBoss
+end,nil)didWork=true
+else local minedChaos=false local veinsF=workspace:FindFirstChild("StudioOnly_MiningVeins")if veinsF and R.MiningRequest then local bestV,bestD=nil,math.huge local _,_,hrp=getChar()for _,v in ipairs(veinsF:GetChildren())do local tier=tonumber(v:GetAttribute("Tier"))or 0 local left=tonumber(v:GetAttribute("Left"))or 0 local pr=v:FindFirstChildWhichIsA("ProximityPrompt",true)if tier>=6 and left>0 and pr and pr.Enabled then
+ local vp=v:IsA("BasePart")and v.Position or v:GetPivot().Position
+if vp.X>14000 and hrp then local d=(vp-hrp.Position).Magnitude
+if d<bestD then bestD=d;bestV={prompt=pr,pos=vp}end
+end
+end
+end
+if bestV then
+state.statusText="Fallen Rift: Mining Primordial Chaos Ore..."if travelTo(bestV.pos+Vector3.new(0,1.5,-2.5),function()return not isInFallenRiftNow()or hasLiveFallenRiftBoss()or(not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead())end,true,true)and not hasLiveFallenRiftBoss()and(state.fallenRiftStayAfterBoss or not isFallenRiftAllBossesDead())then
+state._mineSession=nil
+triggerPrompt(bestV.prompt)local wtM=os.clock()while os.clock()-wtM<3.0 and not state._mineSession and state.running and not hasLiveFallenRiftBoss()do task.wait(0.05)end local ms=state._mineSession
+if ms and ms.session then
+for sIdx =(ms.index or 1),5 do
+if not state.running or ms.ended or hasLiveFallenRiftBoss()then break end
+touchLoopBeat()local wt=((sIdx==(ms.index or 1))and(ms.lead or 0.9)or 1.0)+0.8
+task.wait(wt)if ms.ended or hasLiveFallenRiftBoss()then break end
+pcall(function()R.MiningRequest:InvokeServer("Strike",ms.session,sIdx,0.8)end)end
+minedChaos=true
+didWork=true
+end
+end
+end
+end
+if not minedChaos and not hasLiveFallenRiftBoss()then
+if fightFn then local fightEnd=os.clock()+18
+fightFn({mobs=FALLEN_RIFT_MOBS,inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift: Hunting Fallen Court",scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
+if mid=="AscendantBoundHeart"then return dist-20000 end
+if mid=="FallenImmortalAscendant"then return dist-10000 end
+if mid=="FallenImmortalGeneral"then return dist-8000 end
+if mid=="FallenImmortalCommander"then return dist-5000 end
+if mid=="FallenImmortalWarden"then return dist-3000 end
+return dist-1000
+end,},function()return not state.running or(not allowWhenPaused and not state.autoQuest)or not isInFallenRiftNow()or os.clock()>=fightEnd or hasLiveFallenRiftBoss()or(not state.fallenRiftStayAfterBoss and isFallenRiftAllBossesDead())end,nil)didWork=true
+else
+task.wait(0.5)end
+end
+end
+end
+state.lastFallenRiftCheck=os.clock()return didWork
+end
+state._activeFerry=nil
+state._soulEchoMap=state._soulEchoMap or{}state._activeSoulTrial=nil
+if R.SoulCultEvent and R.SoulCultEvent:IsA("RemoteEvent")then
+table.insert(state.conns,R.SoulCultEvent.OnClientEvent:Connect(function(kind,payload)if not state.running then return end
+if kind=="ferry"and type(payload)=="table"and payload.id~=nil then local prev=state._activeFerry local wMap={}if type(payload.wraiths)=="table"then
+for k,wr in pairs(payload.wraiths)do
+if type(wr)=="table"and typeof(wr.pos)=="Vector3"then local wid=wr.id~=nil and wr.id or k
+wMap[wid]=wr.pos
+elseif typeof(wr)=="Vector3"then
+wMap[k]=wr
+end
+end
+end local isNewFerry=(not prev)or(prev.id~=payload.id)state._activeFerry={id=payload.id,pos=payload.pos,phase=payload.phase,gate=typeof(payload.gate)=="Vector3"and payload.gate or(prev and prev.id==payload.id and prev.gate or nil),wraiths=wMap,endsAt=tonumber(payload.endsAt)or(workspace:GetServerTimeNow()+120),startedAt=(not isNewFerry and prev.startedAt)or os.clock(),updatedAt=os.clock(),}if isNewFerry then local _,_,sHrp=getChar()
+ local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_FERRY_START",{id=tostring(payload.id),dist=(sHrp and typeof(payload.pos)=="Vector3")and math.floor((payload.pos-sHrp.Position).Magnitude)or-1,target=payload.pos,})end
+end
+elseif kind=="ferryEnd"and type(payload)=="table"then local prevF=state._activeFerry local durSec=(prevF and prevF.id==payload.id and prevF.startedAt)and(math.floor((os.clock()-prevF.startedAt)*10)/10)or-1
+if prevF and prevF.id==payload.id then
+state._activeFerry=nil
+end local gainNum=tonumber(payload.gain)or 0 local outStr=tostring(payload.outcome or "unknown")local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SOUL","SOUL_FERRY_END",{id=tostring(payload.id or ""),outcome=outStr,gain=gainNum,sec=durSec,status=string.format("%s (+%d in %.1fs)",outStr,gainNum,durSec>=0 and durSec or 0),})end
+if gainNum>0 then
+state.statusText=string.format("Soul Ferried (%s): +%d Essence",outStr,gainNum)end
+elseif kind=="wraith"and type(payload)=="table"and payload.id~=nil then
+if state._activeFerry and type(state._activeFerry.wraiths)=="table"then
+state._activeFerry.wraiths[payload.id]=nil
+end
+elseif kind=="echoes"and type(payload)=="table"then
+state._soulEchoMap=state._soulEchoMap or{}for _,rid in ipairs(payload.remove or{})do
+state._soulEchoMap[rid]=nil
+end
+for _,ec in ipairs(payload.add or{})do
+if type(ec)=="table"and ec.id~=nil and typeof(ec.pos)=="Vector3"then
+state._soulEchoMap[ec.id]={id=ec.id,pos=ec.pos,kind=ec.kind,exp=os.clock()+580}end
+end
+elseif kind=="echoHeard"and type(payload)=="table"then
+if state._soulEchoMap and payload.id~=nil then
+state._soulEchoMap[payload.id]=nil
+end
+elseif kind=="trial"and type(payload)=="table"then
+state._furnaceHolding=nil
+state._activeSoulBeast=nil
+state._activeSoulTrial={id=payload.id,body=typeof(payload.body)=="Vector3"and payload.body or nil,startedAt=os.clock(),}elseif kind=="trialEnd"then
+state._activeSoulTrial=nil
+state._activeSoulBeast=nil
+if state._furnaceHolding~=nil then
+state._furnaceHolding=nil
+if R.SoulCultRequest then
+task.spawn(function()pcall(function()R.SoulCultRequest:InvokeServer("FurnaceHold",false)end)end)end
+end
+elseif kind=="dive"or kind=="DiveStart"or(type(payload)=="table"and type(payload.thoughts)=="table")then
+state._soulDiveSession=payload
+if state.autoSoulCultivation and R.SoulCultRequest and type(payload)=="table"and type(payload.thoughts)=="table"then local startedAt=tonumber(payload.startedAt)or workspace:GetServerTimeNow()for _,th in ipairs(payload.thoughts)do
+if type(th)=="table"and th.id~=nil and not th.dark then local tid=th.id local spawnWait=math.max(0.10,(startedAt+(tonumber(th.t0)or tonumber(th.at)or 0))-workspace:GetServerTimeNow()+0.22)task.delay(spawnWait,function()if state.running and state._soulDiveSession~=nil then
+pcall(function()R.SoulCultRequest:InvokeServer("DiveCatch",tid)end)end
+end)end
+end
+end
+elseif kind=="diveEnd"or kind=="DiveEnd"then
+state._soulDiveSession=nil
+elseif kind=="gaze"and type(payload)=="table"and typeof(payload.pos)=="Vector3"then
+state._activeSoulGaze={pos=payload.pos,radius=tonumber(payload.radius)or 40,endsAt=tonumber(ReplicatedStorage:GetAttribute("SoulGazeEndsAt"))or(workspace:GetServerTimeNow()+120),}elseif kind=="gazeEnd"then
+state._activeSoulGaze=nil
+elseif kind=="Thought"and type(payload)=="table"and payload.id~=nil and not payload.dark then
+if state.autoSoulCultivation and R.SoulCultRequest then
+task.delay(0.08,function()if state.running then pcall(function()R.SoulCultRequest:InvokeServer("DiveCatch",payload.id)end)end
+end)end
+elseif kind=="court"or kind=="CourtCue"or kind=="Court"then
+if state.autoSoulCultivation and R.SoulCultRequest then
+if type(payload)=="table"and tonumber(payload.t0)and tonumber(payload.speed)then local cNum=payload.court
+state._courtToken=(state._courtToken or 0)+1 local myTok=state._courtToken local t0=tonumber(payload.t0)local spd=tonumber(payload.speed)or 0.6 local ph=tonumber(payload.phase)or 0 local lurch=tonumber(payload.lurch)or 0 local zone=tonumber(payload.zone)or 0.16 local dl=tonumber(payload.deadline)or(t0+7)task.spawn(function()while state.running and state._courtToken==myTok do local nowS=workspace:GetServerTimeNow()if nowS>=dl-0.12 then
+pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)break
+end
+if nowS>=t0+0.04 then local dt=nowS-t0 local ang=6.283185307179586*spd*dt+ph
+if lurch>0 then ang=ang+lurch*2*math.sin(2.324778563656447*dt)end
+if math.abs(math.sin(ang))<=zone*0.45 then
+pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)break
+end
+end
+RunService.Heartbeat:Wait()end
+end)else
+task.delay(0.05,function()if state.running then pcall(function()R.SoulCultRequest:InvokeServer("CourtPress")end)end
+end)end
+end
+elseif kind=="courtMark"then
+state._courtToken=(state._courtToken or 0)+1
+elseif kind=="beast"and type(payload)=="table"and typeof(payload.pos)=="Vector3"then local prevB=state._activeSoulBeast
+state._activeSoulBeast={pos=payload.pos,touches=tonumber(payload.touches)or 0,hits=tonumber(payload.hits)or 0,endsAt=tonumber(payload.endsAt)or(workspace:GetServerTimeNow()+120),chargeUntil=(prevB and prevB.chargeUntil)or 0,chargeFrom=(prevB and prevB.chargeFrom)or payload.pos,}elseif kind=="beastWind"then
+if state._activeSoulBeast then
+state._activeSoulBeast.chargeUntil=os.clock()+1.85
+state._activeSoulBeast.chargeFrom=state._activeSoulBeast.pos
+else
+state._activeSoulBeast={pos=nil,touches=0,hits=0,endsAt=workspace:GetServerTimeNow()+120,chargeUntil=os.clock()+1.85}end
+elseif kind=="beastTouch"then
+if state._activeSoulBeast then
+state._activeSoulBeast.touches=tonumber(type(payload)=="table"and payload.touches)or((state._activeSoulBeast.touches or 0)+1)state._activeSoulBeast.chargeUntil=0
+end
+elseif(kind=="furnace"or kind=="Furnace")and type(payload)=="table"then
+if state.autoSoulCultivation and R.SoulCultRequest then local heatV=tonumber(payload.heat or payload.pos or payload.value or 0.5)or 0.5 local lowV=tonumber(payload.low)local highV=tonumber(payload.high)local midV=(lowV and highV)and((lowV+highV)*0.5)or(tonumber(payload.center or payload.target or 0.5)or 0.5)local wantHold=state._furnaceHolding
+if wantHold==nil then
+wantHold=(heatV<midV)elseif heatV<midV-0.025 then
+wantHold=true
+elseif heatV>midV+0.025 then
+wantHold=false
+end
+if wantHold~=state._furnaceHolding then
+state._furnaceHolding=wantHold
+task.spawn(function()pcall(function()R.SoulCultRequest:InvokeServer("FurnaceHold",wantHold)end)end)end
+end
+end
+end))end
+local SOUL_TALENT_PRIORITY={"Ferryman","KeenEars","QuickReturn","EyeSeeker","SteadyHeart","LongCord","StillSea"}
+local SOUL_OPEN_PLAIN=Vector3.new(-1290,101,20)
+local SOUL_UPGRADE_COSTS={500,750,1700,2500,7000,11000,17000,24000,120000,240000}
+local SOUL_UPGRADE_TRACKS={"QiFlow","PhysiqueFlow","RootedBody"}
+local function areAllSoulUpgradesMaxed()for _,tr in ipairs(SOUL_UPGRADE_TRACKS)do
+if(tonumber(lp:GetAttribute("SoulUpgrade"..tr))or 0)<10 then return false end
+end
+return true
+end
+local function getNextSoulUpgradeBuy(essNow)local bestTr,bestCost=nil,math.huge
+for _,tr in ipairs(SOUL_UPGRADE_TRACKS)do local lv=tonumber(lp:GetAttribute("SoulUpgrade"..tr))or 0
+if lv<10 then local cost=SOUL_UPGRADE_COSTS[lv+1]or math.huge
+if essNow>=cost and cost<bestCost then
+bestCost=cost
+bestTr=tr
+end
+end
+end
+return bestTr,bestCost
+end
+local function needsMoreSoulEssence(soulStage,ess,cap)if soulStage<6 then return cap<=0 or ess<cap end
+return not areAllSoulUpgradesMaxed()end
 local function isSoulDiveSupported()if state._soulDiveUnsupported then return false end local scMod=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Config")if scMod then
  local okC,cfg=pcall(require,scMod)if okC and type(cfg)=="table"and type(cfg.Trainings)=="table"then
 for _,tr in pairs(cfg.Trainings)do
@@ -579,129 +803,4 @@ gEnv.runFallenRiftCycle=runFallenRiftCycle
 gEnv.runSoulCultivationCycle=runSoulCultivationCycle
 end
 end
-local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
-state.replayDate=today
-state.replayCounts={}state.replayCooldowns={}end
-state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
-local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
-end
-local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if state.bossRecovery or isInTrialOrBreakthrough()then return false end
-syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
-return false
-end
-if(state.replayCooldowns[bossKey]or 0)>os.clock()then
-return false
-end
-if bossKey=="Yanluo"then
-if state.replayYanluo==false then return false end
-return lp:GetAttribute("YanluoJudgmentReady")==true and lp:GetAttribute("InYanluoArena")==nil
-elseif bossKey=="HeartDemon"then
-if state.replayHeartDemon==false then return false end
-if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=workspace:FindFirstChild("World1")
- local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and lp.Stats.QiRealm.Value or 0 local pR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and lp.Stats.PhysiqueRealm.Value or 0
-return tNpcs~=nil and math.max(qR,pR)>=10
-end
-return false
-end
-local function runSingleBossReplay(bossKey,ignoreMaster)if not isBossReplayReady(bossKey,ignoreMaster)then return false end local gEnv=getgenv and getgenv().__TocEnv
- local fightFn=gEnv and gEnv.fightMobs
-if not fightFn then return false end
-syncReplayDay()if bossKey=="Yanluo"then
-leaveStation()state.statusText=string.format("Boss Replay: Yanluo (%d/3)",getReplayCount("Yanluo")+1)if not ensureCaveState(true)then
-state.replayCooldowns.Yanluo=os.clock()+30
-return false
-end
-if not travelTo(Vector3.new(-24465,517,56))then
-state.replayCooldowns.Yanluo=os.clock()+30
-return false
-end local w1=workspace:FindFirstChild("World1")local yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")local yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if not yPrompt or not yPrompt.Enabled then
-state.replayCooldowns.Yanluo=os.clock()+45
-return false
-end
-triggerPrompt(yPrompt)local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
-touchLoopBeat()if lp:GetAttribute("InYanluoArena")~=nil then break end
-task.wait(0.2)end
-if lp:GetAttribute("InYanluoArena")==nil then
-state.replayCooldowns.Yanluo=os.clock()+45
-return false
-end local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local wtMob=os.clock()local bossMob=nil
-while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtMob<20 do
-touchLoopBeat()if am then
-for _,m in ipairs(am:GetChildren())do
-if m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)then local mh=m:FindFirstChildOfClass("Humanoid")if mh and mh.Health>0 then
-bossMob=m
-break
-end
-end
-end
-end
-if bossMob then break end
-task.wait(0.25)end local killed=false local fightEnd=os.clock()+140
-if bossMob then
-fightFn({mob="YanluoJudgment",inCave=true,ignoreGuardDanger=true,matchFn=function(m)return m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)end,text="Boss Replay: Yanluo Judgment",},function()if not state.running or lp:GetAttribute("InYanluoArena")==nil or os.clock()>=fightEnd then
-return true
-end
-if not bossMob.Parent then
-killed=true
-return true
-end local mh=bossMob:FindFirstChildOfClass("Humanoid")if mh and mh.Health<=0 then
-killed=true
-return true
-end
-return false
-end,nil)end local wtExit=os.clock()while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtExit<14 do
-touchLoopBeat()task.wait(0.25)end
-if killed or lp:GetAttribute("InYanluoArena")==nil then
-state.replayCounts.Yanluo=getReplayCount("Yanluo")+1
-state.replayCooldowns.Yanluo=os.clock()+6
-return true
-end
-state.replayCooldowns.Yanluo=os.clock()+30
-return false
-elseif bossKey=="HeartDemon"then
-leaveStation()state.statusText=string.format("Boss Replay: Tribulation Demon (%d/3)",getReplayCount("HeartDemon")+1)if isInCaveNow()and not ensureCaveState(false)then
-state.replayCooldowns.HeartDemon=os.clock()+30
-return false
-end local w1=workspace:FindFirstChild("World1")local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local npc=tNpcs and(tNpcs:FindFirstChild("MahayanaElder")or tNpcs:GetChildren()[1])local nPos=npc and(npc:IsA("Model")and npc:GetPivot().Position or(npc:IsA("BasePart")and npc.Position))if not npc or not nPos then
-state.replayCooldowns.HeartDemon=os.clock()+60
-return false
-end
-if not travelTo(nPos+Vector3.new(0,2,0))then
-state.replayCooldowns.HeartDemon=os.clock()+30
-return false
-end local tribId=npc:GetAttribute("TribulationId")or "Mahayana"local gotDlg,canDemon=false,true local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"then
-gotDlg=true
-if type(payload.tribulationId)=="string"then tribId=payload.tribulationId end
-if payload.canFaceDemon~=nil then canDemon=(payload.canFaceDemon==true)end
-end
-end)local pr=npc:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then
-triggerPrompt(pr)local wtD=os.clock()while not gotDlg and os.clock()-wtD<1.5 do task.wait(0.05)end
-end
-if dlgConn then dlgConn:Disconnect()end
-if gotDlg and not canDemon then
-state.replayCooldowns.HeartDemon=os.clock()+90
-return false
-end local fhd=R.FaceHeartDemon
-if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
-pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
-touchLoopBeat()if lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then break end
-task.wait(0.2)end
-if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then
-state.replayCooldowns.HeartDemon=os.clock()+45
-return false
-end local wtDone=os.clock()while state.running and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough())and os.clock()-wtDone<150 do
-touchLoopBeat()task.wait(0.3)end
-state.replayCounts.HeartDemon=getReplayCount("HeartDemon")+1
-state.replayCooldowns.HeartDemon=os.clock()+6
-return true
-end
-return false
-end
-local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if isBossReplayReady("Yanluo",ignoreMaster)then
-return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
-return runSingleBossReplay("HeartDemon",ignoreMaster)end
-return false
-end
-E.getReplayCount,E.isSoulNightNow,E.isSoulNightWorkReady,E.runBossReplays,E.runSoulCultivationCycle=getReplayCount,isSoulNightNow,isSoulNightWorkReady,runBossReplays,runSoulCultivationCycle
+E.isSoulNightNow,E.isSoulNightWorkReady,E.runFallenRiftCycle,E.runSoulCultivationCycle=isSoulNightNow,isSoulNightWorkReady,runFallenRiftCycle,runSoulCultivationCycle

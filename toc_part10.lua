@@ -1,8 +1,176 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,SMITHY_ANVIL_POS,SMITHY_DOOR_POS,SMITHY_EXIT_POS,SMITHY_FURNACE_POS,SMITHY_PICK_POS,VEIN_ZONE_ANCHORS,autoUpgradeMeridians,ensureCaveState,fightMobs=E.R,E.SMITHY_ANVIL_POS,E.SMITHY_DOOR_POS,E.SMITHY_EXIT_POS,E.SMITHY_FURNACE_POS,E.SMITHY_PICK_POS,E.VEIN_ZONE_ANCHORS,E.autoUpgradeMeridians,E.ensureCaveState,E.fightMobs
-local getChar,getMobPos,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,safeInvoke=E.getChar,E.getMobPos,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.safeInvoke
-local safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt=E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local R,autoUpgradeMeridians,canEntryBreakthrough,castSkill,ensureCaveState,ensureFlight,fightMobs,gatherHerbs,getBreakthroughInfoCached,getChar=E.R,E.autoUpgradeMeridians,E.canEntryBreakthrough,E.castSkill,E.ensureCaveState,E.ensureFlight,E.fightMobs,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar
+local getMobPos,getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation=E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation
+local lp,resolvePath,safeInvoke,safeRequestStreamAround,setCombatBlock,state,talkToNpc,toVec3,touchLoopBeat,trainAtStation=E.lp,E.resolvePath,E.safeInvoke,E.safeRequestStreamAround,E.setCombatBlock,E.state,E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation
+local trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
+local function isObjComplete(obj)if obj.complete==true then return true end local target=tonumber(obj.target)or 1
+ local cur=tonumber(obj.current)or 0
+return cur>=target
+end
+local function getQuestById(qs,qid)for _,q in ipairs(qs.quests or{})do
+if q.id==qid then return q end
+end
+return nil
+end
+local function processQuest(quest)local qid=quest.id
+state.questText=tostring(quest.displayName or qid)if quest.status=="Available"then
+if quest.npcName then
+talkToNpc(quest.npcName)task.wait(0.3)local okQ,qsNow=getQuestStateCached(true)if okQ and qsNow then local qNow=getQuestById(qsNow,qid)if qNow and qNow.status=="Available"then
+state.skippedQuests[qid]=os.clock()+300
+end
+end
+end
+return
+end
+if quest.status=="Ready"then
+state.objText="Return to "..tostring(quest.npcName or "NPC")if quest.npcName then
+talkToNpc(quest.npcName)else
+R.QuestRewardsClaim:FireServer(qid)end
+return
+end local targetObj,targetIdx=nil,nil
+for idx,obj in ipairs(quest.objectiveStates or{})do
+if not isObjComplete(obj)then
+targetObj=obj
+targetIdx=idx
+break
+end
+end
+if not targetObj then
+if quest.npcName then talkToNpc(quest.npcName)end
+return
+end
+state.objText=targetObj.target~=nil
+and string.format("%s (%s/%s)",tostring(targetObj.text or targetObj.objectiveType),tostring(math.floor(targetObj.current or 0)),tostring(targetObj.target))or tostring(targetObj.text or targetObj.objectiveType)local oType=targetObj.objectiveType or targetObj.type local function objDone()if not state.running or not state.autoQuest then return true end
+if oType=="StatAtLeast"then local sName=targetObj.stat=="qi"and "Qi"or "Physique"local val=lp.Stats and lp.Stats:FindFirstChild(sName)and lp.Stats[sName].Value or 0
+if val>=(tonumber(targetObj.target)or 0)then return true end
+elseif oType=="RealmAtLeast"then local rName=(targetObj.realmType or "Physique").."Realm"local val=lp.Stats and lp.Stats:FindFirstChild(rName)and lp.Stats[rName].Value or 0
+if val>=(tonumber(targetObj.target)or 0)then return true end
+end
+return false
+end local lastPoll=0 local cachedDone=false local function pollObjDone()if objDone()then return true end
+if os.clock()-lastPoll<0.45 then return cachedDone end
+lastPoll=os.clock()local ok,qs=getQuestStateCached(false)if ok and qs then local q=getQuestById(qs,qid)if not q or q.status=="Completed"or q.status=="Ready"then
+cachedDone=true
+return true
+end local o=q.objectiveStates and q.objectiveStates[targetIdx]if not o or isObjComplete(o)then
+cachedDone=true
+return true
+end
+state.objText=string.format("%s (%s/%s)",tostring(o.text),tostring(math.floor(o.current or 0)),tostring(o.target))end
+return false
+end
+if oType=="SkillUsed"then
+leaveStation()if isFlyingNow()then ensureFlight(false)end
+setCombatBlock(false)state.statusText="Casting "..tostring(targetObj.skill)if not castSkill(targetObj.skill)then
+task.wait(0.6)end
+task.wait(0.8)elseif oType=="MeridianCleansed"then
+autoUpgradeMeridians()local ok,ms=safeInvoke(R.GetMeridianState,5.5)if ok and type(ms)=="table"and(ms.meridianPoints or 0)>0 then
+for mId,_ in pairs(ms.meridians or{})do
+if not(ms.cleansedMeridians and ms.cleansedMeridians[mId])then
+R.RequestCleanseMeridian:FireServer(mId)task.wait(0.4)break
+end
+end
+else local altar=resolvePath(targetObj.markerTargetPath)local pr=altar and altar:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then triggerPrompt(pr)end
+task.wait(1)end
+elseif oType=="StatAtLeast"then
+trainAtStation(targetObj.stat,nil,targetObj.markerTargetPath,pollObjDone,toVec3(targetObj.targetPosition),true)elseif oType=="Trained"then
+if targetObj.tool then local mi=targetObj.markerTargetPath and resolvePath(targetObj.markerTargetPath)or nil local tPos=toVec3(targetObj.targetPosition)or(mi and(mi:IsA("BasePart")and mi.Position or mi:GetPivot().Position))or nil local toolStat=(targetObj.tool=="Qi Gathering")and "Qi"or "Physique"if not targetObj.trainArea and getUnlockedStations then local bestZ=nil
+for _,item in ipairs(getUnlockedStations(toolStat,nil,true))do
+if item.isZone and not item.skipped then
+bestZ=item
+break
+end
+end
+if bestZ and bestZ.pos then
+trainWithTool(targetObj.tool,bestZ.pos,pollObjDone,bestZ,nil,true)else
+trainWithTool(targetObj.tool,tPos,pollObjDone,{areaName=mi and mi.Name,mult=1},nil,true)end
+else
+trainWithTool(targetObj.tool,tPos,pollObjDone,(targetObj.trainArea or(mi and mi.Name))and{areaName=targetObj.trainArea or mi.Name}or nil)end
+else local filter={}if targetObj.stations then
+for _,s in ipairs(targetObj.stations)do filter[s] =true end
+elseif targetObj.station then
+filter[targetObj.station]=true
+end local multi=type(targetObj.stations)=="table"and #targetObj.stations>1 local filterOrNil=next(filter)and filter or nil
+trainAtStation(targetObj.stat,filterOrNil,targetObj.markerTargetPath,pollObjDone,toVec3(targetObj.targetPosition),(not filterOrNil)or multi)end
+elseif oType=="MobDefeated"then
+fightMobs(targetObj,pollObjDone,qid)elseif oType=="RealmAtLeast"then local rType=targetObj.realmType or "Physique"if not tryBreakthrough(rType)and not isInTrialOrBreakthrough()then local okPre,bPre=getBreakthroughInfoCached(2.0)local preEntry=okPre and bPre and bPre[rType]if preEntry and canEntryBreakthrough(preEntry)then
+tryBreakthrough(rType)return
+end local gEnv=getgenv and getgenv().__TocEnv
+if gEnv and gEnv.autoUpgradePathsAndLaws then
+pcall(gEnv.autoUpgradePathsAndLaws,false)end local statFull=preEntry and(tonumber(preEntry.percent)or 0)>=1 local gateBlocked=(rType=="Qi"and state._needLooseGate)or(rType=="Physique"and state._needUndyingGate)if statFull and gateBlocked then
+pcall(autoUpgradeMeridians)local didGate=false
+if gEnv and gEnv.grindPathAndLaw then local okG,resG=pcall(gEnv.grindPathAndLaw)didGate=okG and resG==true
+end
+if not didGate then
+if state.autoMining and gEnv and gEnv.runAutoMining and os.clock()-(state.lastMiningCheck or 0)>=300 then
+state.lastMiningCheck=os.clock()pcall(gEnv.runAutoMining,3,1)elseif state.autoForge and gEnv and gEnv.runForgeUpgradeCycle and(state._wearUrgent~=nil or os.clock()-(state.lastForgeCheck or 0)>=300)then
+state.lastForgeCheck=os.clock()pcall(gEnv.runForgeUpgradeCycle)else
+task.wait(0.8)end
+end
+return
+end local lastBtCheck=0 local hintPos=toVec3(targetObj.trainAtPosition or((targetObj.trainAt or targetObj.trainArea)and targetObj.targetPosition))trainAtStation(string.lower(rType),nil,nil,function()if isInTrialOrBreakthrough()or pollObjDone()then return true end
+if os.clock()-lastBtCheck<1.5 then return false end
+lastBtCheck=os.clock()local ok,bInfo=getBreakthroughInfoCached(3.0)local entry=ok and bInfo and bInfo[rType]return canEntryBreakthrough(entry)end,hintPos,true)tryBreakthrough(rType)end
+elseif oType=="NpcSpoken"then
+talkToNpc(targetObj.npcName)elseif oType=="Deed"then
+if targetObj.id=="GatherHerb"then
+gatherHerbs(pollObjDone)else local inst=resolvePath(targetObj.markerTargetPath)local pos=toVec3(targetObj.targetPosition)if not pos and inst then
+pos=inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position
+end
+if pos then
+state.statusText="Visiting "..tostring(targetObj.text)travelTo(pos+Vector3.new(0,2,0),pollObjDone)local pr=inst and inst:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then triggerPrompt(pr)end
+task.wait(1.2)else
+state.statusText="Missing Deed target: "..tostring(targetObj.id)task.wait(1.2)end
+end
+elseif oType=="ConstellationChosen"then local ok,ss=safeInvoke(R.SevenStarsAltar,5.5,"state")local sData=ok and type(ss)=="table"and(ss.state or ss)if not(sData and(sData.canChoose or sData.chosen~=nil))then local lastCheck=0
+trainAtStation("qi",nil,nil,function()if pollObjDone()then return true end
+if os.clock()-lastCheck<2.5 then return false end
+lastCheck=os.clock()local o2,s2=safeInvoke(R.SevenStarsAltar,5.5,"state")local d2=o2 and type(s2)=="table"and(s2.state or s2)return d2 and(d2.canChoose or d2.chosen~=nil)end)ok,ss=safeInvoke(R.SevenStarsAltar,5.5,"state")sData=ok and type(ss)=="table"and(ss.state or ss)end
+if sData and sData.canChoose and sData.chosen==nil then local altar=resolvePath(targetObj.markerTargetPath)local pr=altar and altar:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then triggerPrompt(pr)end local okCfg,sc=pcall(function()return require(ReplicatedStorage.Modules.StarConfig)end)
+ local c1=okCfg and sc and sc.Constellations and sc.Constellations[1]local cid=(type(c1)=="table"and c1.id)or c1 or "AzureDragon"safeInvoke(R.SevenStarsAltar,5.5,"choose",cid)end
+task.wait(1)elseif oType=="HeartDemonDefeated"then
+if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then local okB,bInfo=getBreakthroughInfoCached(2.0)local qiEntry=okB and type(bInfo)=="table"and bInfo.Qi or nil local qiTarget=qiEntry and tonumber(qiEntry.cost)local qiCur=(qiEntry and tonumber(qiEntry.currentAmount))or(lp.Stats and lp.Stats:FindFirstChild("Qi")and tonumber(lp.Stats.Qi.Value)or 0)
+ local isQiPlace=type(targetObj.markerTargetPath)=="string"and targetObj.markerTargetPath:find("QiAreas",1,true)~=nil local needQi=(qiTarget~=nil and qiCur<qiTarget)or(qiTarget==nil and(isQiPlace or tostring(targetObj.text or ""):lower():find("hold",1,true)~=nil))if needQi then local lastQiCheck,qiDone=os.clock(),false
+trainAtStation("qi",nil,nil,function()if pollObjDone()or lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then
+return true
+end
+if os.clock()-lastQiCheck<1.5 then return qiDone end
+lastQiCheck=os.clock()if qiTarget then local qNow=lp.Stats and lp.Stats:FindFirstChild("Qi")and tonumber(lp.Stats.Qi.Value)or 0
+if qNow>=qiTarget then qiDone=true;return true end
+end local ok2,bi2=getBreakthroughInfoCached(3.0)local qe2=ok2 and type(bi2)=="table"and bi2.Qi or nil
+if qe2 and((qe2.cost and(qe2.currentAmount or 0)>=qe2.cost)or qe2.canAttemptTribulation==true)then
+qiDone=true
+return true
+end
+return false
+end,toVec3(targetObj.targetPosition),true)if pollObjDone()or lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then return end local okPost,bPost=getBreakthroughInfoCached(0)
+ local qPost=okPost and type(bPost)=="table"and bPost.Qi or nil local curAfter=(qPost and tonumber(qPost.currentAmount))or(lp.Stats and lp.Stats:FindFirstChild("Qi")and tonumber(lp.Stats.Qi.Value)or 0)local costAfter=(qPost and tonumber(qPost.cost))or qiTarget
+if not costAfter or curAfter<costAfter then
+return
+end local okQs,qsFresh=getQuestStateCached(true)local qFresh=okQs and qsFresh and getQuestById(qsFresh,qid)local oFresh=qFresh and qFresh.objectiveStates and qFresh.objectiveStates[targetIdx]if oFresh then targetObj=oFresh end
+end
+end
+state.statusText="Facing Heart Demon..."local markerPath=(type(targetObj.markerTargetPath)=="string"and not targetObj.markerTargetPath:find("QiAreas",1,true))and targetObj.markerTargetPath or "World1.TribulationNPCs.MahayanaElder.Interaction"local inst=resolvePath(markerPath)or resolvePath("World1.TribulationNPCs.MahayanaElder.Interaction")local pos=(markerPath==targetObj.markerTargetPath and toVec3(targetObj.targetPosition))
+or(inst and(inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position))local tribId=(inst and inst:GetAttribute("TribulationId"))or "Mahayana"local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"and type(payload.tribulationId)=="string"then
+tribId=payload.tribulationId
+end
+end)if pos then
+travelTo(pos+Vector3.new(0,2,0),pollObjDone)end local pr=inst and inst:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then
+triggerPrompt(pr)task.wait(0.35)end
+if dlgConn then dlgConn:Disconnect()end local fhd=R.FaceHeartDemon
+if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
+pcall(function()fhd:FireServer(tribId)end)end local wt=os.clock()while state.running and state.autoQuest and not pollObjDone()and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()or os.clock()-wt<6)do
+touchLoopBeat()task.wait(0.35)end
+else
+state.statusText="Unhandled objective: "..tostring(oType)task.wait(1.5)end
+end
+local SMITHY_DOOR_POS=Vector3.new(-1724.1,92.0,-577.2)
+local SMITHY_EXIT_POS=Vector3.new(-1726.0,-158.0,-3987.6)
+local SMITHY_PICK_POS=Vector3.new(-1740.6,-155.6,-4028.6)
+local SMITHY_FURNACE_POS=Vector3.new(-1760.2,-159.9,-4013.4)
+local SMITHY_ANVIL_POS=Vector3.new(-1753.4,-159.3,-4007.7)
+local VEIN_ZONE_ANCHORS={Vector3.new(-24471,512,82),Vector3.new(-24541,518,971),Vector3.new(-24733,512,1114),Vector3.new(-23342,551,345),Vector3.new(-23841,600,3),Vector3.new(-25380,524,703),}
 local function isInSmithyNow()local _,_,hrp=getChar()return hrp~=nil and hrp.Position.Z<-3000 and hrp.Position.X>-5000
 end
 local function findSmithyPrompt(kind)local buildings=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Buildings")if kind=="Enter"then
@@ -583,214 +751,8 @@ if didRefine then
 pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
 return didRefine
 end
-local function runForgeUpgradeCycle(allowWhenPaused)if lp:GetAttribute("InFallenRift")==true then return false end
-if(not allowWhenPaused and not state.autoForge and not state.autoBiSForge)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end
-if allowWhenPaused then state._manualU1Task=true end local snap=refreshForgeSnap()if not snap then
-if allowWhenPaused then state._manualU1Task=nil end
-return false
-end
-state._forgeSnapAt=os.clock()local mats=type(snap.materials)=="table"and snap.materials or{}local fcMod=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")local okFC,FC=pcall(function()return fcMod and require(fcMod)end)if not okFC or type(FC)~="table"then
-if allowWhenPaused then state._manualU1Task=nil end
-return false
-end local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local gradeIdxById=getForgeGradeMap(FC)local hasJadePick=(state._miningSnap and type(state._miningSnap.owned)=="table"and state._miningSnap.owned.JadeDragon==true)or(tonumber(lp:GetAttribute("MinerPickTier"))or 0)>=3
-if not hasJadePick and(state.autoBuyJadePick or state.autoBiSForge)then local ms=ensureBestPickaxe()hasJadePick=(ms and type(ms.owned)=="table"and ms.owned.JadeDragon==true)or(tonumber(lp:GetAttribute("MinerPickTier"))or 0)>=3
-end local minSmeltGrade=(qR>=11)and 6 or math.max(1,math.min(5,math.floor((qR+1)/2)))local canSmelt=false local coal=tonumber(mats.SpiritCoal)or 0
-if coal>=1 then
-for _,g in ipairs(FC.Grades or{})do
-if(g.index or 0)>=minSmeltGrade and(tonumber(mats[g.ore])or 0)>=3 then
-canSmelt=true
-break
-end
-end
-end local function hasMatsForRecipe(kDef,g,curMats)for _,req in ipairs(kDef.recipe or{})do local mName=req[1]if mName=="ingot"then mName=g.ingot
-elseif mName=="catalyst"then mName=g.catalyst end
-if mName and(tonumber(curMats[mName])or 0)<(tonumber(req[2])or 1)then
-return false
-end
-end
-for _,ex in ipairs(g.extra or{})do
-if(tonumber(curMats[ex[1]])or 0)<(tonumber(ex[2])or 1)then
-return false
-end
-end
-return true
-end local function computeWantedCrafts(curSnap,curMats)local list={}local items=(curSnap and curSnap.items)or{}if state.autoBiSForge then local targetGradeIdx=(qR>=11)and 6 or math.min(#(FC.Grades or{}),math.max(1,math.floor((qR+1)/2)))local targetG=FC.Grades and FC.Grades[targetGradeIdx]if not targetG then return list end local soulOn=ReplicatedStorage:GetAttribute("SoulCultivationOn")==true
- local planned={}local setCfg=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}for _,setKey in ipairs(BIS_SET_ORDER)do local setDef=BIS_GEAR_SETS[setKey]local enabledSet=(setCfg[setKey]~=false)local soulAllowed=(setKey~="Soul")or(soulOn and targetGradeIdx>=6)if enabledSet and soulAllowed and targetGradeIdx>=(setDef.minGrade or 1)then
-for _,slotName in ipairs(BIS_SLOTS)do local wantRune=setDef[slotName]local kindId=(slotName=="Weapon")and((setKey=="Combat")and(state.combatWeaponKind or "Sword")or "Dagger")or slotName local kDef=FC.KindById and FC.KindById[kindId]local pKey=slotName..":"..kindId..":"..tostring(wantRune)if kDef and not planned[pKey]then local satisfied=hasSatisfiedBiSSlot(items,setKey,slotName,targetGradeIdx,gradeIdxById,5)local runeAllowed=true
-if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,kDef.id,targetGradeIdx)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,wantRune)then
-runeAllowed=false
-end
-end
-if not satisfied and runeAllowed and hasMatsForRecipe(kDef,targetG,curMats)then
-planned[pKey]=true
-table.insert(list,{kind=kDef.id,slot=kDef.slot,grade=targetG.id,gradeIdx=targetG.index,rune=wantRune,setKey=setKey})if #list>=3 then return list end
-end
-end
-end
-end
-end
-return list
-end local slotKinds={"Helm","Body","Bracers","Boots",state.combatWeaponKind or "Sword"}local bestOwnedBySlot={}for _,it in ipairs(items)do
-if type(it)=="table"and not it.broken and it.slot then local gNum=gradeIdxById[it.grade]or tonumber(it.grade)or 0
-if it.slot~="Weapon"or it.kind==(state.combatWeaponKind or "Sword")then
-bestOwnedBySlot[it.slot]=math.max(bestOwnedBySlot[it.slot]or 0,gNum)end
-end
-end
-for _,kId in ipairs(slotKinds)do local kDef=FC.KindById and FC.KindById[kId]if kDef then local curG=bestOwnedBySlot[kDef.slot]or 0 local bestG=nil
-for gi =#FC.Grades,curG+1,-1 do local g=FC.Grades[gi]if qR>=(g.realm or 1)and hasMatsForRecipe(kDef,g,curMats)then
-bestG=g;break
-end
-end
-if bestG then
-table.insert(list,{kind=kDef.id,slot=kDef.slot,grade=bestG.id,gradeIdx=bestG.index})end
-end
-end
-return list
-end local didEquipAny=false
-if state.autoBiSForge then
-didEquipAny=equipBestGearSet(state._activeGearSet or "Combat",true)snap=state._forgeSnap or snap
-else local eqCur,bestOwned={},{}for _,it in ipairs(snap.items or{})do
-if type(it)=="table"and it.slot then local gNum=gradeIdxById[it.grade]or tonumber(it.grade)or 0
-if it.equipped then eqCur[it.slot]=math.max(eqCur[it.slot]or 0,gNum)end
-if not bestOwned[it.slot]or gNum>bestOwned[it.slot].g then
-bestOwned[it.slot]={g=gNum,uid=it.uid}end
-end
-end
-for slotName,best in pairs(bestOwned)do
-if best.uid and best.g>(eqCur[slotName]or 0)then
-if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",best.uid))then didEquipAny=true end
-end
-end
-if didEquipAny then snap=refreshForgeSnap()or snap end
-end local wantedCrafts=computeWantedCrafts(snap,mats)local hasObsoleteSalvage=false
-if state.autoSalvageTrash and type(snap.items)=="table"then local protChk=buildProtectedGearSet(snap.items,gradeIdxById)for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.uid and not protChk[it.uid]then local gN=gradeIdxById[it.grade]or tonumber(it.grade)or 0 local qN=getQualityRank(it.quality)if gN<6 or qN<5 or #snap.items>=32 then
-hasObsoleteSalvage=true
-break
-end
-end
-end
-end local needsSalvage=hasObsoleteSalvage local function buildSmartRefinePlan(curSnap,curMats)local plan={}if not state.autoBiSForge or(tonumber(curMats.TemperingStone)or 0)<=0 or type(curSnap and curSnap.items)~="table"then
-return plan
-end local items=curSnap.items local curJade=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value)or 0 local tempSt=tonumber(curMats.TemperingStone)or 0 local setCfg=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}local bestBySet={}local coreAllAt6,coreAllAt10=true,true
-for _,setKey in ipairs(BIS_SET_ORDER)do
-if setCfg[setKey]~=false then local bMap={}for _,slotName in ipairs(BIS_SLOTS)do local bestIt,bestSc=nil,-1
-for _,it in ipairs(items)do
-if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeIdxById)if sc>bestSc then bestSc=sc;bestIt=it end
-end
-end
-if bestIt then bMap[slotName]=bestIt end
-end
-bestBySet[setKey]=bMap
-if BIS_CORE_SETS[setKey]then
-for _,slotName in ipairs(BIS_SLOTS)do local bi=bMap[slotName]if bi and isItemRelevantForSet(bi,setKey)and not isSetAlreadyAtCap(setKey,slotName,bMap)then local gN=gradeIdxById[bi.grade]or tonumber(bi.grade)or 0 local qN=getQualityRank(bi.quality)local rN=tonumber(bi.refine)or 0
-if gN>=6 and qN>=5 then
-if rN<6 then coreAllAt6=false end
-if rN<10 then coreAllAt10=false end
-end
-end
-end
-end
-end
-end local seenUid={}for _,setKey in ipairs(BIS_SET_ORDER)do local bMap=bestBySet[setKey]if bMap then local isCore=BIS_CORE_SETS[setKey]==true
-if isCore or coreAllAt6 then local slotSeq=(setKey=="Combat")and BIS_REFINE_SLOTS_COMBAT or BIS_SLOTS
-for _,slotName in ipairs(slotSeq)do local bestIt=bMap[slotName]if bestIt and bestIt.uid and not seenUid[bestIt.uid]and isItemRelevantForSet(bestIt,setKey)and not isSetAlreadyAtCap(setKey,slotName,bMap)then local gN=gradeIdxById[bestIt.grade]or tonumber(bestIt.grade)or 0 local qN=getQualityRank(bestIt.quality)local curRef=tonumber(bestIt.refine)or 0 local isCF=(gN>=6 and qN>=5)if(qR<11)or isCF then
- local maxTarget=isCF and(isCore and 10 or(coreAllAt10 and 10 or 6))or(tempSt>=20 and 6 or 3)if state.autoJadeRefine~=true then maxTarget=math.min(maxTarget,6)end local minJade=isCore and 12 or 120 local needIng,needSt=1,(curRef>=6 and 3 or(curRef>=3 and 2 or 1))if type(FC.refineCost)=="function"then local okC,cIng,cSt=pcall(FC.refineCost,curRef,gN)if okC and tonumber(cSt)then needIng=tonumber(cIng)or needIng;needSt=tonumber(cSt)end
-end local gDefP=FC.Grades and FC.Grades[gN]local haveIng=(not gDefP or not gDefP.ingot)and 999 or(tonumber(curMats[gDefP.ingot])or 0)if curRef<maxTarget and tempSt>=needSt and haveIng>=needIng
-and(curRef<6 or(state.autoJadeRefine==true and isCF and hasJadePick and curJade>=minJade))then
-seenUid[bestIt.uid]=true
-table.insert(plan,{item=bestIt,setKey=setKey,targetCap=maxTarget,minJade=minJade,needSt=needSt})end
-end
-end
-end
-end
-end
-end
-return plan
-end local refPlanPre=buildSmartRefinePlan(snap,mats)local hasOtherSmithyWork=canSmelt or(#wantedCrafts>0)or needsSalvage local tempStonePre=tonumber(mats.TemperingStone)or 0 local hasRefineCand=(#refPlanPre>0)and(allowWhenPaused or hasOtherSmithyWork or tempStonePre>=6)if not hasOtherSmithyWork and not hasRefineCand then
-if didEquipAny then getUpdate1Snapshot(true)end
-if allowWhenPaused then state._manualU1Task=nil end
-return didEquipAny
-end local smithyTripT0=os.clock()if not ensureSmithyState(true)then
-if allowWhenPaused then state._manualU1Task=nil end
-return didEquipAny
-end local didAny=didEquipAny
-if canSmelt then
-travelTo(SMITHY_FURNACE_POS+Vector3.new(0,1.5,2.5))local fChk=refreshForgeSnap()if not(fChk and fChk.atFurnace==true)then local fp=findSmithyPrompt("Furnace")if fp then triggerPrompt(fp);task.wait(0.2)end
-end
-for gi =#FC.Grades,minSmeltGrade,-1 do local g=FC.Grades[gi]local oreCnt=tonumber(mats[g.ore])or 0 local coalCnt=tonumber(mats.SpiritCoal)or 0 local makeN=math.min(math.floor(oreCnt/3),coalCnt,50)if makeN>0 then
-state.statusText=string.format("Smelting %dx %s...",makeN,g.ingot)local rOk,sT1,_,sT2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Smelt",g.index,makeN))if rOk then
-didAny=true local fullSm=pickForgeSnap(sT1,sT2)if fullSm then
-state._forgeSnap=fullSm;snap=fullSm;mats=fullSm.materials or mats
-else local refS=refreshForgeSnap()if refS then snap=refS;mats=refS.materials or mats end
-end
-end
-end
-end
-wantedCrafts=computeWantedCrafts(snap,mats)end
-if #wantedCrafts>0 or needsSalvage or hasRefineCand then
-travelTo(SMITHY_ANVIL_POS+Vector3.new(0,1.5,2.5))local aChk=refreshForgeSnap()if not(aChk and aChk.atAnvil==true)then local ap=findSmithyPrompt("Anvil")if ap then triggerPrompt(ap);task.wait(0.25)end
-aChk=refreshForgeSnap()end
-snap=aChk or snap
-mats=(snap and snap.materials)or mats
-if state.autoSalvageTrash and snap and snap.atAnvil==true and hasObsoleteSalvage then local scnt=salvageRedundantGear(snap,gradeIdxById)if scnt>0 then
-didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDF then pcall(gDF,"FORGE","FORGE_SALVAGE",{count=scnt,status="Salvaged "..scnt.." gear"})end
-snap=refreshForgeSnap()or snap
-mats=(snap and snap.materials)or mats
-wantedCrafts=computeWantedCrafts(snap,mats)end
-end local presetMap=RUNE_BY_PRESET_SLOT[state.forgeRunePreset or "Balanced"]or RUNE_BY_PRESET_SLOT.Balanced
-for _,cw in ipairs(wantedCrafts)do
-if not state.running then break end
-if cw.setKey and hasSatisfiedBiSSlot(snap and snap.items or{},cw.setKey,cw.slot,cw.gradeIdx,gradeIdxById,5)then
-continue
-end local kDefCur=FC.KindById and FC.KindById[cw.kind]local gCur=FC.Grades and FC.Grades[cw.gradeIdx]if kDefCur and gCur and not hasMatsForRecipe(kDefCur,gCur,mats)then
-continue
-end
-if #(snap and snap.items or{})>=39 and state.autoSalvageTrash then
-salvageRedundantGear(snap,gradeIdxById)snap=refreshForgeSnap()or snap
-end
-if #(snap and snap.items or{})>=40 then break end local runeId=cw.rune or presetMap[cw.slot]or "Health"if type(FC.runesFor)=="function"then local okR,allowed=pcall(FC.runesFor,cw.kind,cw.gradeIdx)if okR and type(allowed)=="table"and #allowed>0 and not table.find(allowed,runeId)then
-if cw.setKey then
-continue
-end
-runeId=allowed[1]end
-end
-state.statusText=string.format("Forging %s %s (%s)...",cw.grade,cw.kind,runeId)local bOk,workRes,_,bSnap=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Begin",cw.kind,cw.gradeIdx,runeId))if bOk then
-if type(workRes)=="table"and workRes.mode=="Work"then
-playForgeWorkSession(workRes)else local bFull=pickForgeSnap(workRes,bSnap)if bFull then state._forgeSnap=bFull end
-end
-didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDF then pcall(gDF,"FORGE","FORGE_CRAFT",{grade=tostring(cw.grade),kind=tostring(cw.kind),rune=tostring(runeId),set=tostring(cw.setKey or ""),status=string.format("Crafted %s %s (%s)",tostring(cw.grade),tostring(cw.kind),tostring(runeId))})end
-snap=refreshForgeSnap()or state._forgeSnap
-mats=(snap and snap.materials)or mats
-end
-end
-if snap and snap.atAnvil==true and type(snap.items)=="table"and(tonumber(mats.TemperingStone)or 0)>0 then local refPlan=buildSmartRefinePlan(snap,mats)for _,rp in ipairs(refPlan)do local curSt=tonumber(mats.TemperingStone)or 0
-if not state.running or curSt<(rp.needSt or 1)then break end local okRef=refineBiSItem(rp.item,hasJadePick,gradeIdxById,mats,rp.targetCap,rp.minJade)snap=refreshForgeSnap()or snap
-mats=(snap and snap.materials)or mats
-if okRef then
-didAny=true
-elseif not(snap and snap.atAnvil==true)or(tonumber(mats.TemperingStone)or 0)<(rp.needSt or 1)then
-break
-end
-end
-end
-if state.autoSalvageTrash and snap and snap.atAnvil==true then local scnt2=salvageRedundantGear(snap,gradeIdxById)if scnt2>0 then
-didAny=true local gDF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDF then pcall(gDF,"FORGE","FORGE_SALVAGE",{count=scnt2,status="Salvaged "..scnt2 .." gear"})end
-end
-end
-end
-if state.autoBiSForge then
-equipBestGearSet(state._activeGearSet or "Combat",true)end
-if not didAny then local gDW=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDW then local elS=math.floor((os.clock()-smithyTripT0)*10)/10
-pcall(gDW,"PERF","WASTED_TRIP",{where="Smithy",sec=elS,status=string.format("Smithy trip (%.1fs): 0 work",elS)})end
-end
-ensureSmithyState(false)state.lastForgeCheck=os.clock()getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
-return didAny
-end
-E.BIS_SET_ORDER,E.BIS_SLOTS,E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary=BIS_SET_ORDER,BIS_SLOTS,autoUpgradePathsAndLaws,checkAndMendGear,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary
-E.getForgeGradeMap,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasSatisfiedBiSSlot,E.isInSmithyNow,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap=getForgeGradeMap,getUpdate1Snapshot,grindPathAndLaw,hasSatisfiedBiSSlot,isInSmithyNow,pickForgeSnap,playForgeWorkSession,refreshForgeSnap
-E.runAutoMining,E.runForgeUpgradeCycle,E.tryUseBossSummonTickets,E.unpackRemoteOk=runAutoMining,runForgeUpgradeCycle,tryUseBossSummonTickets,unpackRemoteOk
+E.BIS_CORE_SETS,E.BIS_GEAR_SETS,E.BIS_REFINE_SLOTS_COMBAT,E.BIS_SET_ORDER,E.BIS_SLOTS,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS=BIS_CORE_SETS,BIS_GEAR_SETS,BIS_REFINE_SLOTS_COMBAT,BIS_SET_ORDER,BIS_SLOTS,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS
+E.autoUpgradePathsAndLaws,E.buildProtectedGearSet,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary=autoUpgradePathsAndLaws,buildProtectedGearSet,checkAndMendGear,ensureBestPickaxe,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary
+E.getForgeGradeMap,E.getQualityRank,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasSatisfiedBiSSlot,E.isInSmithyNow,E.isItemRelevantForSet=getForgeGradeMap,getQualityRank,getQuestById,getUpdate1Snapshot,grindPathAndLaw,hasSatisfiedBiSSlot,isInSmithyNow,isItemRelevantForSet
+E.isSetAlreadyAtCap,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refineBiSItem,E.refreshForgeSnap,E.runAutoMining,E.salvageRedundantGear=isSetAlreadyAtCap,pickForgeSnap,playForgeWorkSession,processQuest,refineBiSItem,refreshForgeSnap,runAutoMining,salvageRedundantGear
+E.scoreItemForSet,E.tryUseBossSummonTickets,E.unpackRemoteOk=scoreItemForSet,tryUseBossSummonTickets,unpackRemoteOk

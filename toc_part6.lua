@@ -3,6 +3,39 @@ local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("Replicat
 local R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,firePillPause,getBreakthroughInfoCached,getChar,getDangerMobs=E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
 local getSelectedPill,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat=E.getSelectedPill,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat
 local rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local TrialRunService=game:GetService("RunService")table.insert(state.conns,R.BreakthroughTrial.OnClientEvent:Connect(function(kind,data)if kind=="Result"or kind=="End"or kind=="Cancel"then
+state.circuitTrialActive=false
+state.circuitToken=nil
+pcall(function()VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)return
+end
+if not state.running or not state.autoBreakthrough then return end
+if kind~="Start"or type(data)~="table"or type(data.schedule)~="table"then return end
+state.statusText="Solving Breakthrough Trial!"local tok={}state.circuitToken=tok
+state.circuitTrialActive=true local sched=data.schedule local lead=tonumber(data.lead)or 2.6 local startAt=os.clock()+lead+0.015
+task.spawn(function()local holding=false
+for _,p in ipairs(sched.prompts or{})do
+touchLoopBeat()if not state.running or not state.autoBreakthrough or state.circuitToken~=tok then break end
+if p.kind=="tap"or p.kind=="hold"then local hitAt=startAt+p.t
+while os.clock()<hitAt-0.05 and state.running and state.circuitToken==tok do
+task.wait(0.02)end
+while os.clock()<hitAt and state.running and state.circuitToken==tok do
+TrialRunService.Heartbeat:Wait()end
+if not state.running or state.circuitToken~=tok then break end
+holding=true
+VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)local relAfter=p.kind=="hold"and(tonumber(p.len)or 1.4)or 0.045 local relAt=os.clock()+relAfter
+while os.clock()<relAt-0.04 and state.running and state.circuitToken==tok do
+task.wait(0.02)end
+while os.clock()<relAt and state.running and state.circuitToken==tok do
+TrialRunService.Heartbeat:Wait()end
+VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)holding=false
+end
+end
+if holding then
+VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end
+if state.circuitToken==tok then
+state.circuitTrialActive=false
+end
+end)end))
 local function setTrialBlock(trial,wantBlock)if not trial then return end
 if wantBlock and not trial.blocking then
 trial.blocking=true
@@ -977,21 +1010,4 @@ end
 return false
 end)return candidates
 end
-local function pickFastestStatToFarm(bInfo)if type(bInfo)~="table"then return "physique"end local q,p=bInfo.Qi,bInfo.Physique
- local qRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and lp.Stats.QiRealm.Value or 0 local pRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("PhysiqueRealm")and lp.Stats.PhysiqueRealm.Value or 0 local qReadyAmount=q and q.cost and(q.currentAmount or 0)>=q.cost local pReadyAmount=p and p.cost and(p.currentAmount or 0)>=p.cost
-if qReadyAmount and not pReadyAmount then
-return "physique"end
-if pReadyAmount and not qReadyAmount then
-return "qi"end
-if q and q.requiredPhysiqueRealm and pRealm<q.requiredPhysiqueRealm and(q.percent or 0)>=0.99 then
-return "physique"end
-if p and p.requiredQiRealm and qRealm<p.requiredQiRealm and(p.percent or 0)>=0.99 then
-return "qi"end
-if q and not q.cost and p and not p.cost then local qCur=tonumber(q.currentAmount)or 0 local pCur=tonumber(p.currentAmount)or 0
-return(qCur<=pCur)and "qi"or "physique"end
-if q and not q.cost then return "physique"end
-if p and not p.cost then return "qi"end local qSt=getUnlockedStations("Qi")[1]
- local pSt=getUnlockedStations("Physique")[1]local statsF=lp:FindFirstChild("Stats")local qAreaMult=math.max(1,tonumber(lp:GetAttribute("CurrentQiAreaMultiplier"))or 1)local pAreaMult=math.max(1,tonumber(lp:GetAttribute("CurrentPhysiqueAreaMultiplier"))or 1)local qGain=(statsF and statsF:FindFirstChild("TotalQiGain")and tonumber(statsF.TotalQiGain.Value)or 1)/qAreaMult
- local pGain=(statsF and statsF:FindFirstChild("TotalPhysiqueGain")and tonumber(statsF.TotalPhysiqueGain.Value)or 1)/pAreaMult local qRem=q and math.max(0,(q.cost or 1)-(q.currentAmount or 0))or math.huge local pRem=p and math.max(0,(p.cost or 1)-(p.currentAmount or 0))or math.huge local qEta=qRem/math.max(1,qGain*(qSt and qSt.mult or 1))local pEta=pRem/math.max(1,pGain*(pSt and pSt.mult or 1))return(qEta<=pEta)and "qi"or "physique"end
-E.ensurePillBuff,E.findQiAreaPart,E.getUnlockedStations,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.pickFastestStatToFarm,E.resolveZoneStandPos=ensurePillBuff,findQiAreaPart,getUnlockedStations,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,pickFastestStatToFarm,resolveZoneStandPos
-E.tryBreakthrough=tryBreakthrough
+E.ensurePillBuff,E.findQiAreaPart,E.getUnlockedStations,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.resolveZoneStandPos,E.tryBreakthrough=ensurePillBuff,findQiAreaPart,getUnlockedStations,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,resolveZoneStandPos,tryBreakthrough
