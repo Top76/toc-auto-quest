@@ -847,9 +847,20 @@ if(stopCond and stopCond())or not state.running or not state.autoQuest then
 closeShrinePanel()state.statusText=prevStatus
 return false
 end
-state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)if okTravel then
+state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)local maxRetry=(crossRealm or wantCombo==toShrine.id)and 2 or 1 local retryN=0
+while(not okTravel)and retryN<maxRetry and type(msg)=="string"and msg:lower():find("fighting",1,true)do
+retryN+=1 local waitSec=(retryN==1)and 2.4 or 3.1 local rwEnd=os.clock()+waitSec
+while state.running and state.autoQuest and os.clock()<rwEnd do
+if(stopCond and stopCond())or isInTrialOrBreakthrough()or lp:GetAttribute("DangerKind")~=nil or lp:GetAttribute("InCombat")==true then
+closeShrinePanel()state.statusText=prevStatus
+diagLog("MOVE","WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,msg=tostring(msg):sub(1,80),})return false
+end
+touchLoopBeat()state.statusText=string.format("Fast Travel retry %d in %.1fs -> %s",retryN,math.max(0.1,rwEnd-os.clock()),tostring(toShrine.id))task.wait(0.06)end
+if(stopCond and stopCond())or not state.running or not state.autoQuest then break end
+state.statusText="Fast Travel -> "..tostring(toShrine.id)okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)end
+if okTravel then
 state.lastShrineTravelAt=os.clock()task.wait(0.05)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
-state.lastHurtAt=math.max(state.lastHurtAt or 0,os.clock()-2.0)end
+state.lastHurtAt=os.clock()end
 state.statusText=prevStatus
 diagLog("MOVE",okTravel and "WARP_OK"or "WARP_MISS",{warp="Shrine",fromId=tostring(fromShrine.id),toId=tostring(toShrine.id),sec=math.floor((os.clock()-warpT0)*100)/100,msg=(not okTravel and msg)and tostring(msg):sub(1,80)or nil,})return okTravel
 end
