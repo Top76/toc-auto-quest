@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="6790012"end
+if getgenv then getgenv().__TocBuildVer="05d4b91"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9958,11 +9958,11 @@ if lp:GetAttribute("SoulProjected")==true then local bodyPos=findMySoulBodyPos()
 do local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"SOUL","SOUL_PROJECT",{stage=soulStage,ess=tonumber(lp:GetAttribute("SoulEssence"))or ess,body=bodyPos,})end
-end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local projStartedAt=os.clock()local ferryEnd=projStartedAt+(allowWhenPaused and 90 or(wantDayEcho and 95 or 620))local function sameSoulRealm(pt)if typeof(pt)~="Vector3"or not bodyPos then return false end
-if isCavePos(pt)~=isCavePos(bodyPos)or isYellowSpringsPos(pt)~=isYellowSpringsPos(bodyPos)then
+end local tether=math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 250)-22)local projStartedAt=os.clock()local ferryEnd=projStartedAt+(allowWhenPaused and 90 or(wantDayEcho and 95 or 620))local function sameSoulRealm(pt)if typeof(pt)~="Vector3"then return false end local refP=bodyPos or(select(3,getChar())and select(3,getChar()).Position)if not refP then return true end
+if isCavePos(pt)~=isCavePos(refP)or isYellowSpringsPos(pt)~=isYellowSpringsPos(refP)then
 return false
 end
-if not isCavePos(bodyPos)then local surfLim=(MAX_SURFACE_RADIUS or 6200)if math.abs(pt.X)>surfLim or math.abs(pt.Z)>surfLim then return false end
+if not isCavePos(refP)then local surfLim=(MAX_SURFACE_RADIUS or 6200)if math.abs(pt.X)>surfLim or math.abs(pt.Z)>surfLim then return false end
 end
 return true
 end local function nextQueuedEchoSpot()local q=state._pendingBossEchoQueue
@@ -9976,12 +9976,18 @@ if not allowWhenPaused and not state.soulOnlyFocusMode then
 if state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then return true end
 end local eNow=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if cap>0 and eNow>=cap and soulStage<6 then return true end
-if not isSoulNightNow()and not state._activeFerry then
+if not isSoulNightNow()then local af=state._activeFerry
+if af and(tonumber(af.endsAt)or 0)<=workspace:GetServerTimeNow()then
+state._activeFerry=nil
+af=nil
+end
+if not af then
 if wantDayEcho and(os.clock()-projStartedAt)<5.5 then return false end
 if soulStage<2 or(findNearestLiveSoulEcho()==nil and nextQueuedEchoSpot()==nil)then
 state._pendingBossEchoPos=nil
 state._pendingBossEchoQueue=nil
 return true
+end
 end
 end
 return false
