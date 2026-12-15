@@ -21768,7 +21768,15 @@ local function runSoulBreakthroughStep(soulStage, cap, allowWhenPaused)
     else
         state.statusText = string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!", soulStage, soulStage + 1)
     end
-    return false
+    return didStep
+end
+
+do
+    local gEnvS14 = getgenv and getgenv().__TocEnv
+    if gEnvS14 then
+        gEnvS14.runBeastAwakeningTrial = runBeastAwakeningTrial
+        gEnvS14.runSoulBreakthroughStep = runSoulBreakthroughStep
+    end
 end
 
 local gui = createGui()
