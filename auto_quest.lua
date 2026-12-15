@@ -19830,7 +19830,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         })
                     end
                 end
-                -- Hard anti-softlock: if wedged on an overhang or ankle-height root (e.g. Rock_04 / NurbsPath) for >= 3.2s, jump & step out!
+                -- Hard anti-softlock: if wedged on an overhang or ankle-height root (e.g. Rock_04 / NurbsPath) for >= 3.2s, hop cleanly out!
                 if stuckSec >= 3.2 then
                     setCombatAirAim(nil)
                     if isFlyingNow() then pcall(ensureFlight, false); state._soulDismountAt = nowS end
@@ -19839,7 +19839,20 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     local backD = (blocked and typeof(blocked.Normal) == "Vector3" and Vector3.new(blocked.Normal.X, 0, blocked.Normal.Z).Magnitude > 0.2)
                         and Vector3.new(blocked.Normal.X, 0, blocked.Normal.Z).Unit
                         or Vector3.new(math.cos(angE), 0, math.sin(angE))
-                    local outPt = avoidBodyTouch(hrp.Position, clampToTether(hrp.Position + backD * 28))
+                    local outPt = avoidBodyTouch(hrp.Position, clampToTether(hrp.Position + backD * 22))
+                    if ncDirect and (not bodyPos or (outPt - bodyPos).Magnitude >= 24) and not isInsideSectGateVeil(outPt) then
+                        local flPop = rayFloor(outPt + Vector3.new(0, 28, 0), -54, soulNavEx)
+                        local popY = flPop and (flPop.Position.Y + 3.6) or (hrp.Position.Y + 12)
+                        if isYellowSpringsPos(outPt) and popY < 525 then popY = 528 end
+                        local popPos = Vector3.new(outPt.X, popY, outPt.Z)
+                        state._soulSnapPhaseUntil = nowS + 0.35
+                        hrp.AssemblyLinearVelocity = Vector3.zero
+                        local rotP = hrp.CFrame - hrp.CFrame.Position
+                        hrp.CFrame = CFrame.new(popPos) * rotP
+                        soulLastPos = popPos
+                        soulStillAt = nowS
+                        return trueDist
+                    end
                     hum.WalkSpeed = math.max(hum.WalkSpeed, 46)
                     hum:MoveTo(outPt)
                     hum.Jump = true
@@ -19962,13 +19975,16 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local function holdSafeRing(hrpNow, humNow)
                 soulStillAt = os.clock()
                 soulLastPos = hrpNow and hrpNow.Position or soulLastPos
-                -- Stay tight inside the rock-free flat bowl (r=42..88 around SOUL_OPEN_PLAIN); never fly closer than 95 studs to bodyPos!
-                local minRing, tgtRad, maxRing = 42, 60, math.min(tether * 0.55, 88)
+                local highTether = (soulStage >= 5 and tether >= 5000)
+                local minRing = highTether and 36 or 42
+                local tgtRad = highTether and 46 or 60
+                local maxRing = highTether and math.min(tether * 0.85, 1800) or math.min(tether * 0.55, 88)
                 local bDist = bodyPos and (hrpNow.Position - bodyPos).Magnitude or tgtRad
-                if bodyPos and bDist > 125 then
+                if bodyPos and bDist > (highTether and (maxRing + 60) or 125) then
                     local outV = Vector3.new(hrpNow.Position.X - bodyPos.X, 0, hrpNow.Position.Z - bodyPos.Z)
                     if outV.Magnitude < 0.4 then outV = Vector3.new(1, 0, 0) end
-                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * 96, bodyPos.Y + 4, bodyPos.Z + outV.Unit.Z * 96), true, "echo")
+                    local pullR = highTether and math.min(maxRing - 80, 1500) or 96
+                    moveSoulToward(Vector3.new(bodyPos.X + outV.Unit.X * pullR, bodyPos.Y + 4, bodyPos.Z + outV.Unit.Z * pullR), true, "echo")
                     return true
                 end
                 setCombatAirAim(nil)
@@ -19979,6 +19995,9 @@ local function runSoulCultivationCycle(allowWhenPaused)
                     humNow.WalkSpeed = math.max(humNow.WalkSpeed, 42)
                     humNow:MoveTo(Vector3.new(bodyPos.X + outV.Unit.X * tgtRad, bodyPos.Y, bodyPos.Z + outV.Unit.Z * tgtRad))
                     return true
+                end
+                if humNow and hrpNow then
+                    humNow:MoveTo(hrpNow.Position)
                 end
                 return false
             end
