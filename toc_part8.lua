@@ -502,9 +502,9 @@ or state.combatBlocking or lp:GetAttribute("IsBlocking")==true)then
 return false
 end local meta=isAsync and refreshSkillMeta(false)or refreshSkillMeta(state.skillMeta==nil)local info=meta and meta.byId and meta.byId[skillId]if not info or not info.owned or info.replaced==true then return false end local baseCd=tonumber(info.cooldown)or 0
 if skillId=="QiBlast"then
-baseCd=math.max(baseCd+0.45,lp:GetAttribute("Awakened_QiBlast")==true and 12.45 or 5.25)elseif skillId=="FloatingSword"then
-baseCd=math.max(baseCd+0.5,11.5)elseif baseCd>0 then
-baseCd=baseCd+0.25
+baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 12.85 or 5.65)elseif skillId=="FloatingSword"then
+baseCd=math.max(baseCd+0.9,11.9)elseif baseCd>0 then
+baseCd=baseCd+0.3
 end local nowSk=os.clock()if state._skillCdUntil and nowSk<(state._skillCdUntil[skillId]or 0)then
 return false
 end local lastUse=state.lastSkillUse[skillId]if baseCd>0 and lastUse and(nowSk-lastUse)<baseCd then
@@ -530,7 +530,7 @@ state._actionBusyUntil=math.max(state._actionBusyUntil or 0,state._channelBusyUn
 task.delay(dur,function()fireSkillRemote(skillId,"Stop")end)else
 task.wait(dur)fireSkillRemote(skillId,"Stop")end
 else
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.36)fireSkillRemote(skillId,"Cast",payload)end
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.46)fireSkillRemote(skillId,"Cast",payload)end
 state.lastSkillUse[skillId]=os.clock()local gDC=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillCast
 if gDC then pcall(gDC,skillId,state.activeFightMob,state._manaGuardActive==true)end
 return true
@@ -637,7 +637,7 @@ if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
-end local weakMobSaveQi=(not bossFight)and(not isPathGrind)and inCombat and targetHum~=nil and targetRatio<0.05 local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if weakMobSaveQi and qiFracNow<0.70 then
+end local weakMobSaveQi=(not bossFight)and(not isPathGrind)and inCombat and targetHum~=nil and targetRatio<0.05 local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if weakMobSaveQi and qiFracNow<0.70 and os.clock()>=(state._actionBusyUntil or 0)then
 if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
 if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
@@ -645,14 +645,14 @@ state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)f
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
 end
-if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
+if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()and os.clock()>=(state._actionBusyUntil or 0)then
 fireSkillRemote("QiStrengthening","ToggleForm")end
 if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive and(not weakMobSaveQi or qiFracNow>=0.45)then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
 state._fsWasActive=true
 elseif state._fsWasActive then
 state._fsWasActive=false
 state._fsEndedAt=nowF
-end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(11.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.5)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(11.9,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.9)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
 if not fsActB and nowF>=fsCdUntil and nowF-(state._fsEndedAt or 0)>=fsCd
 and nowF-(state.lastSkillUse["FloatingSword"]or 0)>fsCd then
 castSkillFast("FloatingSword",hrp.Position)end

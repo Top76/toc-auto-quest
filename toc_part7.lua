@@ -697,9 +697,9 @@ if targetModel then pp=targetModel:FindFirstChildWhichIsA("ProximityPrompt",true
 task.wait(0.1)end local gotIt=false
 if item and pp and pp.Parent and pp.Enabled and not stopCh()then
 for _ =1,2 do
-triggerPrompt(pp,Vector3.new(0,2.5,-2.8),true)task.wait(0.35)if item.isBuried then
-if not targetModel or not targetModel.Parent then gotIt=true;break end
-elseif not targetModel or not targetModel.Parent or targetModel:GetAttribute("OpenedAt")~=nil or not pp.Parent or not pp.Enabled then
+if not pp.Parent or not pp.Enabled then gotIt=true;break end
+triggerPrompt(pp,Vector3.new(0,2.5,-2.8),true)task.wait(0.35)if not targetModel or not targetModel.Parent or not pp.Parent or not pp.Enabled
+or(not item.isBuried and targetModel:GetAttribute("OpenedAt")~=nil)then
 gotIt=true;break
 end
 end

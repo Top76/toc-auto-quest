@@ -165,6 +165,17 @@ local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("In
 return true
 end local pT0=os.clock()local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
 if not isInCaveNow()then
+if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil then local cWaitEnd=os.clock()+4.5
+while state.running and os.clock()<cWaitEnd
+and(lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil)do
+if stopCond and stopCond()then break end local nearSupW=false local _,_,hChkW=getChar()if hChkW then
+for _,dg in ipairs(getDangerMobs(nil))do
+if dg.rank=="SuperBoss"and(dg.pos-hChkW.Position).Magnitude<=120 then nearSupW=true;break end
+end
+end
+if nearSupW then break end
+task.wait(0.2)end
+end
 if tryVoidTearFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then logPortalTransit("YellowSprings","enter","VoidTear",true,pT0,0,"ok");return true end
 elseif tryShrineFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then logPortalTransit("YellowSprings","enter","Shrine",true,pT0,0,"ok");return true end
 elseif trySmartRespawnReturn(ysTarget,stopCond)then

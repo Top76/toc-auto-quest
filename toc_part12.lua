@@ -353,64 +353,8 @@ hrp.CFrame=CFrame.new(destP)*rot
 state._soulSnapNextAt=nowS+0.16
 state._soulLastSnap={from=fromP,to=destP,at=nowS}return true
 end
-local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
-if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
- local bPos=findMySoulBodyPos()or bodyPos
-if bPos then local _,hum,hrp=getChar()if hum and hrp then
-if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpringsState then
-pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
-end
-if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince=hrp.Position,t0,0,nil
-while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
-touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
-bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
-if d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
-if trySoulShortSnap(approachP,bPos,true,60)then
-task.wait(0.12)continue
-end
-end
-if d3<=6.5 then
-nearBodySince=nearBodySince or os.clock()if os.clock()-nearBodySince>=2.2 then
-setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
-hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(bPos+Vector3.new(10,0,0))task.wait(0.55)nearBodySince=os.clock()continue
-end
-else
-nearBodySince=nil
-end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
-lastP=hrp.Position
-stillAt=os.clock()end local stuck=d3>6 and(os.clock()-stillAt>=0.7)local ncRet=(state.soulNoclipSnap==true)local blocked=(not ncRet)and d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if stuck and os.clock()-lastRetStuckAt>=2.5 then
-lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
-end
-if d3<=10.5 and not blocked and vGap<=4.5 then
-setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)task.wait(0.1)elseif state.autoFlight and(d3>12 or vGap>4.0 or blocked or stuck or isFlyingNow())then
-if not isFlyingNow()then ensureFlight(true)end
-if isFlyingNow()then
-if os.clock()<(state._flightLoopBreakUntil or 0)then local climbP=hrp.Position+Vector3.new(0,22,0)setCombatAirAim(Vector3.new(0,1,0))stepCombatAirSteer(hrp,hum,climbP,4,nil,999)else local steerPt=bPos+Vector3.new(0,2.2,0)if not ncRet then
-if(bPos-SECT_HALL_LAND).Magnitude<35 and hrp.Position.Z<-130 and hrp.Position.Y<185 then
-steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*10,192,hrp.Position.Z+dv.Unit.Z*10)elseif bPos.Y-hrp.Position.Y>6 then
-steerPt=Vector3.new(hrp.Position.X-dv.Unit.X*4,bPos.Y+12,hrp.Position.Z-dv.Unit.Z*4)elseif blocked or stuck then local climbY=math.max(hrp.Position.Y,bPos.Y)+(stuck and 22 or 12)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*8,climbY,hrp.Position.Z+dv.Unit.Z*8)end
-end
-steerPt=adjustTargetAvoidSectGates(hrp.Position,steerPt,true)local toS=steerPt-hrp.Position
-setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,ncRet and nil or gEx,95)end
-else
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
-end
-task.wait(0.05)else
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
-task.wait(0.1)end
-end
-end
-end
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,_,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
-if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
-usedRemote=true
-pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,distLeft=remDist,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
+local function returnSoulToBody(bodyPos)local fn=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.returnSoulToBody
+if fn then return fn(bodyPos)end
 return lp:GetAttribute("SoulProjected")~=true
 end
 local function findNearestLiveSoulEcho()if type(state._soulEchoMap)~="table"then return nil end local nowE=os.clock()
@@ -774,12 +718,15 @@ qSpot._nearAt=qSpot._nearAt or os.clock()if os.clock()-qSpot._nearAt>=2.8 then q
 end
 end
 elseif soulStage>=5 and hasActiveSoulGaze()then local gzN=state._activeSoulGaze
-if gzN and typeof(gzN.pos)=="Vector3"and(not bodyPos or(gzN.pos-bodyPos).Magnitude<=tether)then local dGz=Vector3.new(hrp.Position.X-gzN.pos.X,0,hrp.Position.Z-gzN.pos.Z).Magnitude local gazeStopR=math.max(10,(gzN.radius or 40)-8)if dGz>gazeStopR then
+if gzN and typeof(gzN.pos)=="Vector3"and sameSoulRealm(gzN.pos)and(not bodyPos or(gzN.pos-bodyPos).Magnitude<=tether)then local gzTarget=gzN.pos
+if bodyPos and(gzTarget-bodyPos).Magnitude<26 then local outG=Vector3.new(gzTarget.X-bodyPos.X,0,gzTarget.Z-bodyPos.Z)if outG.Magnitude<0.2 then outG=Vector3.new(-1,0,0)end
+gzTarget=Vector3.new(bodyPos.X+outG.Unit.X*28,gzTarget.Y,bodyPos.Z+outG.Unit.Z*28)end local dGz=Vector3.new(hrp.Position.X-gzN.pos.X,0,hrp.Position.Z-gzN.pos.Z).Magnitude local gazeStopR=math.max(10,(gzN.radius or 40)-6)if dGz>gazeStopR then
 activeStep=true
-state.statusText="Soul Cultivation: Flying to Xuanmu's Gaze..."if dGz<=60 and trySoulShortSnap(gzN.pos+Vector3.new(0,2.0,0),bodyPos,false,60)then
+state.statusText="Soul Cultivation: Flying to Xuanmu's Gaze..."if(hrp.Position-gzTarget).Magnitude<=60 and trySoulShortSnap(gzTarget+Vector3.new(0,2.0,0),bodyPos,false,60)then
+soulStillAt=os.clock()soulLastPos=hrp.Position
 if isFlyingNow()then pcall(ensureFlight,false);state._gazeDismountAt=os.clock();state._soulDismountAt=os.clock()end
 else local wantFlyGz=(dGz>72)and(os.clock()-(state._gazeDismountAt or 0)>=4.0)local aimYOff=wantFlyGz and 14 or 3.5
-moveSoulToward(gzN.pos+Vector3.new(0,aimYOff,0),wantFlyGz,wantFlyGz and "echo"or "devour")end
+moveSoulToward(gzTarget+Vector3.new(0,aimYOff,0),wantFlyGz,wantFlyGz and "echo"or "devour")end
 else
 soulStillAt=os.clock()soulLastPos=hrp.Position
 if isFlyingNow()then pcall(ensureFlight,false);state._gazeDismountAt=os.clock();state._soulDismountAt=os.clock()end

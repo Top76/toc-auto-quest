@@ -97,7 +97,10 @@ elseif mult>=2.0 and owned<2 and price<=stones*0.08 and stones>=150000 then
 allowBuy=true
 end
 if allowBuy then local qty=math.min(maxWant-owned,left,math.floor(stones/math.max(price,1)))if qty>0 and not(savingForManual and saveGoal>0 and(stones-price*qty)<saveGoal and price*qty>stones*0.12)then
-task.wait(0.75)safeInvoke(R.MerchantRequest,5.5,"BuyPill",offer.id,qty)stones-=price*qty
+task.wait(0.75)local pOkB,pSrvB=safeInvoke(R.MerchantRequest,5.5,"BuyPill",offer.id,qty)if pOkB and pSrvB then
+stones-=price*qty
+boughtSuppliesOrPills=true
+end
 task.wait(0.3)end
 end
 end
@@ -135,9 +138,11 @@ end
 end
 end
 end
-if visitedMerchant then local gDT=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if visitedMerchant then local didAnyMerchant=(boughtAny or boughtSuppliesOrPills)==true
+if not didAnyMerchant then local mBackoff=os.clock()+300
+state.merchantSuppliesResetAt=math.max(state.merchantSuppliesResetAt or 0,mBackoff)state.lastMerchantPillResetAt=math.max(state.lastMerchantPillResetAt or 0,mBackoff)end local gDT=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gDT then local mNow=os.clock()local mTot=math.floor((mNow-merchantTripT0)*10)/10 local mTrv=math.floor(merchantTravelSec*10)/10 local mWrk=math.floor(math.max(0,mNow-merchantWorkT0)*10)/10
-pcall(gDT,"PERF","TRIP_END",{where="Merchant",travelSec=mTrv,workSec=mWrk,sec=mTot,didWork=(boughtAny or boughtSuppliesOrPills)==true})end
+pcall(gDT,"PERF","TRIP_END",{where="Merchant",travelSec=mTrv,workSec=mWrk,sec=mTot,didWork=didAnyMerchant})end
 end
 if boughtAny then
 state._manualNeedTopAt=0
