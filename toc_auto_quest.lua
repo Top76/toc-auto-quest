@@ -221,7 +221,7 @@ return done
 end
 local function safeInvoke(remote,timeout,...)if not remote then return false,"missing"end
 if not state.running then return false,"stopped"end local args=table.pack(...)
- local co=coroutine.running()local done,ok,res=false,false,nil local yielded,resumed,timedOut=false,false,false local timeoutThread=nil local function wake()if yielded and not resumed then
+ local tInv0=os.clock()local co=coroutine.running()local done,ok,res=false,false,nil local yielded,resumed,timedOut=false,false,false local timeoutThread=nil local function wake()if yielded and not resumed then
 resumed=true
 if coroutine.status(co)=="suspended"then
 task.spawn(co)end
@@ -239,7 +239,10 @@ if gD and state.running then pcall(gD,"SYS","REMOTE_TIMEOUT",{r=remote.Name,to=t
 return false,state.running and "timeout"or "stopped"end
 if not ok then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then pcall(gD,"SYS","REMOTE_ERR",{r=remote.Name,err=tostring(res[2]):sub(1,140)})end
-return false,res[2]end
+return false,res[2]end local invSec=os.clock()-tInv0
+if invSec>=1.8 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"PERF","REMOTE_SLOW",{r=remote.Name,sec=math.floor(invSec*100)/100,status=string.format("%s took %.2fs",remote.Name,invSec)})end
+end
 return true,table.unpack(res,2,res.n)end
 local function invalidateBreakthroughCache()state.btCache=nil
 end

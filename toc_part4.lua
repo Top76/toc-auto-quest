@@ -1,11 +1,33 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ProximityPromptService,RunService,VirtualInputManager=game:GetService("ProximityPromptService"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local CAVE_ENTRANCE_POS,GROTTO_NODES,MAX_SURFACE_RADIUS,R,SEA_Y,SECT_HALL_DOOR,SECT_HALL_LAND,SHRINE_FALLBACK_POS,WORLD_CENTER,adjustTargetAvoidSectGates=E.CAVE_ENTRANCE_POS,E.GROTTO_NODES,E.MAX_SURFACE_RADIUS,E.R,E.SEA_Y,E.SECT_HALL_DOOR,E.SECT_HALL_LAND,E.SHRINE_FALLBACK_POS,E.WORLD_CENTER,E.adjustTargetAvoidSectGates
-local analyzePhaseStrategy,buildNavExcludes,clearFlightAttrs,computeCaveWaypoints,computeGridPath,ensureFlight,ensureSectBaseExit,ensureWaterRunning,findEscapePoint,findOpenLandingNearRoof=E.analyzePhaseStrategy,E.buildNavExcludes,E.clearFlightAttrs,E.computeCaveWaypoints,E.computeGridPath,E.ensureFlight,E.ensureSectBaseExit,E.ensureWaterRunning,E.findEscapePoint,E.findOpenLandingNearRoof
-local getChar,getDangerMobs,getPromptPos,hasFlightClearance,isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow,isInCaveNow=E.getChar,E.getDangerMobs,E.getPromptPos,E.hasFlightClearance,E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow,E.isInCaveNow
-local isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isInsideSectHall,isRouteSegmentClear,isSafeToRestoreCollision,isSectBasePos,isTrappedInGeometry,isYellowSpringsPos,leaveStation=E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isInsideSectHall,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isSectBasePos,E.isTrappedInGeometry,E.isYellowSpringsPos,E.leaveStation
-local lp,maybeAutoCaveFlightFloatingSword,pickClearApproachPos,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround,scanBestDirection=E.lp,E.maybeAutoCaveFlightFloatingSword,E.pickClearApproachPos,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround,E.scanBestDirection
-local sphereCollidable,state,stepFlightControl,touchLoopBeat,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
+local GROTTO_NODES,MAX_SURFACE_RADIUS,R,SEA_Y,SECT_HALL_DOOR,SECT_HALL_LAND,WORLD_CENTER,adjustTargetAvoidSectGates,analyzePhaseStrategy,buildNavExcludes=E.GROTTO_NODES,E.MAX_SURFACE_RADIUS,E.R,E.SEA_Y,E.SECT_HALL_DOOR,E.SECT_HALL_LAND,E.WORLD_CENTER,E.adjustTargetAvoidSectGates,E.analyzePhaseStrategy,E.buildNavExcludes
+local clearFlightAttrs,computeCaveWaypoints,computeGridPath,ensureFlight,ensureSectBaseExit,ensureWaterRunning,findEscapePoint,getChar,getDangerMobs,getPromptPos=E.clearFlightAttrs,E.computeCaveWaypoints,E.computeGridPath,E.ensureFlight,E.ensureSectBaseExit,E.ensureWaterRunning,E.findEscapePoint,E.getChar,E.getDangerMobs,E.getPromptPos
+local hasFlightClearance,isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlightSegmentClear,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash=E.hasFlightClearance,E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlightSegmentClear,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash
+local isInsideSectHall,isRouteSegmentClear,isSafeToRestoreCollision,isSectBasePos,isTrappedInGeometry,leaveStation,lp,maybeAutoCaveFlightFloatingSword,pickClearApproachPos,rayCeiling=E.isInsideSectHall,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isSectBasePos,E.isTrappedInGeometry,E.leaveStation,E.lp,E.maybeAutoCaveFlightFloatingSword,E.pickClearApproachPos,E.rayCeiling
+local rayCollidable,rayFloor,recordStuckPocket,rescueIfUnderground,safeRequestStreamAround,scanBestDirection,sphereCollidable,state,stepFlightControl,touchLoopBeat=E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.rescueIfUnderground,E.safeRequestStreamAround,E.scanBestDirection,E.sphereCollidable,E.state,E.stepFlightControl,E.touchLoopBeat
+local tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel,unstickAnchor=E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel,E.unstickAnchor
+local function findOpenLandingNearRoof(dest,fromPos,wallExclude,groundExclude,keepFlyingOpt)local roofHit=rayCeiling(dest+Vector3.new(0,1.5,0),120,groundExclude)or rayFloor(dest+Vector3.new(0,120,0),-110,groundExclude)if not(roofHit and roofHit.Position.Y>dest.Y+6.5 and(not keepFlyingOpt or roofHit.Position.Y<=dest.Y+18))then
+return false,nil
+end local approachFrom=fromPos and Vector3.new(fromPos.X-dest.X,0,fromPos.Z-dest.Z)or Vector3.new(0,0,1)local baseAng=approachFrom.Magnitude>1 and math.atan2(approachFrom.Z,approachFrom.X)or 0 local bestLand,bestScore=nil,-math.huge
+for stepDeg =0,337.5,22.5 do local rad=baseAng+math.rad(stepDeg)local dir=Vector3.new(math.cos(rad),0,math.sin(rad))for _,radDist in ipairs({26,36,48,64,82})do local candXZ=Vector3.new(dest.X+dir.X*radDist,dest.Y+2,dest.Z+dir.Z*radDist)if rayCeiling(candXZ+Vector3.new(0,1.5,0),120,wallExclude)==nil then local fl=rayFloor(candXZ+Vector3.new(0,14,0),-36,groundExclude)if fl and fl.Position.Y>=SEA_Y-1 then
+ local candPt=Vector3.new(candXZ.X,fl.Position.Y+2.8,candXZ.Z)local openSkyPad=rayCeiling(candPt,120,wallExclude)==nil
+and rayCeiling(candPt+Vector3.new(5,0,0),120,wallExclude)==nil
+and rayCeiling(candPt+Vector3.new(-5,0,0),120,wallExclude)==nil
+and rayCeiling(candPt+Vector3.new(0,0,5),120,wallExclude)==nil
+and rayCeiling(candPt+Vector3.new(0,0,-5),120,wallExclude)==nil
+if openSkyPad then local probeY=math.max(candPt.Y,dest.Y)+1.5 local pA=Vector3.new(candPt.X,probeY,candPt.Z)local pB=Vector3.new(dest.X,probeY,dest.Z)local segVec=pB-pA local pathClear=not sphereCollidable(pA,segVec,1.3,wallExclude)and not sphereCollidable(pB,-segVec,1.3,wallExclude)local waterPen=(fl.Material==Enum.Material.Water)and-80 or 0 local highPen=(fl.Position.Y>dest.Y+6)and-120 or 0 local angDiff=math.min(stepDeg,360-stepDeg)
+ local sc=(pathClear and 150 or 0)+waterPen+highPen
+-math.abs(fl.Position.Y-dest.Y)*2.0-radDist*0.35-angDiff*0.05
+if sc>bestScore then
+bestScore=sc
+bestLand=Vector3.new(candXZ.X,fl.Position.Y+2.0,candXZ.Z)end
+end
+end
+end
+end
+end
+return true,bestLand
+end
 local function travelTo(dest,stopCond,_skipCaveCheck,_skipFastTravel,opts)local _tStart=os.clock()local _,_,_hrp0=getChar()local _pStart=_hrp0 and _hrp0.Position or nil local _loopCount0=state._diag and state._diag.counts and(state._diag.counts.FLIGHT_LOOP or 0)or 0 local _pathAcc=0 local _lastTrackP=_pStart local _trackStop=false
 task.spawn(function()while not _trackStop and state.running do
 task.wait(0.25)local _,_,rTr=getChar()if rTr and _lastTrackP then local stepD=(rTr.Position-_lastTrackP).Magnitude
@@ -957,93 +979,4 @@ end
 return nil
 end
 local ensureCaveState
-local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled then
-return true
-end local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
-if not isInCaveNow()then
-if tryVoidTearFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
-elseif tryShrineFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
-elseif trySmartRespawnReturn(ysTarget,stopCond)then
-tryShrineFastTravel(ysTarget,stopCond)local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
-end
-if not isInCaveNow()and ensureCaveState then
-if not ensureCaveState(true,stopCond)then return false end
-end
-end local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.9,518.0,393.2)state.statusText="Heading to Yellow Springs Arch..."if not travelTo(pPos+Vector3.new(0,1.5,0),stopCond,true)then
-return false
-end
-sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
-state.statusText="Descending to Yellow Springs..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<15 do local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and isYellowSpringsPos(hrpN.Position)then
-task.wait(0.08)return true
-end
-task.wait(0.1)end
-end local _,_,hrpF=getChar()return hrpF~=nil and isYellowSpringsPos(hrpF.Position)else
- local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true)if okGate then local function leftYSNow()local _,_,rChk=getChar()
-return rChk~=nil and not isYellowSpringsPos(rChk.Position)end
-for _tryG =1,3 do
-if leftYSNow()or not state.running or not state.autoQuest then break end
-sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)if not pr then break end
-if triggerPrompt(pr,Vector3.new(0,1.5,4.5),true,leftYSNow)then
-state._portalDangerBypass=nil
-state.statusText="Returning to Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<3.4 do local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isYellowSpringsPos(hrpN.Position)then
-task.wait(0.08)return true
-end
-task.wait(0.1)end
-else
-task.wait(0.25)end
-end
-end
-state._portalDangerBypass=nil local _,_,hrpF=getChar()return hrpF~=nil and not isYellowSpringsPos(hrpF.Position)end
-end
-ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position)then
- local surfGoal=SHRINE_FALLBACK_POS.SectIsle
-if tryShrineFastTravel(surfGoal,stopCond)or trySmartRespawnReturn(surfGoal,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)and not isYellowSpringsPos(hOut.Position)then
-return true
-end
-end
-if not ensureYellowSpringsState(false,stopCond)then return false end
-end
-if not wantInCave and isInCaveNow()and trySmartRespawnReturn(SHRINE_FALLBACK_POS.SectIsle,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)then
-return true
-end
-end
-if not wantInCave and state.autoFastTravel and hrpChk and isCavePos(hrpChk.Position)and not isYellowSpringsPos(hrpChk.Position)and hrpChk.Position.X<-24420 then
-if ensureYellowSpringsState(true,stopCond)then local surfGoal2=SHRINE_FALLBACK_POS.SectIsle
-if tryShrineFastTravel(surfGoal2,stopCond)then local _,_,hOut2=getChar()if hOut2 and not isCavePos(hOut2.Position)and not isYellowSpringsPos(hOut2.Position)then
-return true
-end
-end
-end
-end
-if(lp:GetAttribute("InCave")==true)==wantInCave and ProximityPromptService.Enabled then
-return true
-end local function caveReady(expected)local _,_,hrp=getChar()if not hrp or hrp.Anchored or not ProximityPromptService.Enabled then return false end local inC=lp:GetAttribute("InCave")==true
-return inC==expected
-end
-if wantInCave then
-state.statusText="Heading to Nine Bends Grotto entrance..."local pr=findCaveArchPrompt(false)local enterPos=getPromptPos(pr)or CAVE_ENTRANCE_POS local _,_,hrpGate=getChar()if hrpGate and((hrpGate.Position-enterPos).Magnitude>22 or hrpGate.Position.Y>enterPos.Y+14)then
-travelTo(enterPos+Vector3.new(0,2,22),stopCond,true)ensureFlight(false)end
-if not travelTo(enterPos+Vector3.new(0,1.5,0),stopCond,true)then
-return false
-end
-pr=findCaveArchPrompt(false)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
-state.statusText="Entering Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<25 do
-if caveReady(true)then
-task.wait(0.08)return true
-end
-task.wait(0.10)end
-end
-return caveReady(true)else
-state.statusText="Exiting Nine Bends Grotto..."local _,_,hrpEx=getChar()local preferAbyss=isDeepAbyssCavePos(hrpEx and hrpEx.Position)local pr=findCaveArchPrompt(true)local exitPos=getPromptPos(pr)or(preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)if not travelTo(exitPos,stopCond,true)then
-return false
-end
-safeRequestStreamAround(exitPos,0.35)pr=findCaveArchPrompt(true)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
-state.statusText="Leaving Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<25 do
-if caveReady(false)then
-task.wait(0.08)return true
-end
-task.wait(0.10)end
-end
-return caveReady(false)end
-end
-E.ensureCaveState,E.ensureYellowSpringsState,E.finishDialogue,E.travelTo,E.triggerPrompt=ensureCaveState,ensureYellowSpringsState,finishDialogue,travelTo,triggerPrompt
+E.CAVE_ABYSS_EXIT_POS,E.CAVE_GROTTO_EXIT_POS,E.ensureCaveState,E.findCaveArchPrompt,E.finishDialogue,E.isDeepAbyssCavePos,E.travelTo,E.triggerPrompt=CAVE_ABYSS_EXIT_POS,CAVE_GROTTO_EXIT_POS,ensureCaveState,findCaveArchPrompt,finishDialogue,isDeepAbyssCavePos,travelTo,triggerPrompt

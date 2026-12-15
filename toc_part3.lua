@@ -3,7 +3,7 @@ local HttpService,Players,ReplicatedStorage,RunService=game:GetService("HttpServ
 local R,Remotes,SEA_Y,SHRINE_FALLBACK_POS,clearFlightAttrs,closeShrinePanel,ensureFlight,getChar,getDangerMobs,isActivelyTraining=E.R,E.Remotes,E.SEA_Y,E.SHRINE_FALLBACK_POS,E.clearFlightAttrs,E.closeShrinePanel,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining
 local isCavePos,isCrawlZonePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket=E.isCavePos,E.isCrawlZonePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket
 local isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,recordStuckPocket,safeInvoke,setCombatAirAim=E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.recordStuckPocket,E.safeInvoke,E.setCombatAirAim
-local sphereCollidable,state,syncAutoPausePills,toVec3,touchLoopBeat=E.sphereCollidable,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local state,syncAutoPausePills,toVec3,touchLoopBeat=E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
 local function getShrineCatalog()local okSc,sc=pcall(function()return require(ReplicatedStorage.Modules.ShrineConfig)end)
  local unlocked=okSc and type(sc)=="table"and type(sc.unlockedSet)=="function"and sc.unlockedSet(lp)or nil
 if not unlocked then
@@ -374,7 +374,12 @@ if data.ok==true then d.counts.FORGE_REFINE_OK=(d.counts.FORGE_REFINE_OK or 0)+1
 else d.counts.FORGE_REFINE_FAIL=(d.counts.FORGE_REFINE_FAIL or 0)+1 end local ju=tonumber(data.jadeUsed)or 0
 if ju>0 then d.counts._refineJadeSpent=(d.counts._refineJadeSpent or 0)+ju end
 elseif kind=="FORGE_SALVAGE"and type(data)=="table"then
-d.counts._salvageTotal=(d.counts._salvageTotal or 0)+(tonumber(data.count)or 1)end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief local isRoutineOk=(kind=="ACTIVITY_PHASE"or kind=="WARP_OK"or kind=="SOUL_PROJECT"or kind=="SOUL_FERRY_START"or kind=="TRAVEL_LEG"or kind=="SKILL_SCORECARD"or kind=="SHOP_BUY"or kind=="FORGE_CRAFT"or kind=="FORGE_SALVAGE")
+d.counts._salvageTotal=(d.counts._salvageTotal or 0)+(tonumber(data.count)or 1)elseif kind=="MANA_GUARD"and type(data)=="table"and data.on==false then
+d.counts._manaGuardSec=(d.counts._manaGuardSec or 0)+(tonumber(data.sec)or 0)elseif kind=="WASTED_TRIP"and type(data)=="table"then
+d.counts._wastedTripSec=(d.counts._wastedTripSec or 0)+(tonumber(data.sec)or 0)elseif kind=="COMBAT_KILL"and type(data)=="table"and data.mob then
+d.killStats=d.killStats or{}local ke=d.killStats[data.mob]if not ke then ke={kills=0,secSum=0};d.killStats[data.mob]=ke end
+ke.kills+=1
+ke.secSum+=(tonumber(data.sec)or 0)end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief local isRoutineOk=(kind=="ACTIVITY_PHASE"or kind=="WARP_OK"or kind=="SOUL_PROJECT"or kind=="SOUL_FERRY_START"or kind=="TRAVEL_LEG"or kind=="SKILL_SCORECARD"or kind=="SHOP_BUY"or kind=="FORGE_CRAFT"or kind=="FORGE_SALVAGE"or kind=="COMBAT_KILL")
 or(kind=="JADE_DELTA"and(tonumber(rec.delta)or 0)>=0)or(kind=="FORGE_REFINE"and(tonumber(rec.jadeUsed)or 0)<=0)if not isRoutineOk then
 table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,56))or(rec.err and(" — "..tostring(rec.err):sub(1,56))or "")))if #d.recent>30 then table.remove(d.recent,1)end
 end
@@ -445,7 +450,13 @@ if not okT then rs.fails+=1 end
 if(tonumber(sec)or 0)>=6.0 or eff<0.55 then
 diagLog("MOVE","TRAVEL_LEG",{route=rKey,sec=math.floor((tonumber(sec)or 0)*10)/10,direct=math.floor(direct),path=math.floor(pLen),effPct=math.floor(eff*100),ok=okT==true,loop=hadLoop==true,})end
 end
-local function diagSampleWatchdog()local d=diagEnsureState()local now=os.clock()local ph=diagClassifyPhase()if d.curPhase and d.curPhase~=ph then local dt=now-(d.curPhaseAt or now)d.phases[d.curPhase]=(d.phases[d.curPhase]or 0)+dt
+local function diagSampleWatchdog()local d=diagEnsureState()local now=os.clock()local ph=diagClassifyPhase()if state.autoQuest then local stDt=(d.lastSampleAt and(now-d.lastSampleAt)>0 and(now-d.lastSampleAt)<15)and(now-d.lastSampleAt)or 0
+if stDt>0 then
+d.statusSecs=d.statusSecs or{}local rawSt=tostring(state.statusText or "Idle")local normSt=rawSt:gsub("%(%d+[^%)]*%)","(#%)"):gsub("%d+%.?%d*s","#s"):gsub("%d+m%d+s","#m#s"):sub(1,46)d.statusSecs[normSt]=(d.statusSecs[normSt]or 0)+stDt
+end
+end
+d.lastSampleAt=now
+if d.curPhase and d.curPhase~=ph then local dt=now-(d.curPhaseAt or now)d.phases[d.curPhase]=(d.phases[d.curPhase]or 0)+dt
 if dt>=4.0 and state.autoDiagLog~=false then
 diagLog("SYS","ACTIVITY_PHASE",{phase=d.curPhase,next=ph,sec=math.floor(dt*10)/10})end
 d.curPhase=ph
@@ -524,7 +535,7 @@ d.lastJade=curJ local dj=curJ-prevJ
 diagLog("ECON","JADE_DELTA",{before=prevJ,after=curJ,delta=dj,status=string.format("%s%d Jade (%d->%d) | %s",dj>=0 and "+"or "",dj,prevJ,curJ,tostring(state.statusText or ""):sub(1,32)),})end
 end
 diagFlush(false)end
-local function diagClear()local d=diagEnsureState()d.buf={}d.counts={}d.hotspots={}d.recent={}d.phases={}d.skillStats={}d.routeStats={}d.flyTrail={}d.flyToggles={}d.startedAt=os.clock()d.curPhaseAt=os.clock()d.fileBytes=0
+local function diagClear()local d=diagEnsureState()d.buf={}d.counts={}d.hotspots={}d.recent={}d.phases={}d.statusSecs={}d.killStats={}d.skillStats={}d.routeStats={}d.flyTrail={}d.flyToggles={}d.startedAt=os.clock()d.curPhaseAt=os.clock()d.fileBytes=0
 d.lastEventText="Cleared"local pMain,pPrev=diagGetPaths()if writefile then
 pcall(writefile,pMain,"")end
 if delfile and isfile then
@@ -548,7 +559,8 @@ local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local n
 string.format("=== TOC Auto Quest Diagnostics Summary (Uptime: %dm%02ds | File: %s [%s]) ===",math.floor(up/60),up%60,pMain,szStr),string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),
 string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
 c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or 0,c._jadeGain or 0,c._jadeSpent or 0,c.SHOP_BUY or 0,c.SHOP_FAIL or 0,
-c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
+c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",c.WASTED_TRIP or 0,c._wastedTripSec or 0,c._manaGuardSec or 0,c.REMOTE_SLOW or 0,c.COMBAT_KILL or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}
+ local phCopy={}local totalPh=0
 for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
 if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
 totalPh+=dt
@@ -557,7 +569,21 @@ if totalPh>0 then local pList={}for k,v in pairs(phCopy)do table.insert(pList,{k
 table.sort(pList,function(a,b)return a.v>b.v end)
  local pParts={}for _,it in ipairs(pList)do
 table.insert(pParts,string.format("%s %.0fs (%.0f%%)",it.k,it.v,100*it.v/totalPh))end
-table.insert(lines,"PHASES: "..table.concat(pParts," | "))end
+table.insert(lines,"PHASES: "..table.concat(pParts," | "))end local sinkRows,sinkTotal={},0
+for sk,sv in pairs(d.statusSecs or{})do
+if sv>=2 then table.insert(sinkRows,{k=sk,v=sv});sinkTotal+=sv end
+end
+if #sinkRows>0 and sinkTotal>0 then
+table.sort(sinkRows,function(a,b)return a.v>b.v end)table.insert(lines,"[TOP TIME SINKS (status | sec | %)]")for i =1,math.min(#sinkRows,8)do
+table.insert(lines,string.format("  #%-2d %-46s %4.0fs (%2.0f%%)",i,sinkRows[i].k,sinkRows[i].v,100*sinkRows[i].v/sinkTotal))end
+end local kRows={}for mk,ks in pairs(d.killStats or{})do
+if ks.kills>0 then table.insert(kRows,{mk=mk,ks=ks})end
+end
+if #kRows>0 then
+table.sort(kRows,function(a,b)return a.ks.secSum>b.ks.secSum end)table.insert(lines,"[COMBAT TTK (mob | kills | avgSec | totalSec)]")for i =1,math.min(#kRows,6)do
+ local ks=kRows[i].ks
+table.insert(lines,string.format("  %-24s x%-3d avg=%4.1fs total=%.0fs",kRows[i].mk,ks.kills,ks.secSum/math.max(1,ks.kills),ks.secSum))end
+end
 if #(d.hotspots or{})>0 then local hsList={table.unpack(d.hotspots)}table.sort(hsList,function(a,b)return a.count>b.count end)table.insert(lines,"[TOP STUCK / FAIL HOTSPOTS]")for i =1,math.min(#hsList,10)do
  local hsItem=hsList[i]table.insert(lines,string.format("  #%d x%d [%s] (%d,%d,%d) %s | blk=%s | %s",i,hsItem.count,hsItem.zone,math.floor(hsItem.v3.X),math.floor(hsItem.v3.Y),math.floor(hsItem.v3.Z),tostring(hsItem.lastKind),tostring(hsItem.blk or "none"),tostring(hsItem.lastStatus):sub(1,50)))end
 end local skRows={}for sk,stS in pairs(d.skillStats or{})do
@@ -865,28 +891,6 @@ end
 if bestCorner then
 return{strategy="CORNER_SKIRT",goal=bestCorner,maxDur=math.clamp((bestCorner-cur).Magnitude/22+0.65,0.85,1.75),allowVertical=flying,}end local esc=findEscapePoint(cur,dest,wallExclude,groundExclude,inCave,flying,char)recordStuckPocket(cur)return{strategy="ESCAPE_BACKOUT",goal=esc or(cur-goalDir*8),maxDur=2.0,allowVertical=flying or(esc~=nil and math.abs(esc.Y-cur.Y)>4),
 mountFlight=(not inCave)and(not roofedDest)and state.autoFlight and(esc==nil or rayCeiling(esc+Vector3.new(0,2,0),120,groundExclude)==nil),}end
-local function findOpenLandingNearRoof(dest,fromPos,wallExclude,groundExclude,keepFlyingOpt)local roofHit=rayCeiling(dest+Vector3.new(0,1.5,0),120,groundExclude)or rayFloor(dest+Vector3.new(0,120,0),-110,groundExclude)if not(roofHit and roofHit.Position.Y>dest.Y+6.5 and(not keepFlyingOpt or roofHit.Position.Y<=dest.Y+18))then
-return false,nil
-end local approachFrom=fromPos and Vector3.new(fromPos.X-dest.X,0,fromPos.Z-dest.Z)or Vector3.new(0,0,1)local baseAng=approachFrom.Magnitude>1 and math.atan2(approachFrom.Z,approachFrom.X)or 0 local bestLand,bestScore=nil,-math.huge
-for stepDeg =0,337.5,22.5 do local rad=baseAng+math.rad(stepDeg)local dir=Vector3.new(math.cos(rad),0,math.sin(rad))for _,radDist in ipairs({26,36,48,64,82})do local candXZ=Vector3.new(dest.X+dir.X*radDist,dest.Y+2,dest.Z+dir.Z*radDist)if rayCeiling(candXZ+Vector3.new(0,1.5,0),120,wallExclude)==nil then local fl=rayFloor(candXZ+Vector3.new(0,14,0),-36,groundExclude)if fl and fl.Position.Y>=SEA_Y-1 then
- local candPt=Vector3.new(candXZ.X,fl.Position.Y+2.8,candXZ.Z)local openSkyPad=rayCeiling(candPt,120,wallExclude)==nil
-and rayCeiling(candPt+Vector3.new(5,0,0),120,wallExclude)==nil
-and rayCeiling(candPt+Vector3.new(-5,0,0),120,wallExclude)==nil
-and rayCeiling(candPt+Vector3.new(0,0,5),120,wallExclude)==nil
-and rayCeiling(candPt+Vector3.new(0,0,-5),120,wallExclude)==nil
-if openSkyPad then local probeY=math.max(candPt.Y,dest.Y)+1.5 local pA=Vector3.new(candPt.X,probeY,candPt.Z)local pB=Vector3.new(dest.X,probeY,dest.Z)local segVec=pB-pA local pathClear=not sphereCollidable(pA,segVec,1.3,wallExclude)and not sphereCollidable(pB,-segVec,1.3,wallExclude)local waterPen=(fl.Material==Enum.Material.Water)and-80 or 0 local highPen=(fl.Position.Y>dest.Y+6)and-120 or 0 local angDiff=math.min(stepDeg,360-stepDeg)
- local sc=(pathClear and 150 or 0)+waterPen+highPen
--math.abs(fl.Position.Y-dest.Y)*2.0-radDist*0.35-angDiff*0.05
-if sc>bestScore then
-bestScore=sc
-bestLand=Vector3.new(candXZ.X,fl.Position.Y+2.0,candXZ.Z)end
-end
-end
-end
-end
-end
-return true,bestLand
-end
 E.adjustTargetAvoidSectGates,E.analyzePhaseStrategy,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagRecordRouteLeg,E.diagRecordSkillCast=adjustTargetAvoidSectGates,analyzePhaseStrategy,diagBuildSummary,diagClear,diagFlush,diagLog,diagRecordRouteLeg,diagRecordSkillCast
-E.diagRecordSkillReject,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint,E.findOpenLandingNearRoof,E.getPromptPos,E.getSectGateVeils,E.invokeShrineActionAt=diagRecordSkillReject,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint,findOpenLandingNearRoof,getPromptPos,getSectGateVeils,invokeShrineActionAt
-E.isInsideSectGateVeil,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=isInsideSectGateVeil,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel
+E.diagRecordSkillReject,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint,E.getPromptPos,E.getSectGateVeils,E.invokeShrineActionAt,E.isInsideSectGateVeil=diagRecordSkillReject,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint,getPromptPos,getSectGateVeils,invokeShrineActionAt,isInsideSectGateVeil
+E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel

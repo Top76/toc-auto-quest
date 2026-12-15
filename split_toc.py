@@ -8,8 +8,8 @@ src = MASTER_PATH.read_text(encoding="utf-8")
 markers = [
     "\nlocal function isInWaterForDash(",
     "\nlocal function getShrineCatalog(",
-    "\nlocal function travelTo(",
-    "\nlocal function autoSaveNearestShrine(",
+    "\nlocal function findOpenLandingNearRoof(",
+    "\nlocal function ensureYellowSpringsState(",
     "\nlocal function setTrialBlock(",
     "\nlocal BOSS_DROP_DEFS =",
     "\nlocal function refreshSkillMeta(",

@@ -1,8 +1,98 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("VirtualInputManager")
-local R,RARITY_RANK,Remotes,buildNavExcludes,ensureCaveState,ensureFlight,getChar,getDangerMobs,getPromptPos,invokeShrineActionAt=E.R,E.RARITY_RANK,E.Remotes,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.getChar,E.getDangerMobs,E.getPromptPos,E.invokeShrineActionAt
-local isCavePos,isFlightBusyOrResidual,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,safeInvoke,state=E.isCavePos,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.state
-local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local ProximityPromptService,ReplicatedStorage,VirtualInputManager=game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("VirtualInputManager")
+local CAVE_ABYSS_EXIT_POS,CAVE_ENTRANCE_POS,CAVE_GROTTO_EXIT_POS,R,RARITY_RANK,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,ensureCaveState,ensureFlight=E.CAVE_ABYSS_EXIT_POS,E.CAVE_ENTRANCE_POS,E.CAVE_GROTTO_EXIT_POS,E.R,E.RARITY_RANK,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight
+local findCaveArchPrompt,getChar,getDangerMobs,getPromptPos,invokeShrineActionAt,isCavePos,isDeepAbyssCavePos,isFlightBusyOrResidual,isInCaveNow,isInSectBaseNow=E.findCaveArchPrompt,E.getChar,E.getDangerMobs,E.getPromptPos,E.invokeShrineActionAt,E.isCavePos,E.isDeepAbyssCavePos,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInSectBaseNow
+local isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo=E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo
+local triggerPrompt,tryShrineFastTravel,trySmartRespawnReturn,tryVoidTearFastTravel=E.triggerPrompt,E.tryShrineFastTravel,E.trySmartRespawnReturn,E.tryVoidTearFastTravel
+local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled then
+return true
+end local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
+if not isInCaveNow()then
+if tryVoidTearFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
+elseif tryShrineFastTravel(ysTarget,stopCond)then local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
+elseif trySmartRespawnReturn(ysTarget,stopCond)then
+tryShrineFastTravel(ysTarget,stopCond)local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)then return true end
+end
+if not isInCaveNow()and ensureCaveState then
+if not ensureCaveState(true,stopCond)then return false end
+end
+end local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.9,518.0,393.2)state.statusText="Heading to Yellow Springs Arch..."if not travelTo(pPos+Vector3.new(0,1.5,0),stopCond,true)then
+return false
+end
+sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
+state.statusText="Descending to Yellow Springs..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<15 do local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and isYellowSpringsPos(hrpN.Position)then
+task.wait(0.08)return true
+end
+task.wait(0.1)end
+end local _,_,hrpF=getChar()return hrpF~=nil and isYellowSpringsPos(hrpF.Position)else
+ local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true)if okGate then local function leftYSNow()local _,_,rChk=getChar()
+return rChk~=nil and not isYellowSpringsPos(rChk.Position)end
+for _tryG =1,3 do
+if leftYSNow()or not state.running or not state.autoQuest then break end
+sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)if not pr then break end
+if triggerPrompt(pr,Vector3.new(0,1.5,4.5),true,leftYSNow)then
+state._portalDangerBypass=nil
+state.statusText="Returning to Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<3.4 do local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isYellowSpringsPos(hrpN.Position)then
+task.wait(0.08)return true
+end
+task.wait(0.1)end
+else
+task.wait(0.25)end
+end
+end
+state._portalDangerBypass=nil local _,_,hrpF=getChar()return hrpF~=nil and not isYellowSpringsPos(hrpF.Position)end
+end
+ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()if not wantInCave and hrpChk and isYellowSpringsPos(hrpChk.Position)then
+ local surfGoal=SHRINE_FALLBACK_POS.SectIsle
+if tryShrineFastTravel(surfGoal,stopCond)or trySmartRespawnReturn(surfGoal,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)and not isYellowSpringsPos(hOut.Position)then
+return true
+end
+end
+if not ensureYellowSpringsState(false,stopCond)then return false end
+end
+if not wantInCave and isInCaveNow()and trySmartRespawnReturn(SHRINE_FALLBACK_POS.SectIsle,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)then
+return true
+end
+end
+if not wantInCave and state.autoFastTravel and hrpChk and isCavePos(hrpChk.Position)and not isYellowSpringsPos(hrpChk.Position)and hrpChk.Position.X<-24420 then
+if ensureYellowSpringsState(true,stopCond)then local surfGoal2=SHRINE_FALLBACK_POS.SectIsle
+if tryShrineFastTravel(surfGoal2,stopCond)then local _,_,hOut2=getChar()if hOut2 and not isCavePos(hOut2.Position)and not isYellowSpringsPos(hOut2.Position)then
+return true
+end
+end
+end
+end
+if(lp:GetAttribute("InCave")==true)==wantInCave and ProximityPromptService.Enabled then
+return true
+end local function caveReady(expected)local _,_,hrp=getChar()if not hrp or hrp.Anchored or not ProximityPromptService.Enabled then return false end local inC=lp:GetAttribute("InCave")==true
+return inC==expected
+end
+if wantInCave then
+state.statusText="Heading to Nine Bends Grotto entrance..."local pr=findCaveArchPrompt(false)local enterPos=getPromptPos(pr)or CAVE_ENTRANCE_POS local _,_,hrpGate=getChar()if hrpGate and((hrpGate.Position-enterPos).Magnitude>22 or hrpGate.Position.Y>enterPos.Y+14)then
+travelTo(enterPos+Vector3.new(0,2,22),stopCond,true)ensureFlight(false)end
+if not travelTo(enterPos+Vector3.new(0,1.5,0),stopCond,true)then
+return false
+end
+pr=findCaveArchPrompt(false)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
+state.statusText="Entering Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<25 do
+if caveReady(true)then
+task.wait(0.08)return true
+end
+task.wait(0.10)end
+end
+return caveReady(true)else
+state.statusText="Exiting Nine Bends Grotto..."local _,_,hrpEx=getChar()local preferAbyss=isDeepAbyssCavePos(hrpEx and hrpEx.Position)local pr=findCaveArchPrompt(true)local exitPos=getPromptPos(pr)or(preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)if not travelTo(exitPos,stopCond,true)then
+return false
+end
+safeRequestStreamAround(exitPos,0.35)pr=findCaveArchPrompt(true)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
+state.statusText="Leaving Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<25 do
+if caveReady(false)then
+task.wait(0.08)return true
+end
+task.wait(0.10)end
+end
+return caveReady(false)end
+end
 local function autoSaveNearestShrine(refPos,maxDist)if not state.autoSaveShrine or not state.running or not state.autoQuest then return false end
 if isInCaveNow()or isCavePos(refPos)or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("ShrinesTaught")~=true or lp:GetAttribute("TrainingType")=="RootAwakening"then return false end local folder=workspace.World1:FindFirstChild("SpawnShrines")if not folder then return false end local _,_,hrp=getChar()if not hrp then return false end local anchor=refPos or hrp.Position
@@ -614,8 +704,7 @@ and nowM>=(state.merchantSuppliesResetAt or 0)and(nowM-(state.lastMerchantSuppli
 and stones>=500000
 and nowM>=(state.lastMerchantPillResetAt or 0)and(nowM-(state.lastMerchantCheck or 0)>=180)if not near and not forceVisit and not hasAffordableManualUpgrade()and not wantForgeVisit and not wantPillVisit then
 return
-end
-if not near then local prevMerchantStatus=state.statusText
+end local visitedMerchant=not near local merchantTripT0=os.clock()if not near then local prevMerchantStatus=state.statusText
 state.statusText="Visiting Merchant for OP Manuals/Pills..."local wallEx,groundEx=buildNavExcludes()local function computeStandPos()local prefDir=(mp and mp.Parent and mp.Parent:IsA("BasePart"))and mp.Parent.CFrame.LookVector or Vector3.new(0,0,-1)return pickClearApproachPos(mpPos,4.5,wallEx,groundEx,prefDir)end local standPos=computeStandPos()if not travelTo(standPos)then
 state.statusText=prevMerchantStatus
 return
@@ -637,7 +726,7 @@ if not mp or not mp.Parent then return end
 state.lastMerchantCheck=os.clock()state.lastMerchantStonesSnap=stones local ok,okSrv,rMsg,rData=safeInvoke(R.MerchantRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not ok or not okSrv or type(data)~="table"then
 state.lastMerchantCheck=os.clock()-165
 return
-end local minMissing=math.huge local boughtAny=false local bestMissingOffer=nil
+end local minMissing=math.huge local boughtAny=false local boughtSuppliesOrPills=false local bestMissingOffer=nil
 state.lastBuyManualDebug=nil local okMS,msSnap=safeInvoke(R.GetManualState,5.5)local validMs=okMS and type(msSnap)=="table"and type(msSnap.ownedManuals)=="table"if type(data.manuals)=="table"then local byId={}local prioritySet={}for _,mid in ipairs(MANUAL_BUY_PRIORITY)do prioritySet[mid] =true end
 for _,offer in ipairs(data.manuals.offers or{})do
 byId[offer.id]=offer local wantThis=(validMs and needsManualUpgrade(offer.id,msSnap))or(not validMs and not offer.owned and(prioritySet[offer.id]or(tonumber(offer.physiqueMultiplier)or 1)>=1.8 or(tonumber(offer.qiMultiplier)or 1)>=1.8))if wantThis then local p=tonumber(offer.price)or math.huge
@@ -727,6 +816,7 @@ if not tostring(bMsg or ""):lower():find("slow")then break end
 task.wait(0.85)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if bOk and sOk then
 stones-=price*qty
+boughtSuppliesOrPills=true
 state.statusText=string.format("Supplies Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))if gD then pcall(gD,"ECON","SHOP_BUY",{shop="Supplies",id=tostring(offer.id),qty=qty,price=price*qty,cur="SpiritStones",status=state.statusText})end
 task.wait(0.3)elseif gD then
 pcall(gD,"ECON","SHOP_FAIL",{shop="Supplies",id=tostring(offer.id),qty=qty,msg=tostring(bMsg),status="Supplies FAIL "..tostring(offer.id)..": "..tostring(bMsg):sub(1,30)})end
@@ -737,7 +827,11 @@ end
 if boughtAny then
 state._manualNeedTopAt=0
 equipBestManual((state.endgameStatMode=="Physique")and "Physique"or "Qi",true)else
-state.statusText="Merchant checked"end
+state.statusText="Merchant checked"if visitedMerchant and not boughtSuppliesOrPills then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then local elM=math.floor((os.clock()-merchantTripT0)*10)/10
+pcall(gD,"PERF","WASTED_TRIP",{where="Merchant",sec=elM,status=string.format("Merchant trip (%.1fs): 0 bought",elM)})end
+end
+end
 end
 local TrialRunService=game:GetService("RunService")table.insert(state.conns,R.BreakthroughTrial.OnClientEvent:Connect(function(kind,data)if kind=="Result"or kind=="End"or kind=="Cancel"then
 state.circuitTrialActive=false
@@ -773,5 +867,5 @@ state.circuitTrialActive=false
 end
 end)end))
 E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals=autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals
-E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.claimAllRewards,E.equipBestManual,E.equipBestRoots,E.hasAffordableManualUpgrade,E.maybeMeasureStele=autoSaveNearestShrine,autoUpgradeMeridians,checkMerchantForManuals,claimAllRewards,equipBestManual,equipBestRoots,hasAffordableManualUpgrade,maybeMeasureStele
-E.needsHeavensBlessing,E.tryClaimHeavensBlessing=needsHeavensBlessing,tryClaimHeavensBlessing
+E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.checkMerchantForManuals,E.claimAllRewards,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots,E.hasAffordableManualUpgrade=autoSaveNearestShrine,autoUpgradeMeridians,checkMerchantForManuals,claimAllRewards,ensureYellowSpringsState,equipBestManual,equipBestRoots,hasAffordableManualUpgrade
+E.maybeMeasureStele,E.needsHeavensBlessing,E.tryClaimHeavensBlessing=maybeMeasureStele,needsHeavensBlessing,tryClaimHeavensBlessing

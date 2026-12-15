@@ -682,6 +682,7 @@ local function safeInvoke(remote, timeout, ...)
     if not remote then return false, "missing" end
     if not state.running then return false, "stopped" end
     local args = table.pack(...)
+    local tInv0 = os.clock()
     local co = coroutine.running()
     local done, ok, res = false, false, nil
     local yielded, resumed, timedOut = false, false, false
@@ -722,6 +723,11 @@ local function safeInvoke(remote, timeout, ...)
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if gD then pcall(gD, "SYS", "REMOTE_ERR", { r = remote.Name, err = tostring(res[2]):sub(1, 140) }) end
         return false, res[2]
+    end
+    local invSec = os.clock() - tInv0
+    if invSec >= 1.8 then
+        local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+        if gD then pcall(gD, "PERF", "REMOTE_SLOW", { r = remote.Name, sec = math.floor(invSec * 100) / 100, status = string.format("%s took %.2fs", remote.Name, invSec) }) end
     end
     return true, table.unpack(res, 2, res.n)
 end
@@ -4209,10 +4215,20 @@ local function diagLog(cat, kind, data)
         if ju > 0 then d.counts._refineJadeSpent = (d.counts._refineJadeSpent or 0) + ju end
     elseif kind == "FORGE_SALVAGE" and type(data) == "table" then
         d.counts._salvageTotal = (d.counts._salvageTotal or 0) + (tonumber(data.count) or 1)
+    elseif kind == "MANA_GUARD" and type(data) == "table" and data.on == false then
+        d.counts._manaGuardSec = (d.counts._manaGuardSec or 0) + (tonumber(data.sec) or 0)
+    elseif kind == "WASTED_TRIP" and type(data) == "table" then
+        d.counts._wastedTripSec = (d.counts._wastedTripSec or 0) + (tonumber(data.sec) or 0)
+    elseif kind == "COMBAT_KILL" and type(data) == "table" and data.mob then
+        d.killStats = d.killStats or {}
+        local ke = d.killStats[data.mob]
+        if not ke then ke = { kills = 0, secSum = 0 }; d.killStats[data.mob] = ke end
+        ke.kills += 1
+        ke.secSum += (tonumber(data.sec) or 0)
     end
     local brief = string.format("[%s] %s (%s%s)", rec.ts, kind, zone, blocker and (" | " .. blocker:sub(1, 36)) or "")
     d.lastEventText = brief
-    local isRoutineOk = (kind == "ACTIVITY_PHASE" or kind == "WARP_OK" or kind == "SOUL_PROJECT" or kind == "SOUL_FERRY_START" or kind == "TRAVEL_LEG" or kind == "SKILL_SCORECARD" or kind == "SHOP_BUY" or kind == "FORGE_CRAFT" or kind == "FORGE_SALVAGE")
+    local isRoutineOk = (kind == "ACTIVITY_PHASE" or kind == "WARP_OK" or kind == "SOUL_PROJECT" or kind == "SOUL_FERRY_START" or kind == "TRAVEL_LEG" or kind == "SKILL_SCORECARD" or kind == "SHOP_BUY" or kind == "FORGE_CRAFT" or kind == "FORGE_SALVAGE" or kind == "COMBAT_KILL")
         or (kind == "JADE_DELTA" and (tonumber(rec.delta) or 0) >= 0)
         or (kind == "FORGE_REFINE" and (tonumber(rec.jadeUsed) or 0) <= 0)
     if not isRoutineOk then
@@ -4370,6 +4386,17 @@ local function diagSampleWatchdog()
     local d = diagEnsureState()
     local now = os.clock()
     local ph = diagClassifyPhase()
+    -- Track exact time spent per normalized statusText (for [TOP TIME SINKS])
+    if state.autoQuest then
+        local stDt = (d.lastSampleAt and (now - d.lastSampleAt) > 0 and (now - d.lastSampleAt) < 15) and (now - d.lastSampleAt) or 0
+        if stDt > 0 then
+            d.statusSecs = d.statusSecs or {}
+            local rawSt = tostring(state.statusText or "Idle")
+            local normSt = rawSt:gsub("%(%d+[^%)]*%)", "(#%)"):gsub("%d+%.?%d*s", "#s"):gsub("%d+m%d+s", "#m#s"):sub(1, 46)
+            d.statusSecs[normSt] = (d.statusSecs[normSt] or 0) + stDt
+        end
+    end
+    d.lastSampleAt = now
     if d.curPhase and d.curPhase ~= ph then
         local dt = now - (d.curPhaseAt or now)
         d.phases[d.curPhase] = (d.phases[d.curPhase] or 0) + dt
@@ -4550,6 +4577,8 @@ local function diagClear()
     d.hotspots = {}
     d.recent = {}
     d.phases = {}
+    d.statusSecs = {}
+    d.killStats = {}
     d.skillStats = {}
     d.routeStats = {}
     d.flyTrail = {}
@@ -4606,6 +4635,8 @@ local function diagBuildSummary()
             (lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade") and tonumber(lp.Stats.Jade.Value)) or 0,
             c._jadeGain or 0, c._jadeSpent or 0, c.SHOP_BUY or 0, c.SHOP_FAIL or 0,
             c.FORGE_CRAFT or 0, c.FORGE_REFINE_OK or 0, c.FORGE_REFINE_FAIL or 0, c._salvageTotal or 0),
+        string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",
+            c.WASTED_TRIP or 0, c._wastedTripSec or 0, c._manaGuardSec or 0, c.REMOTE_SLOW or 0, c.COMBAT_KILL or 0),
         string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",
             c.WATCHDOG_RESTART or 0, c.REMOTE_TIMEOUT or 0, c.REMOTE_ERR or 0, c.LUA_ERR or 0),
     }
@@ -4626,6 +4657,29 @@ local function diagBuildSummary()
             table.insert(pParts, string.format("%s %.0fs (%.0f%%)", it.k, it.v, 100 * it.v / totalPh))
         end
         table.insert(lines, "PHASES: " .. table.concat(pParts, " | "))
+    end
+    local sinkRows, sinkTotal = {}, 0
+    for sk, sv in pairs(d.statusSecs or {}) do
+        if sv >= 2 then table.insert(sinkRows, { k = sk, v = sv }); sinkTotal += sv end
+    end
+    if #sinkRows > 0 and sinkTotal > 0 then
+        table.sort(sinkRows, function(a, b) return a.v > b.v end)
+        table.insert(lines, "[TOP TIME SINKS (status | sec | %)]")
+        for i = 1, math.min(#sinkRows, 8) do
+            table.insert(lines, string.format("  #%-2d %-46s %4.0fs (%2.0f%%)", i, sinkRows[i].k, sinkRows[i].v, 100 * sinkRows[i].v / sinkTotal))
+        end
+    end
+    local kRows = {}
+    for mk, ks in pairs(d.killStats or {}) do
+        if ks.kills > 0 then table.insert(kRows, { mk = mk, ks = ks }) end
+    end
+    if #kRows > 0 then
+        table.sort(kRows, function(a, b) return a.ks.secSum > b.ks.secSum end)
+        table.insert(lines, "[COMBAT TTK (mob | kills | avgSec | totalSec)]")
+        for i = 1, math.min(#kRows, 6) do
+            local ks = kRows[i].ks
+            table.insert(lines, string.format("  %-24s x%-3d avg=%4.1fs total=%.0fs", kRows[i].mk, ks.kills, ks.secSum / math.max(1, ks.kills), ks.secSum))
+        end
     end
     if #(d.hotspots or {}) > 0 then
         local hsList = { table.unpack(d.hotspots) }
@@ -8350,6 +8404,8 @@ local function checkMerchantForManuals(forceVisit)
     if not near and not forceVisit and not hasAffordableManualUpgrade() and not wantForgeVisit and not wantPillVisit then
         return
     end
+    local visitedMerchant = not near
+    local merchantTripT0 = os.clock()
     if not near then
         local prevMerchantStatus = state.statusText
         state.statusText = "Visiting Merchant for OP Manuals/Pills..."
@@ -8401,6 +8457,7 @@ local function checkMerchantForManuals(forceVisit)
 
     local minMissing = math.huge
     local boughtAny = false
+    local boughtSuppliesOrPills = false
     local bestMissingOffer = nil
     state.lastBuyManualDebug = nil
     local okMS, msSnap = safeInvoke(R.GetManualState, 5.5)
@@ -8580,6 +8637,7 @@ local function checkMerchantForManuals(forceVisit)
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                     if bOk and sOk then
                         stones -= price * qty
+                        boughtSuppliesOrPills = true
                         state.statusText = string.format("Supplies Bought %dx %s", qty, tostring(offer.displayName or offer.name or offer.id))
                         if gD then pcall(gD, "ECON", "SHOP_BUY", { shop = "Supplies", id = tostring(offer.id), qty = qty, price = price * qty, cur = "SpiritStones", status = state.statusText }) end
                         task.wait(0.3)
@@ -8596,6 +8654,13 @@ local function checkMerchantForManuals(forceVisit)
         equipBestManual((state.endgameStatMode == "Physique") and "Physique" or "Qi", true)
     else
         state.statusText = "Merchant checked"
+        if visitedMerchant and not boughtSuppliesOrPills then
+            local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+            if gD then
+                local elM = math.floor((os.clock() - merchantTripT0) * 10) / 10
+                pcall(gD, "PERF", "WASTED_TRIP", { where = "Merchant", sec = elM, status = string.format("Merchant trip (%.1fs): 0 bought", elM) })
+            end
+        end
     end
 end
 
@@ -14088,6 +14153,7 @@ local function fightMobs(obj, stopCond, questId)
                 local lastBuffCheck = os.clock()
                 local previousHealth, previousMaxHealth = readyHum.Health, readyHum.MaxHealth
                 local lowestBossHp, lastBossDamageAt, engaged = mHum.Health, os.clock(), false
+                local mobFightT0 = os.clock()
                 local RANGED_SKILLS = (pathFocus == "Fist")
                     and (state._needLawThunder and {{id = "HeavenlyThunder", cd = 8.2}, {id = "QiBallBarrage", cd = 8.2, range = 55}} or {{id = "QiBallBarrage", cd = 8.2, range = 55}})
                     or ((pathFocus == "Sword") and {{id = "RiftSlash", cd = 10.2, range = 260}, {id = "AzureSword", cd = 9.2, range = 70}, {id = "HeavenlyThunder", cd = 8.2, range = 108}}
@@ -14550,6 +14616,15 @@ local function fightMobs(obj, stopCond, questId)
                 end
                 setCombatBlock(false)
                 state.activeFightMob = nil
+                if mHum.Health <= 0 then
+                    local gDK = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                    if gDK then
+                        pcall(gDK, "COMBAT", "COMBAT_KILL", {
+                            mob = tostring(mob:GetAttribute("MobId") or mob.Name),
+                            sec = math.floor((os.clock() - mobFightT0) * 10) / 10,
+                        })
+                    end
+                end
                 if bossFight then
                     local mobId = tostring(mob:GetAttribute("MobId") or mob.Name)
                     if mHum.Health <= 0 then
@@ -16326,6 +16401,7 @@ local function runForgeUpgradeCycle(allowWhenPaused)
         if allowWhenPaused then state._manualU1Task = nil end
         return didEquipAny
     end
+    local smithyTripT0 = os.clock()
     if not ensureSmithyState(true) then
         if allowWhenPaused then state._manualU1Task = nil end
         return didEquipAny
@@ -16454,6 +16530,13 @@ local function runForgeUpgradeCycle(allowWhenPaused)
 
     if state.autoBiSForge then
         equipBestGearSet(state._activeGearSet or "Combat", true)
+    end
+    if not didAny then
+        local gDW = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+        if gDW then
+            local elS = math.floor((os.clock() - smithyTripT0) * 10) / 10
+            pcall(gDW, "PERF", "WASTED_TRIP", { where = "Smithy", sec = elS, status = string.format("Smithy trip (%.1fs): 0 work", elS) })
+        end
     end
     ensureSmithyState(false)
     getUpdate1Snapshot(true)

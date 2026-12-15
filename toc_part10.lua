@@ -707,8 +707,7 @@ if not canSmelt and #wantedCrafts==0 and not needsSalvage and not hasRefineCand 
 if didEquipAny then getUpdate1Snapshot(true)end
 if allowWhenPaused then state._manualU1Task=nil end
 return didEquipAny
-end
-if not ensureSmithyState(true)then
+end local smithyTripT0=os.clock()if not ensureSmithyState(true)then
 if allowWhenPaused then state._manualU1Task=nil end
 return didEquipAny
 end local didAny=didEquipAny
@@ -780,6 +779,10 @@ end
 end
 if state.autoBiSForge then
 equipBestGearSet(state._activeGearSet or "Combat",true)end
+if not didAny then local gDW=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDW then local elS=math.floor((os.clock()-smithyTripT0)*10)/10
+pcall(gDW,"PERF","WASTED_TRIP",{where="Smithy",sec=elS,status=string.format("Smithy trip (%.1fs): 0 work",elS)})end
+end
 ensureSmithyState(false)getUpdate1Snapshot(true)if allowWhenPaused then state._manualU1Task=nil end
 return didAny
 end
