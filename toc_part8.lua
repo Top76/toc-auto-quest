@@ -55,6 +55,7 @@ if skillId=="QiDash"or skillId=="VoidStep"then local lv,rv=hrp.CFrame.LookVector
 payload={aimOrigin=hrp.Position,aimDirection=dir,targetPosition=tPos,targetInstance=targetInst}end
 if skillId=="QiBlast"then
 fireSkillRemote("QiBlast","PrepareCast",payload)local function releaseBlast()if isAsync and not state.running then return end
+if state._skillCdUntil and os.clock()<(state._skillCdUntil["QiBlast"]or 0)then return end
 state.lastSkillUse["QiBlast"]=os.clock()local _,_,rNow=getChar()local pNow=(isAsync and rNow)and{aimOrigin=rNow.Position,aimDirection=(tPos-rNow.Position).Magnitude>0.1 and(tPos-rNow.Position).Unit or dir,targetPosition=tPos,targetInstance=targetInst}or payload
 fireSkillRemote("QiBlast","QuickRelease",pNow)end
 if isAsync then task.delay(0.08,releaseBlast)else task.wait(0.08);releaseBlast()end
@@ -108,7 +109,8 @@ end
 if nowF-(state._fsFormAt or 0)<0.9 then return false end
 state._fsFormAt=nowF local okF,r1=pcall(function()return R.PathRequest:InvokeServer("SetForm",{skill="FloatingSword",on=not wantOriginal})end)if okF and r1~=false then
 state._fsFormOrig=wantOriginal local wrongActive=(wantOriginal and lp:GetAttribute("SwordManifest")==true)or((not wantOriginal)and lp:GetAttribute("Skill_FloatingSword_Active")==true and lp:GetAttribute("SwordManifest")~=true)if wrongActive then local _,_,hrpF=getChar()if hrpF then local posF,dirF=hrpF.Position,hrpF.CFrame.LookVector
-pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posF,aimDirection=dirF,targetPosition=posF+dirF*10,targetInstance=nil,})end)state.lastSkillUse["FloatingSword"]=nowF-1.2
+pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posF,aimDirection=dirF,targetPosition=posF+dirF*10,targetInstance=nil,})end)state._fsEndedAt=nowF
+state.lastSkillUse["FloatingSword"]=nowF
 end
 end
 return true
@@ -170,19 +172,27 @@ if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
-end local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
+end local weakMobSaveQi=(not bossFight)and(not isPathGrind)and inCombat and targetHum~=nil and targetRatio<0.05 local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if weakMobSaveQi and qiFracNow<0.70 then
+if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
 fireSkillRemote("QiStrengthening","ToggleForm")end
-if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
+if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
+state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
+if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
+state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
+end
+if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()then
+fireSkillRemote("QiStrengthening","ToggleForm")end
+if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive and(not weakMobSaveQi or qiFracNow>=0.45)then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
 state._fsWasActive=true
 elseif state._fsWasActive then
 state._fsWasActive=false
 state._fsEndedAt=nowF
-end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(7.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.35)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(10.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.5)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
 if not fsActB and nowF>=fsCdUntil and nowF-(state._fsEndedAt or 0)>=fsCd
 and nowF-(state.lastSkillUse["FloatingSword"]or 0)>fsCd then
 castSkillFast("FloatingSword",hrp.Position)end
 end
-if not groundedOk then return end
+if not groundedOk or weakMobSaveQi then return end
 if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active")~=true
 and not isSkillBusyAttr()and os.clock()-(state.lastSkillUse["DharmaAvatar"]or 0)>31 then
 state.lastSkillUse["DharmaAvatar"]=os.clock()task.spawn(function()fireSkillRemote("DharmaAvatar","Start")task.wait(0.55)fireSkillRemote("DharmaAvatar","Stop")end)end local spBusy=lp:GetAttribute("Skill_SpiritualPressure_Active")==true
@@ -281,7 +291,8 @@ else local statsF=lp:FindFirstChild("Stats")local qiVal=statsF and statsF:FindFi
  local maxQiEnObj=statsF and statsF:FindFirstChild("MaxQiEnergy")local qiEnFrac=(qiEnObj and maxQiEnObj and maxQiEnObj.Value>0)and(qiEnObj.Value/maxQiEnObj.Value)or 1 local hasQiBlades=math.max(tonumber(lp:GetAttribute("PathStage_Sword"))or 0,tonumber(lp:GetAttribute("PathStage_Fist"))or 0)>=4 local hpFrac=(myHum and myHum.MaxHealth>0)and(myHum.Health/myHum.MaxHealth)or 1 local nearCnt=countNearbyHostiles(mHrp.Position,36)
  local bestSk,bestScore=nil,-1
 for _,sk in ipairs(combatSkills)do
-if owned[sk.id]then local sp=SMART_SKILL_SPEC[sk.id]or{}local info=meta and meta.byId and meta.byId[sk.id]local awInfo=artsSnap and artsSnap[sk.id]local isAwakened=(type(awInfo)=="table"and awInfo.awakened==true)local cd=math.max(tonumber(sk.cd)or 0,(info and tonumber(info.cooldown)or 0)+0.15)local basePwr=sp.pwr or(info and tonumber(info.power)or 1.0)local effAoe=sp.aoe or 0 local effBurst=sp.burst==true local effFiller=sp.filler==true
+if owned[sk.id]then local sp=SMART_SKILL_SPEC[sk.id]or{}local info=meta and meta.byId and meta.byId[sk.id]local awInfo=artsSnap and artsSnap[sk.id]local isAwakened=(type(awInfo)=="table"and awInfo.awakened==true)or(lp:GetAttribute("Awakened_"..sk.id)==true)local cd=math.max(tonumber(sk.cd)or 0,(info and tonumber(info.cooldown)or 0)+0.15)local basePwr=sp.pwr or(info and tonumber(info.power)or 1.0)local effAoe=sp.aoe or 0
+ local effBurst=sp.burst==true local effFiller=sp.filler==true
 if isAwakened then
 if sk.id=="DragonVeinRush"then
 cd=2.1
@@ -293,12 +304,14 @@ basePwr=4.2
 effAoe=24
 effBurst=true
 elseif sk.id=="QiBlast"then
-cd=math.max(cd,8.2)basePwr=2.0
+cd=math.max(cd,10.5)basePwr=2.0
 effBurst=true
 effFiller=false
 end
-end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight local skipQiBladeReserve=hasQiBlades and effFiller and qiEnFrac<0.15 local skipManaGuard=(state._manaGuardActive==true)and not(sp.heal and hpFrac<0.65)and not(bossStaggered and(sk.id=="RiftSlash"or sk.id=="HeavenlyThunder"))if not skipSoulReap
+end local maxR=sp.range or(info and info.targeting and tonumber(info.targeting.range)or 90)if maxR<=0 then maxR=(effAoe>0)and effAoe or 35 end local skipSoulReap=(sk.id=="SoulReap")and bossFight local skipQiBladeReserve=hasQiBlades and effFiller and qiEnFrac<0.15 local mobHum=mHrp and mHrp.Parent and mHrp.Parent:FindFirstChildOfClass("Humanoid")
+ local weakMobLowHp=(not bossFight)and mobHum and myHum and(mobHum.MaxHealth/math.max(1,myHum.MaxHealth))<0.05 local skipWeakMobSave=weakMobLowHp and(nearCnt<3 or qiEnFrac<0.45 or sk.id~="RiftSlash")local skipManaGuard=(state._manaGuardActive==true)and not(sp.heal and hpFrac<0.65)and not(bossStaggered and(sk.id=="RiftSlash"or sk.id=="HeavenlyThunder"))if not skipSoulReap
 and not skipQiBladeReserve
+and not skipWeakMobSave
 and not skipManaGuard
 and not(sp.groundOnly and flying)and dist3D<=maxR
 and(not bossBlocking or not sp.proj)and now-(state.lastSkillUse[sk.id]or 0)>cd then local statMult=(sp.dType=="Qi"and qiBias)or(sp.dType=="Physique"and phyBias)or(sp.dType=="Hybrid"and math.max(qiBias,phyBias))or 1.0 local sc=basePwr*statMult*100
@@ -361,7 +374,8 @@ setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if lp:GetAttribute("S
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("SoulflameDomain","Toggle")end)end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("AbsoluteZeroDomain","Toggle")end)end
-if lp:GetAttribute("Skill_FloatingSword_Active")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
+if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)state._fsWasActive=false
+state._fsEndedAt=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 end
 local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
 local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end

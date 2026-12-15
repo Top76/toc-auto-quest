@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,SECT_HALL_LAND,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,checkAndMendGear,checkMerchantForManuals,ensureCaveState,ensureFlight,ensureSmithyState=E.R,E.SECT_HALL_LAND,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState
-local ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,getBiSProgressSummary,getChar,getMobPos,getUpdate1Snapshot,hasReadyOpBossHunt,isActivelyTraining=E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.isActivelyTraining
-local isCavePos,isFallenRiftPos,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,pickForgeSnap=E.isCavePos,E.isFallenRiftPos,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap
-local playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,safeRequestStreamAround,state,touchLoopBeat,travelTo,triggerPrompt=E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.safeRequestStreamAround,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
-local unpackRemoteOk=E.unpackRemoteOk
+local BIS_SET_ORDER,BIS_SLOTS,R,SECT_HALL_LAND,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,autoEquipBestRelics,checkAndMendGear,checkMerchantForManuals,ensureCaveState=E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.SECT_HALL_LAND,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.checkAndMendGear,E.checkMerchantForManuals,E.ensureCaveState
+local ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,fightMobs,findSmithyPrompt,getBiSProgressSummary,getChar,getForgeGradeMap,getMobPos=E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.getBiSProgressSummary,E.getChar,E.getForgeGradeMap,E.getMobPos
+local getUpdate1Snapshot,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isActivelyTraining,isCavePos,isFallenRiftPos,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough=E.getUpdate1Snapshot,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isActivelyTraining,E.isCavePos,E.isFallenRiftPos,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough
+local isYellowSpringsPos,leaveStation,lp,pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,safeRequestStreamAround=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.safeRequestStreamAround
+local state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local function gatherSpiritWood(needCount,maxDurationSec)needCount=math.max(1,tonumber(needCount)or 1)maxDurationSec=tonumber(maxDurationSec)or 90 local snap=refreshForgeSnap()local curWood=tonumber(snap and snap.materials and snap.materials.SpiritWood)or 0
 if curWood>=needCount then return true end
 ensureSmithyState(false)if isInCaveNow()and not ensureCaveState(false)then return false end local t0=os.clock()
@@ -243,7 +243,23 @@ local FORGE_STOCKPILE_TARGETS={SpiritSilk=50,SpiritWood=30,BeastHide=60,SpiritCo
 local PUPPET_HOLLOW_POS=Vector3.new(-24790,510,1265)
 local BEAST_HIDE_FARM_POS=Vector3.new(-1000,62,274)
 local function getForgeMatDeficits(snap)local s=snap or state._forgeSnap or refreshForgeSnap()local mats=(type(s)=="table"and type(s.materials)=="table")and s.materials or{}local qR=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("QiRealm")and tonumber(lp.Stats.QiRealm.Value)or 0 local silk=tonumber(mats.SpiritSilk)or 0 local wood=tonumber(mats.SpiritWood)or 0 local hide=tonumber(mats.BeastHide)or 0 local coal=tonumber(mats.SpiritCoal)or 0
- local chaosOre=tonumber(mats.PrimordialChaosOre)or 0 local chaosIngot=tonumber(mats.ChaosIronIngot)or 0 local deficits={}local function push(id,have,target,prio,source)if have<target then
+ local chaosOre=tonumber(mats.PrimordialChaosOre)or 0 local chaosIngot=tonumber(mats.ChaosIronIngot)or 0 local deficits={}local canSmeltChaos=(chaosOre>=3 and coal>=1)if state.autoBiSForge and qR>=11 and type(s)=="table"and type(s.items)=="table"then local fcModD=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")local okFCD,FCD=pcall(function()return fcModD and require(fcModD)end)
+ local gMapD=(okFCD and type(FCD)=="table")and getForgeGradeMap(FCD)or{}local soulOnD=ReplicatedStorage:GetAttribute("SoulCultivationOn")==true local setCfgD=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}local missingBiSSlot=false
+for _,setKey in ipairs(BIS_SET_ORDER)do
+if setCfgD[setKey]~=false and(setKey~="Soul"or soulOnD)then
+for _,slotName in ipairs(BIS_SLOTS)do
+if not hasSatisfiedBiSSlot(s.items,setKey,slotName,6,gMapD,5)then
+missingBiSSlot=true
+break
+end
+end
+if missingBiSSlot then break end
+end
+end
+if not missingBiSSlot then
+return deficits,mats,canSmeltChaos
+end
+end local function push(id,have,target,prio,source)if have<target then
 table.insert(deficits,{id=id,have=have,target=target,need=target-have,prio=prio,source=source})end
 end
 if silk<12 then
@@ -257,8 +273,7 @@ push("BeastHide",hide,FORGE_STOCKPILE_TARGETS.BeastHide,160,"SpiritWolf")else
 push("BeastHide",hide,FORGE_STOCKPILE_TARGETS.BeastHide,80,"SpiritWolf")end
 push("SpiritCoal",coal,FORGE_STOCKPILE_TARGETS.SpiritCoal,coal<15 and 180 or 70,"Mining")if qR<11 then local oreByTier={"BlackIronOre","ColdIronOre","FlameCopperOre","StarIronOre","ProfoundGoldOre"}local ingByTier={"BlackIronIngot","ColdIronIngot","FlameCopperIngot","StarIronIngot","ProfoundGoldIngot"}local tIdx=math.clamp(math.floor((qR+1)/2),1,5)
  local curIng=(tonumber(mats[ingByTier[tIdx]])or 0)+math.floor((tonumber(mats[oreByTier[tIdx]])or 0)/3)push(oreByTier[tIdx],curIng,25,110,"MiningTier"..tIdx)end
-table.sort(deficits,function(a,b)return a.prio>b.prio end)
- local canSmeltChaos=(chaosOre>=3 and coal>=1)return deficits,mats,canSmeltChaos
+table.sort(deficits,function(a,b)return a.prio>b.prio end)return deficits,mats,canSmeltChaos
 end
 local function enterPuppetHollowFast(stopCond)local _,_,hrp=getChar()if hrp and isCavePos(hrp.Position)and not isYellowSpringsPos(hrp.Position)then
 return true

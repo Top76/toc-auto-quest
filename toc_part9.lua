@@ -321,7 +321,7 @@ state._fsWasActive=true
 elseif state._fsWasActive then
 state._fsWasActive=false
 state._fsEndedAt=now
-end local fsInfoK=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword local fsCdK=math.max(7.5,(fsInfoK and tonumber(fsInfoK.cooldown)or 0)+0.35)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+end local fsInfoK=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword local fsCdK=math.max(10.5,(fsInfoK and tonumber(fsInfoK.cooldown)or 0)+0.5)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
 if not fsActiveNow
 and now>=fsCdUntil
 and now-(state._fsEndedAt or 0)>=fsCdK

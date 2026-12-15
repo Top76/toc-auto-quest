@@ -659,7 +659,7 @@ return math.max(cQi,cPhys)>maxHyb
 end
 local function hasAffordableManualUpgrade()if isInTrialOrBreakthrough()then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
  local nowClk=os.clock()if(state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=100000 then local lastSup=state.lastMerchantSuppliesAt or 0 local resetAt=state.merchantSuppliesResetAt or 0
-if(lastSup==0)or(resetAt>0 and nowClk>=resetAt and(nowClk-lastSup)>=35)or((nowClk-lastSup)>=480)then
+if(lastSup==0)or(resetAt>0 and nowClk>=resetAt and(nowClk-lastSup)>=35)or(resetAt==0 and(nowClk-lastSup)>=600)then
 return true
 end
 end
@@ -830,7 +830,8 @@ end
 if boughtAny then
 state._manualNeedTopAt=0
 equipBestManual((state.endgameStatMode=="Physique")and "Physique"or "Qi",true)else
-state.statusText="Merchant checked"if visitedMerchant and not boughtSuppliesOrPills then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+state.statusText="Merchant checked"if visitedMerchant and not boughtSuppliesOrPills then
+state.lastMerchantPillResetAt=math.max(state.lastMerchantPillResetAt or 0,os.clock()+720)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then local elM=math.floor((os.clock()-merchantTripT0)*10)/10
 pcall(gD,"PERF","WASTED_TRIP",{where="Merchant",sec=elM,status=string.format("Merchant trip (%.1fs): 0 bought",elM)})end
 end

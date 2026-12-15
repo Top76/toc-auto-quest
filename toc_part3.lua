@@ -1,8 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,Remotes,SHRINE_FALLBACK_POS,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos,isFallenRiftPos=E.R,E.Remotes,E.SHRINE_FALLBACK_POS,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos,E.isFallenRiftPos
-local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos
-local lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local R,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos=E.R,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos
+local isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos=E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos
+local isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3=E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3
+local touchLoopBeat=E.touchLoopBeat
 local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
 pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
 if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
@@ -708,7 +709,22 @@ for _,dg in ipairs(getDangerMobs(nil))do
 if(dg.pos-hrp.Position).Magnitude<=140 then return false end
 end local prevStatus=state.statusText
 if isFlyingNow()then ensureFlight(false)end
-state.statusText="Void Tear Portal -> "..tostring(bestId)local startPos=hrp.Position local startLook=Vector3.new(hrp.CFrame.LookVector.X,0,hrp.CFrame.LookVector.Z)if startLook.Magnitude<0.1 then startLook=Vector3.new(0,0,-1)else startLook=startLook.Unit end local portalPos,portalFwd=nil,startLook local vtFxConn=nil local vtFxEv=Remotes:FindFirstChild("VoidTearFX")if vtFxEv and vtFxEv:IsA("RemoteEvent")then
+state.statusText="Void Tear Portal -> "..tostring(bestId)local startPos=hrp.Position local startLook=Vector3.new(hrp.CFrame.LookVector.X,0,hrp.CFrame.LookVector.Z)if startLook.Magnitude<0.1 then startLook=Vector3.new(0,0,-1)else startLook=startLook.Unit end local wallExV,groundExV=buildNavExcludes()local function isVoidDirClear(dVec)if rayCollidable(startPos+Vector3.new(0,2.0,0),dVec*14,wallExV)~=nil then return false end
+ local flV=rayFloor(startPos+dVec*8.5+Vector3.new(0,4.0,0),-14,groundExV)return flV~=nil and math.abs(flV.Position.Y-startPos.Y)<=5.5
+end
+if not isVoidDirClear(startLook)then local foundOpen=false
+for deg =45,315,45 do local rad=math.rad(deg)local cand=Vector3.new(startLook.X*math.cos(rad)-startLook.Z*math.sin(rad),0,startLook.X*math.sin(rad)+startLook.Z*math.cos(rad)).Unit
+if isVoidDirClear(cand)then
+startLook=cand
+pcall(function()hrp.CFrame=CFrame.lookAt(startPos,startPos+cand*10)end)task.wait(0.06)foundOpen=true
+break
+end
+end
+if not foundOpen then
+state.statusText=prevStatus
+return false
+end
+end local portalPos,portalFwd=nil,startLook local vtFxConn=nil local vtFxEv=Remotes:FindFirstChild("VoidTearFX")if vtFxEv and vtFxEv:IsA("RemoteEvent")then
 vtFxConn=vtFxEv.OnClientEvent:Connect(function(act,cf)if act=="Open"and typeof(cf)=="CFrame"then local p=cf.Position
 if(p-startPos).Magnitude<45 then
 portalPos=p local lv=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)if lv.Magnitude>0.1 then portalFwd=lv.Unit end

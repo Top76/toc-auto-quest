@@ -603,13 +603,13 @@ end)return floorHere,safeFloor,floorMid,floorAhead,headroom,maxSafeY,cur.Y,true
 end
 else
 flyCtx.lowHeadroomSince=0
-end local hereMin=floorHere+(hHere>=14 and 4.8 or 3.6)local hereCeilCap=chY and(chY-3.6)or(floorHere+18)local midCeilCap=cmY and(cmY-3.6)or(floorMid+18)local aheadCeilCap=caY and(caY-3.8)or(floorAhead+18)local midDesired=(hMid<14)and(floorMid+math.max(3.8,hMid*0.44))or math.clamp(math.max(floorMid+6.0,activeTarget.Y+3.5),floorMid+4.8,math.min(midCeilCap,floorMid+11.5))local aheadDesired=(hAhead<14)and(floorAhead+math.max(3.8,hAhead*0.44))
-or math.clamp(math.max(floorAhead+6.0,activeTarget.Y+3.5),floorAhead+4.8,math.min(aheadCeilCap,floorAhead+11.5))local desiredY
+end local hereMin=floorHere+(hHere>=14 and 4.8 or 3.6)local hereCeilCap=chY and(chY-3.6)or(floorHere+18)local midCeilCap=cmY and(cmY-3.6)or(floorMid+18)local aheadCeilCap=caY and(caY-3.8)or(floorAhead+18)local midDesired=(hMid<14)and(floorMid+math.max(3.8,hMid*0.44))or math.clamp(math.max(floorMid+6.0,activeTarget.Y+3.5),floorMid+4.8,math.max(floorMid+4.8,math.min(midCeilCap,floorMid+11.5)))local aheadDesired=(hAhead<14)
+and(floorAhead+math.max(3.8,hAhead*0.44))or math.clamp(math.max(floorAhead+6.0,activeTarget.Y+3.5),floorAhead+4.8,math.max(floorAhead+4.8,math.min(aheadCeilCap,floorAhead+11.5)))local desiredY
 if floorAhead<floorHere-1.5 then
 hereMin=floorHere+3.6
 maxSafeY=math.max(hereMin,math.min(hereCeilCap,midCeilCap,floorHere+14))desiredY=math.min(midDesired,aheadDesired+3.0)elseif floorAhead>floorHere+1.5 then
 maxSafeY=math.max(hereMin,math.min(hereCeilCap,math.max(floorHere,floorMid)+14))desiredY=math.max(midDesired,aheadDesired)else local levelMin=safeFloor+(headroom>=14 and 4.8 or 3.6)hereMin=math.max(hereMin,levelMin)local ceilMin=math.min(hereCeilCap,midCeilCap,aheadCeilCap)maxSafeY=math.max(hereMin,math.min(ceilMin,safeFloor+14))desiredY=(headroom<14)and(safeFloor+math.max(3.8,headroom*0.44))
-or math.clamp(math.max(safeFloor+6.2,activeTarget.Y+3.5),hereMin,math.min(ceilMin,safeFloor+11.5))end
+or math.clamp(math.max(safeFloor+6.2,activeTarget.Y+3.5),hereMin,math.max(hereMin,math.min(ceilMin,safeFloor+11.5)))end
 if wallHit and((chY or 999)-cur.Y)>8.5 and(wallHit.Distance or 99)<22 then
 desiredY=math.max(desiredY,cur.Y+4.0)end
 cruiseY=math.clamp(desiredY,hereMin,math.max(hereMin,maxSafeY))else

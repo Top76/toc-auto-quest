@@ -501,7 +501,7 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 local nowR = os.clock()
                 state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, nowR)
                 state._skillCdUntil = state._skillCdUntil or {}
-                local extraCd = (sk == "FloatingSword" and 7.2) or (sk == "QiBlast" and 4.5) or 1.8
+                local extraCd = (sk == "FloatingSword" and 10.2) or (sk == "QiBlast" and 8.0) or 1.8
                 state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, nowR + extraCd)
                 if sk == "Flight" or sk == "SwordFlight" then
                     state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 3.5)
@@ -3027,10 +3027,10 @@ local function evalFlightVertical(cur, rawDir, probeAhead, activeTarget, landDes
         local aheadCeilCap = caY and (caY - 3.8) or (floorAhead + 18)
         local midDesired = (hMid < 14)
             and (floorMid + math.max(3.8, hMid * 0.44))
-            or math.clamp(math.max(floorMid + 6.0, activeTarget.Y + 3.5), floorMid + 4.8, math.min(midCeilCap, floorMid + 11.5))
+            or math.clamp(math.max(floorMid + 6.0, activeTarget.Y + 3.5), floorMid + 4.8, math.max(floorMid + 4.8, math.min(midCeilCap, floorMid + 11.5)))
         local aheadDesired = (hAhead < 14)
             and (floorAhead + math.max(3.8, hAhead * 0.44))
-            or math.clamp(math.max(floorAhead + 6.0, activeTarget.Y + 3.5), floorAhead + 4.8, math.min(aheadCeilCap, floorAhead + 11.5))
+            or math.clamp(math.max(floorAhead + 6.0, activeTarget.Y + 3.5), floorAhead + 4.8, math.max(floorAhead + 4.8, math.min(aheadCeilCap, floorAhead + 11.5)))
         local desiredY
         if floorAhead < floorHere - 1.5 then
             -- Descending ramp: proactively track downward floorAhead/caY slope to stay well under dipping ceiling
@@ -3048,7 +3048,7 @@ local function evalFlightVertical(cur, rawDir, probeAhead, activeTarget, landDes
             maxSafeY = math.max(hereMin, math.min(ceilMin, safeFloor + 14))
             desiredY = (headroom < 14)
                 and (safeFloor + math.max(3.8, headroom * 0.44))
-                or math.clamp(math.max(safeFloor + 6.2, activeTarget.Y + 3.5), hereMin, math.min(ceilMin, safeFloor + 11.5))
+                or math.clamp(math.max(safeFloor + 6.2, activeTarget.Y + 3.5), hereMin, math.max(hereMin, math.min(ceilMin, safeFloor + 11.5)))
         end
         if wallHit and ((chY or 999) - cur.Y) > 8.5 and (wallHit.Distance or 99) < 22 then
             desiredY = math.max(desiredY, cur.Y + 4.0)
@@ -4881,6 +4881,31 @@ local function tryVoidTearFastTravel(dest, stopCond)
     local startPos = hrp.Position
     local startLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
     if startLook.Magnitude < 0.1 then startLook = Vector3.new(0, 0, -1) else startLook = startLook.Unit end
+    -- Ensure clear 14-stud horizontal sightline + solid ground ahead before opening VoidTear (prevents porch/railing WARP_MISS!)
+    local wallExV, groundExV = buildNavExcludes()
+    local function isVoidDirClear(dVec)
+        if rayCollidable(startPos + Vector3.new(0, 2.0, 0), dVec * 14, wallExV) ~= nil then return false end
+        local flV = rayFloor(startPos + dVec * 8.5 + Vector3.new(0, 4.0, 0), -14, groundExV)
+        return flV ~= nil and math.abs(flV.Position.Y - startPos.Y) <= 5.5
+    end
+    if not isVoidDirClear(startLook) then
+        local foundOpen = false
+        for deg = 45, 315, 45 do
+            local rad = math.rad(deg)
+            local cand = Vector3.new(startLook.X * math.cos(rad) - startLook.Z * math.sin(rad), 0, startLook.X * math.sin(rad) + startLook.Z * math.cos(rad)).Unit
+            if isVoidDirClear(cand) then
+                startLook = cand
+                pcall(function() hrp.CFrame = CFrame.lookAt(startPos, startPos + cand * 10) end)
+                task.wait(0.06)
+                foundOpen = true
+                break
+            end
+        end
+        if not foundOpen then
+            state.statusText = prevStatus
+            return false
+        end
+    end
     local portalPos, portalFwd = nil, startLook
     local vtFxConn = nil
     local vtFxEv = Remotes:FindFirstChild("VoidTearFX")
@@ -8339,7 +8364,7 @@ local function hasAffordableManualUpgrade()
     if (state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats) and stones >= 100000 then
         local lastSup = state.lastMerchantSuppliesAt or 0
         local resetAt = state.merchantSuppliesResetAt or 0
-        if (lastSup == 0) or (resetAt > 0 and nowClk >= resetAt and (nowClk - lastSup) >= 35) or ((nowClk - lastSup) >= 480) then
+        if (lastSup == 0) or (resetAt > 0 and nowClk >= resetAt and (nowClk - lastSup) >= 35) or (resetAt == 0 and (nowClk - lastSup) >= 600) then
             return true
         end
     end
@@ -8665,6 +8690,8 @@ local function checkMerchantForManuals(forceVisit)
     else
         state.statusText = "Merchant checked"
         if visitedMerchant and not boughtSuppliesOrPills then
+            -- Back off Pill-only visits by 12 minutes after a 0-buy trip so we bundle with the next Supplies restock!
+            state.lastMerchantPillResetAt = math.max(state.lastMerchantPillResetAt or 0, os.clock() + 720)
             local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
             if gD then
                 local elM = math.floor((os.clock() - merchantTripT0) * 10) / 10
@@ -12470,6 +12497,7 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
         fireSkillRemote("QiBlast", "PrepareCast", payload)
         local function releaseBlast()
             if isAsync and not state.running then return end
+            if state._skillCdUntil and os.clock() < (state._skillCdUntil["QiBlast"] or 0) then return end
             state.lastSkillUse["QiBlast"] = os.clock()
             local _, _, rNow = getChar()
             local pNow = (isAsync and rNow) and { aimOrigin = rNow.Position, aimDirection = (tPos - rNow.Position).Magnitude > 0.1 and (tPos - rNow.Position).Unit or dir, targetPosition = tPos, targetInstance = targetInst } or payload
@@ -12567,7 +12595,8 @@ local function ensureFloatingSwordForm(wantOriginal)
                         aimOrigin = posF, aimDirection = dirF, targetPosition = posF + dirF * 10, targetInstance = nil,
                     })
                 end)
-                state.lastSkillUse["FloatingSword"] = nowF - 1.2
+                state._fsEndedAt = nowF
+                state.lastSkillUse["FloatingSword"] = nowF
             end
         end
         return true
@@ -12678,11 +12707,25 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             fireSkillRemote("AbsoluteZeroDomain", "Toggle")
         end
     end
+    local weakMobSaveQi = (not bossFight) and (not isPathGrind) and inCombat and targetHum ~= nil and targetRatio < 0.05
     local hasQiEn = (not state._manaGuardActive) and (qiFracNow >= 0.20)
-    if owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() then
+    if weakMobSaveQi and qiFracNow < 0.70 then
+        if lp:GetAttribute("Skill_QiStrengthening_Active") == true and not isSkillBusyAttr() then
+            fireSkillRemote("QiStrengthening", "ToggleForm")
+        end
+        if lp:GetAttribute("Skill_SoulflameDomain_Active") == true and not isSkillBusyAttr() then
+            state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
+            fireSkillRemote("SoulflameDomain", "Toggle")
+        end
+        if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active") == true and not isSkillBusyAttr() then
+            state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
+            fireSkillRemote("AbsoluteZeroDomain", "Toggle")
+        end
+    end
+    if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() then
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
-    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive then
+    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive and (not weakMobSaveQi or qiFracNow >= 0.45) then
         local wantOrigFS = (preferOrigSword == true) or ((not bossFight) and targetRatio < 0.65)
         ensureFloatingSwordForm(wantOrigFS)
         local nowF = os.clock()
@@ -12694,14 +12737,14 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             state._fsEndedAt = nowF
         end
         local fsInfo = meta.byId and meta.byId.FloatingSword
-        local fsCd = math.max(7.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.35)
+        local fsCd = math.max(10.5, (fsInfo and tonumber(fsInfo.cooldown) or 0) + 0.5)
         local fsCdUntil = state._skillCdUntil and state._skillCdUntil["FloatingSword"] or 0
         if not fsActB and nowF >= fsCdUntil and nowF - (state._fsEndedAt or 0) >= fsCd
             and nowF - (state.lastSkillUse["FloatingSword"] or 0) > fsCd then
             castSkillFast("FloatingSword", hrp.Position)
         end
     end
-    if not groundedOk then return end
+    if not groundedOk or weakMobSaveQi then return end
     if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active") ~= true
         and not isSkillBusyAttr() and os.clock() - (state.lastSkillUse["DharmaAvatar"] or 0) > 31 then
         state.lastSkillUse["DharmaAvatar"] = os.clock()
@@ -12908,7 +12951,7 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                     local sp = SMART_SKILL_SPEC[sk.id] or {}
                     local info = meta and meta.byId and meta.byId[sk.id]
                     local awInfo = artsSnap and artsSnap[sk.id]
-                    local isAwakened = (type(awInfo) == "table" and awInfo.awakened == true)
+                    local isAwakened = (type(awInfo) == "table" and awInfo.awakened == true) or (lp:GetAttribute("Awakened_" .. sk.id) == true)
                     local cd = math.max(tonumber(sk.cd) or 0, (info and tonumber(info.cooldown) or 0) + 0.15)
                     local basePwr = sp.pwr or (info and tonumber(info.power) or 1.0)
                     local effAoe = sp.aoe or 0
@@ -12926,7 +12969,7 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                             effAoe = 24
                             effBurst = true
                         elseif sk.id == "QiBlast" then
-                            cd = math.max(cd, 8.2)
+                            cd = math.max(cd, 10.5)
                             basePwr = 2.0
                             effBurst = true
                             effFiller = false
@@ -12936,11 +12979,15 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
                     if maxR <= 0 then maxR = (effAoe > 0) and effAoe or 35 end
                     local skipSoulReap = (sk.id == "SoulReap") and bossFight
                     local skipQiBladeReserve = hasQiBlades and effFiller and qiEnFrac < 0.15
+                    local mobHum = mHrp and mHrp.Parent and mHrp.Parent:FindFirstChildOfClass("Humanoid")
+                    local weakMobLowHp = (not bossFight) and mobHum and myHum and (mobHum.MaxHealth / math.max(1, myHum.MaxHealth)) < 0.05
+                    local skipWeakMobSave = weakMobLowHp and (nearCnt < 3 or qiEnFrac < 0.45 or sk.id ~= "RiftSlash")
                     local skipManaGuard = (state._manaGuardActive == true)
                         and not (sp.heal and hpFrac < 0.65)
                         and not (bossStaggered and (sk.id == "RiftSlash" or sk.id == "HeavenlyThunder"))
                     if not skipSoulReap
                         and not skipQiBladeReserve
+                        and not skipWeakMobSave
                         and not skipManaGuard
                         and not (sp.groundOnly and flying)
                         and dist3D <= maxR
@@ -13048,10 +13095,12 @@ local function stopCombatBuffs()
         state.lastDomainToggleAt = math.max(state.lastDomainToggleAt or 0, os.clock() - 0.6)
         pcall(function() R.RequestSkill:FireServer("AbsoluteZeroDomain", "Toggle") end)
     end
-    if lp:GetAttribute("Skill_FloatingSword_Active") == true then
+    if lp:GetAttribute("Skill_FloatingSword_Active") == true or lp:GetAttribute("SwordManifest") == true then
         local _, _, hrpStop = getChar()
         local posStop = hrpStop and hrpStop.Position or Vector3.zero
         local dirStop = hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0, 0, -1)
+        state._fsWasActive = false
+        state._fsEndedAt = os.clock()
         pcall(function()
             R.RequestSkill:FireServer("FloatingSword", "Cast", {
                 aimOrigin = posStop, aimDirection = dirStop, targetPosition = posStop + dirStop * 10, targetInstance = nil,
@@ -14518,7 +14567,7 @@ local function fightMobs(obj, stopCond, questId)
                                             state._fsEndedAt = now
                                         end
                                         local fsInfoK = state.skillMeta and state.skillMeta.byId and state.skillMeta.byId.FloatingSword
-                                        local fsCdK = math.max(7.5, (fsInfoK and tonumber(fsInfoK.cooldown) or 0) + 0.35)
+                                        local fsCdK = math.max(10.5, (fsInfoK and tonumber(fsInfoK.cooldown) or 0) + 0.5)
                                         local fsCdUntil = state._skillCdUntil and state._skillCdUntil["FloatingSword"] or 0
                                         if not fsActiveNow
                                             and now >= fsCdUntil
@@ -16138,7 +16187,8 @@ local function refineBiSItem(it, hasJadePick, gradeMap, mats, targetCap, minJade
         local okR, r1, _, r2 = unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "Refine", it.uid, blessOn, stoneArg))
         local gDF = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if not okR then
-            if gDF then pcall(gDF, "FORGE", "FORGE_REFINE", { item = tostring(it.name or it.kind or it.uid), before = refBefore, after = curRef, bless = blessOn, jadeUsed = 0, ok = false, status = "Refine err: " .. tostring(r1):sub(1, 36) }) end
+            local errReason = (type(r1) == "table" and (r1.message or r1.reason or r1.error)) or (type(r1) == "string" and r1) or "failed"
+            if gDF then pcall(gDF, "FORGE", "FORGE_REFINE", { item = tostring(it.name or it.kind or it.uid), before = refBefore, after = curRef, bless = blessOn, jadeUsed = 0, ok = false, status = string.format("%s +%d (%s)", tostring(it.kind or it.slot), refBefore, tostring(errReason):sub(1, 28)) }) end
             break
         end
         didRefine = true
@@ -17074,6 +17124,30 @@ local function getForgeMatDeficits(snap)
     local chaosOre = tonumber(mats.PrimordialChaosOre) or 0
     local chaosIngot = tonumber(mats.ChaosIronIngot) or 0
     local deficits = {}
+    local canSmeltChaos = (chaosOre >= 3 and coal >= 1)
+    -- Stop gathering forge crafting mats once all enabled BiS sets are 5/5 Chaos Flawless!
+    if state.autoBiSForge and qR >= 11 and type(s) == "table" and type(s.items) == "table" then
+        local fcModD = ReplicatedStorage:FindFirstChild("Forging") and ReplicatedStorage.Forging:FindFirstChild("ForgeConfig")
+        local okFCD, FCD = pcall(function() return fcModD and require(fcModD) end)
+        local gMapD = (okFCD and type(FCD) == "table") and getForgeGradeMap(FCD) or {}
+        local soulOnD = ReplicatedStorage:GetAttribute("SoulCultivationOn") == true
+        local setCfgD = type(state.bisSetEnabled) == "table" and state.bisSetEnabled or {}
+        local missingBiSSlot = false
+        for _, setKey in ipairs(BIS_SET_ORDER) do
+            if setCfgD[setKey] ~= false and (setKey ~= "Soul" or soulOnD) then
+                for _, slotName in ipairs(BIS_SLOTS) do
+                    if not hasSatisfiedBiSSlot(s.items, setKey, slotName, 6, gMapD, 5) then
+                        missingBiSSlot = true
+                        break
+                    end
+                end
+                if missingBiSSlot then break end
+            end
+        end
+        if not missingBiSSlot then
+            return deficits, mats, canSmeltChaos
+        end
+    end
 
     local function push(id, have, target, prio, source)
         if have < target then
@@ -17105,7 +17179,6 @@ local function getForgeMatDeficits(snap)
         push(oreByTier[tIdx], curIng, 25, 110, "MiningTier" .. tIdx)
     end
     table.sort(deficits, function(a, b) return a.prio > b.prio end)
-    local canSmeltChaos = (chaosOre >= 3 and coal >= 1)
     return deficits, mats, canSmeltChaos
 end
 
@@ -19323,10 +19396,17 @@ local function runSoulCultivationCycle(allowWhenPaused)
                             local gzN = state._activeSoulGaze
                             if gzN and typeof(gzN.pos) == "Vector3" and (not bodyPos or (gzN.pos - bodyPos).Magnitude <= tether) then
                                 local dGz = Vector3.new(hrp.Position.X - gzN.pos.X, 0, hrp.Position.Z - gzN.pos.Z).Magnitude
-                                if dGz > math.max(10, (gzN.radius or 40) - 10) then
+                                local gazeStopR = math.max(10, (gzN.radius or 40) - 8)
+                                if dGz > gazeStopR then
                                     activeStep = true
                                     state.statusText = "Soul Cultivation: Flying to Xuanmu's Gaze..."
-                                    moveSoulToward(gzN.pos + Vector3.new(0, 1.5, 0), true, "echo")
+                                    if dGz <= 60 and trySoulShortSnap(gzN.pos + Vector3.new(0, 2.0, 0), bodyPos, false, 60) then
+                                        if isFlyingNow() then pcall(ensureFlight, false) end
+                                    else
+                                        local wantFlyGz = (dGz > 48)
+                                        local aimYOff = wantFlyGz and 14 or 3.5
+                                        moveSoulToward(gzN.pos + Vector3.new(0, aimYOff, 0), wantFlyGz, "echo")
+                                    end
                                 else
                                     if isFlyingNow() then pcall(ensureFlight, false) end
                                     state.statusText = string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...", tonumber(lp:GetAttribute("SoulEssence")) or 0)

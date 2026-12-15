@@ -484,10 +484,13 @@ state.statusText="Soul Echo: Scanning "..tostring(qSpot.id or "Boss").." Echo...
 qSpot._nearAt=qSpot._nearAt or os.clock()if os.clock()-qSpot._nearAt>=2.8 then qSpot.visited=true end
 end
 elseif soulStage>=5 and hasActiveSoulGaze()then local gzN=state._activeSoulGaze
-if gzN and typeof(gzN.pos)=="Vector3"and(not bodyPos or(gzN.pos-bodyPos).Magnitude<=tether)then local dGz=Vector3.new(hrp.Position.X-gzN.pos.X,0,hrp.Position.Z-gzN.pos.Z).Magnitude
-if dGz>math.max(10,(gzN.radius or 40)-10)then
+if gzN and typeof(gzN.pos)=="Vector3"and(not bodyPos or(gzN.pos-bodyPos).Magnitude<=tether)then local dGz=Vector3.new(hrp.Position.X-gzN.pos.X,0,hrp.Position.Z-gzN.pos.Z).Magnitude local gazeStopR=math.max(10,(gzN.radius or 40)-8)if dGz>gazeStopR then
 activeStep=true
-state.statusText="Soul Cultivation: Flying to Xuanmu's Gaze..."moveSoulToward(gzN.pos+Vector3.new(0,1.5,0),true,"echo")else
+state.statusText="Soul Cultivation: Flying to Xuanmu's Gaze..."if dGz<=60 and trySoulShortSnap(gzN.pos+Vector3.new(0,2.0,0),bodyPos,false,60)then
+if isFlyingNow()then pcall(ensureFlight,false)end
+else local wantFlyGz=(dGz>48)local aimYOff=wantFlyGz and 14 or 3.5
+moveSoulToward(gzN.pos+Vector3.new(0,aimYOff,0),wantFlyGz,"echo")end
+else
 if isFlyingNow()then pcall(ensureFlight,false)end
 state.statusText=string.format("Soul Cultivation: In Xuanmu's Gaze (%d Ess)...",tonumber(lp:GetAttribute("SoulEssence"))or 0)end
 else
