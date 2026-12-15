@@ -26,8 +26,8 @@ markers = [
     "\nlocal function isObjComplete(",
     "\nlocal function runForgeUpgradeCycle(",
     "\nlocal function leaveFallenRiftNow(",
-    "\nlocal function syncReplayDay(",
-    "\nlocal function returnSoulToBodyImpl(",
+    "\nlocal function runSingleBossReplay(",
+    "\nlocal function runSoulBreakthroughStep(",
 ]
 idx = [src.find(m) for m in markers]
 assert all(x != -1 for x in idx) and idx == sorted(idx), f"markers invalid: {idx}"
