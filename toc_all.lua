@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="74e8188"end
+if getgenv then getgenv().__TocBuildVer="1e1c4d9"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -10046,7 +10046,15 @@ end
 if stuckSec>=3.2 then
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false);state._soulDismountAt=nowS end
 soulEscCycle+=1 local angE=(soulEscCycle*1.15)local backD=(blocked and typeof(blocked.Normal)=="Vector3"and Vector3.new(blocked.Normal.X,0,blocked.Normal.Z).Magnitude>0.2)and Vector3.new(blocked.Normal.X,0,blocked.Normal.Z).Unit
-or Vector3.new(math.cos(angE),0,math.sin(angE))local outPt=avoidBodyTouch(hrp.Position,clampToTether(hrp.Position+backD*28))hum.WalkSpeed=math.max(hum.WalkSpeed,46)hum:MoveTo(outPt)hum.Jump=true
+or Vector3.new(math.cos(angE),0,math.sin(angE))local outPt=avoidBodyTouch(hrp.Position,clampToTether(hrp.Position+backD*22))if ncDirect and(not bodyPos or(outPt-bodyPos).Magnitude>=24)and not isInsideSectGateVeil(outPt)then local flPop=rayFloor(outPt+Vector3.new(0,28,0),-54,soulNavEx)local popY=flPop and(flPop.Position.Y+3.6)or(hrp.Position.Y+12)if isYellowSpringsPos(outPt)and popY<525 then popY=528 end
+ local popPos=Vector3.new(outPt.X,popY,outPt.Z)state._soulSnapPhaseUntil=nowS+0.35
+hrp.AssemblyLinearVelocity=Vector3.zero local rotP=hrp.CFrame-hrp.CFrame.Position
+hrp.CFrame=CFrame.new(popPos)*rotP
+soulLastPos=popPos
+soulStillAt=nowS
+return trueDist
+end
+hum.WalkSpeed=math.max(hum.WalkSpeed,46)hum:MoveTo(outPt)hum.Jump=true
 if stuckSec>=4.0 then soulStillAt=nowS end
 return trueDist
 end local needFly=false
@@ -10097,14 +10105,16 @@ end
 end
 setCombatAirAim(nil)hum.WalkSpeed=math.max(hum.WalkSpeed,isGuiding and 34 or(isDevouring and 46 or 44))hum:MoveTo(safeGoal)if blocked or stuck then hum.Jump=true end
 return trueDist
-end local function holdSafeRing(hrpNow,humNow)soulStillAt=os.clock()soulLastPos=hrpNow and hrpNow.Position or soulLastPos local minRing,tgtRad,maxRing=42,60,math.min(tether*0.55,88)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or tgtRad
-if bodyPos and bDist>125 then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end
-moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*96,bodyPos.Y+4,bodyPos.Z+outV.Unit.Z*96),true,"echo")return true
+end local function holdSafeRing(hrpNow,humNow)soulStillAt=os.clock()soulLastPos=hrpNow and hrpNow.Position or soulLastPos local highTether=(soulStage>=5 and tether>=5000)local minRing=highTether and 36 or 42 local tgtRad=highTether and 46 or 60 local maxRing=highTether and math.min(tether*0.85,1800)or math.min(tether*0.55,88)local bDist=bodyPos and(hrpNow.Position-bodyPos).Magnitude or tgtRad
+if bodyPos and bDist>(highTether and(maxRing+60)or 125)then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end local pullR=highTether and math.min(maxRing-80,1500)or 96
+moveSoulToward(Vector3.new(bodyPos.X+outV.Unit.X*pullR,bodyPos.Y+4,bodyPos.Z+outV.Unit.Z*pullR),true,"echo")return true
 end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 if bodyPos and(bDist>maxRing or bDist<minRing)and humNow then local outV=Vector3.new(hrpNow.Position.X-bodyPos.X,0,hrpNow.Position.Z-bodyPos.Z)if outV.Magnitude<0.4 then outV=Vector3.new(1,0,0)end
 humNow.WalkSpeed=math.max(humNow.WalkSpeed,42)humNow:MoveTo(Vector3.new(bodyPos.X+outV.Unit.X*tgtRad,bodyPos.Y,bodyPos.Z+outV.Unit.Z*tgtRad))return true
 end
+if humNow and hrpNow then
+humNow:MoveTo(hrpNow.Position)end
 return false
 end
 if bodyPos and not wantDayEcho then local _,hum0,hrp0=getChar()local stepDist0=56
