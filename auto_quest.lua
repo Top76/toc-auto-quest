@@ -925,7 +925,7 @@ local function isCavePos(v)
 end
 
 local function isYellowSpringsPos(pos)
-    return pos ~= nil and pos.X <= -25100 and pos.Y >= 350
+    return pos ~= nil and pos.X <= -25100
 end
 
 local function isSectBasePos(v)
@@ -5213,8 +5213,9 @@ local function tryShrineFastTravel(dest, stopCond)
     local _, _, hrp = getChar()
     if not hrp or isInsideSectHall(hrp.Position) then return false end
     local inYS = isYellowSpringsPos(hrp.Position)
+    local curInCave = isCavePos(hrp.Position)
     local destInYS = isYellowSpringsPos(dest)
-    if (isInCaveNow() and not inYS) or (isCavePos(dest) and not destInYS) then return false end
+    if (curInCave and not inYS) or (isCavePos(dest) and not destInYS) then return false end
     local crossRealm = (inYS ~= destInYS)
     for _, dg in ipairs(getDangerMobs(nil)) do
         if (dg.pos - hrp.Position).Magnitude <= 140 then
@@ -5226,7 +5227,7 @@ local function tryShrineFastTravel(dest, stopCond)
     local fromShrine, fromDist = nil, math.huge
     local toShrine, toDist = nil, math.huge
     for _, s in ipairs(catalog) do
-        if s.pos and (isYellowSpringsPos(s.pos) == inYS) then
+        if s.pos and (isCavePos(s.pos) == curInCave) and (isYellowSpringsPos(s.pos) == inYS) then
             local sd = (hrp.Position - s.pos).Magnitude
             if sd < fromDist then
                 fromDist = sd
@@ -19336,11 +19337,15 @@ local function findNearestLiveSoulEcho()
     if type(state._soulEchoMap) ~= "table" then return nil end
     local nowE = os.clock()
     local _, _, hrpE = getChar()
+    local projNowE = (lp:GetAttribute("SoulProjected") == true)
+    local curCaveE = hrpE ~= nil and isCavePos(hrpE.Position)
+    local curYSE = hrpE ~= nil and isYellowSpringsPos(hrpE.Position)
     local bestEc, bestD = nil, math.huge
     for eid, ec in pairs(state._soulEchoMap) do
         if not ec or (ec.exp and ec.exp <= nowE) or typeof(ec.pos) ~= "Vector3" then
             state._soulEchoMap[eid] = nil
-        elseif ec.pos.X < 14000 and (not isCavePos(ec.pos) or isYellowSpringsPos(ec.pos)) and not isInsideSectGateVeil(ec.pos) then
+        elseif ec.pos.X < 14000 and (not isCavePos(ec.pos) or isYellowSpringsPos(ec.pos)) and not isInsideSectGateVeil(ec.pos)
+            and ((not projNowE) or (isCavePos(ec.pos) == curCaveE and isYellowSpringsPos(ec.pos) == curYSE)) then
             local d = hrpE and (hrpE.Position - ec.pos).Magnitude or 0
             if d < bestD then bestD = d; bestEc = ec end
         end
@@ -19684,13 +19689,26 @@ local function runSoulCultivationCycle(allowWhenPaused)
             local tether = math.max(120, (tonumber(lp:GetAttribute("SoulStageTether")) or 250) - 22)
             local projStartedAt = os.clock()
             local ferryEnd = projStartedAt + (allowWhenPaused and 90 or (wantDayEcho and 95 or 620))
+            local function sameSoulRealm(pt)
+                if typeof(pt) ~= "Vector3" or not bodyPos then return false end
+                if isCavePos(pt) ~= isCavePos(bodyPos) or isYellowSpringsPos(pt) ~= isYellowSpringsPos(bodyPos) then
+                    return false
+                end
+                if not isCavePos(bodyPos) then
+                    -- Stay strictly inside playable Surface ocean/island bounds (never fly into empty void wall at X=-16962!)
+                    local surfLim = (MAX_SURFACE_RADIUS or 6200)
+                    if math.abs(pt.X) > surfLim or math.abs(pt.Z) > surfLim then return false end
+                end
+                return true
+            end
             local function nextQueuedEchoSpot()
                 local q = state._pendingBossEchoQueue
                 if type(q) ~= "table" then return nil end
                 local nowQ = os.clock()
                 for i = #q, 1, -1 do
                     local it = q[i]
-                    if not it or (it.exp and it.exp <= nowQ) or it.visited or typeof(it.pos) ~= "Vector3" or (bodyPos and (it.pos - bodyPos).Magnitude > tether) then
+                    if not it or (it.exp and it.exp <= nowQ) or it.visited or typeof(it.pos) ~= "Vector3"
+                        or (bodyPos and ((it.pos - bodyPos).Magnitude > tether or not sameSoulRealm(it.pos))) then
                         table.remove(q, i)
                     end
                 end
@@ -20011,7 +20029,10 @@ local function runSoulCultivationCycle(allowWhenPaused)
 
                 local ferry = state._activeFerry
                 local activeStep = false
-                if ferry and (tonumber(ferry.endsAt) or 0) > workspace:GetServerTimeNow() and typeof(ferry.pos) == "Vector3" then
+                local ferryInBounds = ferry and (tonumber(ferry.endsAt) or 0) > workspace:GetServerTimeNow()
+                    and typeof(ferry.pos) == "Vector3" and sameSoulRealm(ferry.pos)
+                    and (not bodyPos or (ferry.pos - bodyPos).Magnitude <= 1400)
+                if ferryInBounds then
                     didAny = true
                     activeStep = true
                     if ferry.phase == "waiting" then
@@ -20058,13 +20079,14 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         end
                     end
                 elseif soulStage >= 2 and state._soulEchoMap then
-                    -- Stage 2+: Claim nearby Boss Echoes within tether!
-                    local bestEc, bestED = nil, tether
+                    -- Stage 2+: Claim nearby Boss Echoes strictly inside the SAME realm & playable bounds!
+                    local maxEchoLim = math.min(tether, 4500)
+                    local bestEc, bestED = nil, maxEchoLim
                     local nowE = os.clock()
                     for eid, ec in pairs(state._soulEchoMap) do
                         if ec.exp and ec.exp <= nowE then
                             state._soulEchoMap[eid] = nil
-                        elseif bodyPos and (ec.pos - bodyPos).Magnitude <= tether and not isInsideSectGateVeil(ec.pos) then
+                        elseif bodyPos and sameSoulRealm(ec.pos) and (ec.pos - bodyPos).Magnitude <= maxEchoLim and not isInsideSectGateVeil(ec.pos) then
                             local dE = (hrp.Position - ec.pos).Magnitude
                             if dE < bestED then bestED = dE; bestEc = ec end
                         end
@@ -21975,7 +21997,9 @@ local function runDaytimeSoulProjBossCycle()
             local okB, bInfo = getBreakthroughInfoCached(6.0)
             local statMode = state.endgameStatMode or "Auto"
             local statLower = (statMode == "Qi" and "qi") or (statMode == "Physique" and "physique") or pickFastestStatToFarm(okB and bInfo or nil)
-            if statLower == "physique" and state._soulPhysProjBlocked == true then
+            local hasAutoTrain = (lp:GetAttribute("AutoTrain") == true or lp:GetAttribute("AutoTrainEnabled") == true or lp:GetAttribute("HasAutoTrain") == true)
+            if statLower == "physique" and (state._soulPhysProjBlocked == true or not hasAutoTrain) then
+                -- SoulProjection.Config.PhysiqueNeedsAutoTrain = true cancels Physique projection after ~5s without AutoTrain; use Qi @ Naihe Bridge (x250M) for projection!
                 statLower = "qi"
             end
             statCap = (statLower == "physique") and "Physique" or "Qi"
@@ -22463,8 +22487,19 @@ local function runDaytimeSoulProjBossCycle()
         pcall(returnSoulToBody, bodyPos)
     end
     local essEnd = tonumber(lp:GetAttribute("SoulEssence")) or essStart
+    local cycSec = math.floor((os.clock() - cycT0) * 10) / 10
+    if exitReason == "unprojected" and cycSec < 15 and activeSpot and activeSpot.statCap == "Physique" then
+        state._soulPhysProjBlocked = true
+        logEv("SOUL_DAY_PROJ_STAT_FALLBACK", {
+            fromStat = "Physique",
+            toStat = "Qi",
+            reason = "unprojected_under_15s",
+            sec = cycSec,
+            status = "Physique unprojected in " .. tostring(cycSec) .. "s; latching fallback to Qi @ Naihe Bridge (x250M)",
+        })
+    end
     logEv("SOUL_DAY_PROJ_END", {
-        sec = math.floor((os.clock() - cycT0) * 10) / 10,
+        sec = cycSec,
         kills = kills,
         echoes = echoes,
         essDelta = math.max(0, essEnd - essStart),
