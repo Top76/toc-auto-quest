@@ -245,7 +245,7 @@ if nowUnlocked then trainExit="upgraded";break end
 end
 if os.clock()-lastCheck>4 then
 lastCheck=os.clock()ensurePillBuff(statCap)end
-if nowT-mountedAt>=0.8 then
+if not state.soulOnlyFocusMode and nowT-mountedAt>=0.8 then
 if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
 if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
 trainExit="rift"break
@@ -262,13 +262,13 @@ lastUrgentChestChk=nowT
 if hasReadyMapChest(true,false,chosen.mult,true)then trainExit="chest";break end
 end
 end
-if os.clock()-lastUpdCheck>18 then
+if not state.soulOnlyFocusMode and os.clock()-lastUpdCheck>18 then
 lastUpdCheck=os.clock()local gEnvM=getgenv and getgenv().__TocEnv local maintFn=(gEnvM and gEnvM.periodicTrainMaint)or periodicTrainMaint
 if maintFn(statCap,chosen.mult)then
 trainExit="maint"break
 end
 end
-if state.autoMendWeapon and state._wearUrgent~=nil then trainExit="wear";break end
+if not state.soulOnlyFocusMode and state.autoMendWeapon and state._wearUrgent~=nil then trainExit="wear";break end
 task.wait(0.04)end
 cleanupStationLoop()emitTrainEnd(trainExit)leaveStation()return true
 end
@@ -437,7 +437,7 @@ end
 if nowT-lastPillT>4 then
 lastPillT=nowT
 ensurePillBuff(statCap)end
-if nowT-mountedAt>=0.8 then
+if not state.soulOnlyFocusMode and nowT-mountedAt>=0.8 then
 if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
 if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
 toolExit="rift"break
@@ -454,7 +454,7 @@ lastUrgentChestChk=nowT
 if hasReadyMapChest(true,false,zoneInfo and zoneInfo.mult or 1,true)then toolExit="chest";break end
 end
 end
-if nowT-lastUpdT>18 then
+if not state.soulOnlyFocusMode and nowT-lastUpdT>18 then
 lastUpdT=nowT
 if periodicTrainMaint(statCap,zoneInfo and zoneInfo.mult or 1)then
 toolExit="maint"break

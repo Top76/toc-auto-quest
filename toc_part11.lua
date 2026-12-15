@@ -599,31 +599,42 @@ local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110
 local GHOST_MARKET_HARD_BLOCKED={BloodBurningPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")local gF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
 if not(amE and gF)then return false end local readyIn=math.max(0,(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)-workspace:GetServerTimeNow())
- local miniOk=os.clock()>=(state._soulMiniBossEchoAt or 0)local targets,hasMajor={},false local FALLBACK_ECHO_POS={AzureDragon=Vector3.new(1002,94,-60),SwordPatriarch=Vector3.new(1000,93,-124),SwordMasterBao=Vector3.new(1236,232,-232),GiftedSwordDisciple=Vector3.new(1001,79,107),BanditBossZheng=Vector3.new(14,115,-203),RogueSectLeader=Vector3.new(-214,103,-334),SpiritWolf=Vector3.new(-1006,66,275),}local function collectTargets(priMap)
-for _,m in ipairs(amE:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=priMap[mid]or 0
-if pri>0 then local mh=m:FindFirstChildOfClass("Humanoid")local mp=(m:FindFirstChild("HumanoidRootPart")and m.HumanoidRootPart.Position)or FALLBACK_ECHO_POS[mid]if mh and mh.Health>0 and mp and mp.X<14000 and not isCavePos(mp)and m:GetAttribute("RootedInWard")~=true then
-table.insert(targets,{mob=m,hum=mh,id=mid,pos=mp,pri=pri})if pri>=2 then hasMajor=true end
+ local miniOk=os.clock()>=(state._soulMiniBossEchoAt or 0)local targets,hasMajor={},false local FALLBACK_ECHO_POS={AzureDragon=Vector3.new(1002,94,-60),SwordPatriarch=Vector3.new(1000,93,-124),SwordMasterBao=Vector3.new(1236,232,-232),GiftedSwordDisciple=Vector3.new(1001,79,107),YanluoKing=Vector3.new(-25420,526,480),WhiteImpermanence=Vector3.new(-25385,526,650),BlackImpermanence=Vector3.new(-25375,526,650),
+BanditBossZheng=Vector3.new(14,115,-203),RogueSectLeader=Vector3.new(-214,103,-334),SpiritWolf=Vector3.new(-1006,66,275),}local YS_ECHO_ANCHOR=Vector3.new(-25351,532,672)local _,_,curEchoHrp=getChar()local curInYS=curEchoHrp~=nil and isYellowSpringsPos(curEchoHrp.Position)local function collectTargets(priMap,allowYS)for _,m in ipairs(amE:GetChildren())do local mid=tostring(m:GetAttribute("MobId")or "")local pri=priMap[mid]or 0
+if pri>0 then local mh=m:FindFirstChildOfClass("Humanoid")local mp=(m:FindFirstChild("HumanoidRootPart")and m.HumanoidRootPart.Position)or FALLBACK_ECHO_POS[mid]local inYS=mp~=nil and isYellowSpringsPos(mp)local zoneOk=allowYS and inYS or(not allowYS and mp~=nil and mp.X<14000 and not isCavePos(mp))if mh and mh.Health>0 and mp and zoneOk and m:GetAttribute("RootedInWard")~=true then
+table.insert(targets,{mob=m,hum=mh,id=mid,pos=mp,pri=pri,inYS=inYS})if pri>=2 then hasMajor=true end
 end
 end
 end
-end local clkH=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour())or 12 local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil local miniWindowOk=(clkH<(hasQR and 16.0 or 13.8))collectTargets({AzureDragon=4,SwordPatriarch=3,SwordMasterBao=2})if miniOk and(hasMajor or(hasQR and miniWindowOk))then
-collectTargets({GiftedSwordDisciple=1})end
+end local clkH=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.getSoulClockHour and getgenv().__TocEnv.getSoulClockHour())or 12 local hasQR=tostring(lp:GetAttribute("SoulTalents")or ""):find("QuickReturn",1,true)~=nil local miniWindowOk=(clkH<(hasQR and 16.0 or 13.8))if curInYS then
+collectTargets({YanluoKing=4},true)if miniOk and(hasMajor or(hasQR and miniWindowOk))then
+collectTargets({WhiteImpermanence=1,BlackImpermanence=1},true)end
+end
+if #targets==0 then
+collectTargets({AzureDragon=4,SwordPatriarch=3,SwordMasterBao=2},false)if miniOk and(hasMajor or(hasQR and miniWindowOk))then
+collectTargets({GiftedSwordDisciple=1},false)end
+end
+if #targets==0 and not curInYS then
+collectTargets({YanluoKing=4},true)if miniOk and(hasMajor or(hasQR and miniWindowOk))then
+collectTargets({WhiteImpermanence=1,BlackImpermanence=1},true)end
+end
 if #targets==0 and hasQR and miniOk and miniWindowOk and readyIn<=40 then
-collectTargets({BanditBossZheng=1,RogueSectLeader=1,SpiritWolf=1})end
+collectTargets({BanditBossZheng=1,RogueSectLeader=1,SpiritWolf=1},false)end
 if #targets==0 then return false end
 table.sort(targets,function(a,b)return a.pri>b.pri end)
  local killed,miniDone,sweepEnd=0,false,os.clock()+105
-state._pendingBossEchoQueue=state._pendingBossEchoQueue or{}local lastKillPos,swordKills=nil,0
+state._pendingBossEchoQueue=state._pendingBossEchoQueue or{}local lastKillPos,swordKills,ysKills=nil,0,0
 for _,t in ipairs(targets)do
 if not state.running or not state.autoQuest or not state.soulOnlyFocusMode or os.clock()>=sweepEnd then break end
 if t.pri==1 and miniDone then continue end
 if t.mob.Parent and t.hum.Health>0 then
-state.statusText="Soul-Only Echo Sweep: "..t.id.."..."local bEnd=math.min(sweepEnd,os.clock()+32)pcall(gF,{mobs={t.id},inCave=false,targetPosition=t.pos,gearSet="Combat",text="Soul Echo Boss: "..t.id,},function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
+state.statusText="Soul-Only Echo Sweep: "..t.id.."..."local bEnd=math.min(sweepEnd,os.clock()+36)pcall(gF,{mobs={t.id},inCave=t.inYS==true,targetPosition=t.pos,gearSet="Combat",text="Soul Echo Boss: "..t.id,},function()return not state.running or not state.autoQuest or not state.soulOnlyFocusMode
 or not t.mob.Parent or t.hum.Health<=0 or os.clock()>=bEnd
 end,nil)if not t.mob.Parent or t.hum.Health<=0 then
 killed+=1 local lpK=(t.mob.Parent and t.mob:FindFirstChild("HumanoidRootPart")and t.mob.HumanoidRootPart.Position)or t.pos
 lastKillPos=lpK
-if t.pri>=2 or t.id=="GiftedSwordDisciple"then swordKills+=1 end
+if t.inYS then ysKills+=1
+elseif t.pri>=2 or t.id=="GiftedSwordDisciple"then swordKills+=1 end
 if t.pri==1 then
 miniDone=true
 state._soulMiniBossEchoAt=os.clock()+185
@@ -631,7 +642,7 @@ end
 table.insert(state._pendingBossEchoQueue,{pos=lpK,id=t.id,exp=os.clock()+540,major=(t.pri>=2)})end
 end
 end
-if killed>0 and lastKillPos then local anchorP=(swordKills>=1)and SECT_HALL_LAND or lastKillPos
+if killed>0 and lastKillPos then local anchorP=(ysKills>=1 and YS_ECHO_ANCHOR)or(swordKills>=1 and SECT_HALL_LAND)or lastKillPos
 state._pendingBossEchoPos={pos=anchorP,exp=os.clock()+540,major=hasMajor}state.lastSoulCultCheck=0
 return true
 end

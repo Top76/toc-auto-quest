@@ -400,7 +400,7 @@ local function findNearestLiveSoulEcho()if type(state._soulEchoMap)~="table"then
 for eid,ec in pairs(state._soulEchoMap)do
 if not ec or(ec.exp and ec.exp<=nowE)or typeof(ec.pos)~="Vector3"then
 state._soulEchoMap[eid]=nil
-elseif ec.pos.X<14000 and not isCavePos(ec.pos)and not isInsideSectGateVeil(ec.pos)then local d=hrpE and(hrpE.Position-ec.pos).Magnitude or 0
+elseif ec.pos.X<14000 and(not isCavePos(ec.pos)or isYellowSpringsPos(ec.pos))and not isInsideSectGateVeil(ec.pos)then local d=hrpE and(hrpE.Position-ec.pos).Magnitude or 0
 if d<bestD then bestD=d;bestEc=ec end
 end
 end
@@ -508,15 +508,20 @@ needMoreEss=needsMoreSoulEssence(soulStage,ess,cap)local clkNowS=getSoulClockHou
  local wantDayEcho=(not nightNow)and needMoreEss and safeDayEchoWin and(liveEcho~=nil)and R.SoulRequest~=nil
 if(wantNightFerry or wantDayEcho or lp:GetAttribute("SoulProjected")==true)and lp:GetAttribute("SoulTrial")==nil
 and(allowWhenPaused or state.soulOnlyFocusMode or not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()))then local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local preProjPos=nil
-if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=readyAt then
-equipBestGearSet("Soul",false)if isInSmithyNow()then
-ensureSmithyState(false)end local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
+if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()>=readyAt then local echoInYS=wantDayEcho and liveEcho and typeof(liveEcho.pos)=="Vector3"and isYellowSpringsPos(liveEcho.pos)equipBestGearSet("Soul",false)if isInSmithyNow()then
+ensureSmithyState(false)end
+if echoInYS then local _,_,ysHrp=getChar()if not ysHrp or not isYellowSpringsPos(ysHrp.Position)then
+ensureYellowSpringsState(true)end
+else local _,_,ysHrp=getChar()if ysHrp and isYellowSpringsPos(ysHrp.Position)then
 ensureYellowSpringsState(false)end
 if isInCaveNow()then
-ensureCaveState(false)end local _,_,openHrp=getChar()if openHrp then local navExChk=buildNavExcludes()if isInsideSectHall(openHrp.Position)then
+ensureCaveState(false)end
+end local _,_,openHrp=getChar()if openHrp then local navExChk=buildNavExcludes()if not echoInYS and isInsideSectHall(openHrp.Position)then
 state.statusText="Soul Cultivation: Leaving Sect Hall..."travelTo(SECT_HALL_LAND,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)_,_,openHrp=getChar()end
 if openHrp then
-if wantDayEcho and liveEcho then local nearAnchor=((liveEcho.pos-SECT_HALL_LAND).Magnitude<12)local maxEchoD=nearAnchor and 40 or math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 600)-80)if(openHrp.Position-liveEcho.pos).Magnitude>maxEchoD or not hasFlightClearance(openHrp.Position,navExChk)then
+if echoInYS then local ysAnchor=Vector3.new(-25351,532,672)if(openHrp.Position-ysAnchor).Magnitude>45 then
+state.statusText="Soul Echo: Moving to Yellow Springs safe anchor..."travelTo(ysAnchor,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)end
+elseif wantDayEcho and liveEcho then local nearAnchor=((liveEcho.pos-SECT_HALL_LAND).Magnitude<12)local maxEchoD=nearAnchor and 40 or math.max(120,(tonumber(lp:GetAttribute("SoulStageTether"))or 600)-80)if(openHrp.Position-liveEcho.pos).Magnitude>maxEchoD or not hasFlightClearance(openHrp.Position,navExChk)then
 state.statusText="Soul Echo: Moving to open Echo anchor..."local tgtEchoA=nearAnchor and SECT_HALL_LAND or(liveEcho.pos+Vector3.new(12,2,12))travelTo(tgtEchoA,function()return not state.running or(not allowWhenPaused and not state.autoQuest)or isInTrialOrBreakthrough()end)end
 else local farFromPlain=(openHrp.Position-SOUL_OPEN_PLAIN).Magnitude>110 local tightWalls=0
 for _,dir4 in ipairs({Vector3.new(9,0,0),Vector3.new(-9,0,0),Vector3.new(0,0,9),Vector3.new(0,0,-9)})do
