@@ -629,7 +629,8 @@ end
 out[setKey]={chaos=done,flawless=flawless6}end
 return out
 end
-local function equipBestGearSet(setKey,force)if(not force and not state.autoSwapGearSet)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return false end local now=os.clock()if not force and state._activeGearSet==setKey and(now-(state._lastGearSwapAt or 0))<12 then
+local function equipBestGearSet(setKey,force)if lp:GetAttribute("SoulProjected")==true then return false end
+if(not force and not state.autoSwapGearSet)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return false end local now=os.clock()if not force and state._activeGearSet==setKey and(now-(state._lastGearSwapAt or 0))<12 then
 return false
 end local snap=state._forgeSnap
 if not snap or(now-(state._forgeSnapAt or 0))>25 then

@@ -446,11 +446,12 @@ end
 return true
 end
 getgenv().__TocCombatReadiness=combatReadiness
-local function fightMobs(obj,stopCond,questId)local pathFocus=obj.pathFocus
-leaveStation()autoOptimizeBloodline("Combat")task.spawn(function()pcall(equipBestRoots,"Combat")pcall(equipBestManual,"Combat")pcall(autoEquipBestRelics,pathFocus and "Insight"or "DropLuck",false)local gEnvG=getgenv and getgenv().__TocEnv
+local function fightMobs(obj,stopCond,questId)local pathFocus=obj.pathFocus local isSoulProjCombat=(lp:GetAttribute("SoulProjected")==true)leaveStation()if not isSoulProjCombat then
+autoOptimizeBloodline("Combat")task.spawn(function()pcall(equipBestRoots,"Combat")pcall(equipBestManual,"Combat")pcall(autoEquipBestRelics,pathFocus and "Insight"or "DropLuck",false)local gEnvG=getgenv and getgenv().__TocEnv
 if gEnvG and gEnvG.equipBestGearSet and not pathFocus then
 pcall(gEnvG.equipBestGearSet,obj.gearSet or "Combat",false)end
-pcall(ensureCombatBuffs,false,nil,pathFocus=="Fist",pathFocus)end)local mobSet={}if obj.mob then mobSet[obj.mob]=true end
+pcall(ensureCombatBuffs,false,nil,pathFocus=="Fist",pathFocus)end)else
+task.spawn(function()pcall(ensureCombatBuffs,false,nil,false,nil)end)end local mobSet={}if obj.mob then mobSet[obj.mob]=true end
 for _,id in ipairs(obj.mobs or{})do mobSet[id] =true end
 for _,id in ipairs(obj.variants or{})do mobSet[id] =true end local wantCave=false
 if obj.inCave~=nil then
@@ -462,7 +463,8 @@ wantCave=true
 elseif isCavePos(toVec3(obj.targetPosition))then
 wantCave=true
 end
-if wantCave and not isInCaveNow()then local targetV=toVec3(obj.targetPosition)local deepShortcutOk=false
+if isSoulProjCombat then
+elseif wantCave and not isInCaveNow()then local targetV=toVec3(obj.targetPosition)local deepShortcutOk=false
 if targetV and targetV.X<-24250 and not isYellowSpringsPos(targetV)and state.autoFastTravel then local gEnvS=getgenv and getgenv().__TocEnv local ysDest=SHRINE_FALLBACK_POS.YellowSprings local warpedYS=false
 if gEnvS and gEnvS.tryVoidTearFastTravel and gEnvS.tryVoidTearFastTravel(ysDest,stopCond)then local _,_,hW=getChar()warpedYS=hW~=nil and isYellowSpringsPos(hW.Position)elseif tryShrineFastTravel(ysDest,stopCond)then local _,_,hW=getChar()warpedYS=hW~=nil and isYellowSpringsPos(hW.Position)elseif trySmartRespawnReturn(ysDest,stopCond)then
 tryShrineFastTravel(ysDest,stopCond)local _,_,hW=getChar()warpedYS=hW~=nil and isYellowSpringsPos(hW.Position)end

@@ -353,8 +353,13 @@ end
 local function returnSoulToBody(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
 if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
  local bPos=findMySoulBodyPos()or bodyPos
-if bPos then local _,hum,hrp=getChar()if hum and hrp then local gEx=buildNavExcludes()local t0=os.clock()local lastP,stillAt,lastRetStuckAt=hrp.Position,t0,0
-while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<12 do
+if bPos then local _,hum,hrp=getChar()if hum and hrp then
+if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpringsState then
+pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
+end
+if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt=hrp.Position,t0,0
+while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
 bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
 if d3<=60 and trySoulShortSnap(bPos,bPos,true,60)then
@@ -419,10 +424,12 @@ if lp:GetAttribute("InFallenRift")==true then return false end local curTrial=to
 if getUnspentSoulTalentPoints()>0 then return true end local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
  local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0 local cap=tonumber(lp:GetAttribute("SoulEssenceCap"))or 2500 local nowSrv=workspace:GetServerTimeNow()local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0 local projReady=(lp:GetAttribute("SoulProjected")==true)or(nowSrv>=readyAt and os.clock()>=(state._soulNightCooldownUntil or 0))if soulStage>=6 and getNextSoulUpgradeBuy(ess)~=nil then return true end
 if cap>0 and ess>=cap and(soulStage==1 or soulStage==3 or soulStage==4 or soulStage==5)then return projReady end local needEss=needsMoreSoulEssence(soulStage,ess,cap)if soulStage>=5 and needEss and hasActiveSoulGaze()then return true end
-if soulStage>=3 and needEss and isSoulDiveSupported()then local diveReadyAt=tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0
+if soulStage>=3 and needEss and lp:GetAttribute("SoulProjected")~=true and isSoulDiveSupported()then local diveReadyAt=tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0
 if nowSrv>=diveReadyAt and os.clock()>=(state._nextSoulDiveAt or 0)then return true end
-end local clkH=getSoulClockHour()local pendE=state._pendingBossEchoPos local hasPendEcho=(pendE~=nil and os.clock()<(pendE.exp or 0)and not isInsideSectGateVeil(pendE.pos))local safeDayEchoWindow=(clkH>=5.0 and clkH<getSafeDayEchoEnd(hasPendEcho and pendE.major))if soulStage>=2 and needEss and projReady and safeDayEchoWindow and(findNearestLiveSoulEcho()~=nil or hasPendEcho)then
+end local clkH=getSoulClockHour()local pendE=state._pendingBossEchoPos local hasPendEcho=(pendE~=nil and os.clock()<(pendE.exp or 0)and not isInsideSectGateVeil(pendE.pos))local safeDayEchoWindow=(clkH>=5.0 and clkH<getSafeDayEchoEnd(hasPendEcho and pendE.major))if not(state.soulOnlyFocusMode and soulStage>=5 and clkH>=5.0 and clkH<18.2)then
+if soulStage>=2 and needEss and projReady and safeDayEchoWindow and(findNearestLiveSoulEcho()~=nil or hasPendEcho)then
 return true
+end
 end
 if not isSoulNightNow()then return false end
 if not needEss then return false end
@@ -779,6 +786,7 @@ gEnv.getSoulClockHour=getSoulClockHour
 gEnv.SOUL_OPEN_PLAIN=SOUL_OPEN_PLAIN
 gEnv.needsMoreSoulEssence=needsMoreSoulEssence
 gEnv.areAllSoulUpgradesMaxed=areAllSoulUpgradesMaxed
+gEnv.getNextSoulUpgradeBuy=getNextSoulUpgradeBuy
 gEnv.isSoulNightWorkReady=isSoulNightWorkReady
 gEnv.runGhostMarketBuyer=runGhostMarketBuyer
 gEnv.runWinterFortuneCycle=runWinterFortuneCycle
@@ -786,5 +794,5 @@ gEnv.runFallenRiftCycle=runFallenRiftCycle
 gEnv.runSoulCultivationCycle=runSoulCultivationCycle
 end
 end
-E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence,E.returnSoulToBody,E.runFallenRiftCycle=findMySoulBodyPos,getNextSoulUpgradeBuy,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,needsMoreSoulEssence,returnSoulToBody,runFallenRiftCycle
-E.runSoulCultivationCycle,E.trySoulShortSnap=runSoulCultivationCycle,trySoulShortSnap
+E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.hasActiveSoulGaze,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence,E.returnSoulToBody=findMySoulBodyPos,getNextSoulUpgradeBuy,hasActiveSoulGaze,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,needsMoreSoulEssence,returnSoulToBody
+E.runFallenRiftCycle,E.runSoulCultivationCycle,E.trySoulShortSnap=runFallenRiftCycle,runSoulCultivationCycle,trySoulShortSnap
