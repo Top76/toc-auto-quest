@@ -370,13 +370,15 @@ if d3<=10.5 and not blocked and vGap<=4.5 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)task.wait(0.1)elseif state.autoFlight and(d3>12 or vGap>4.0 or blocked or stuck or isFlyingNow())then
 if not isFlyingNow()then ensureFlight(true)end
-if isFlyingNow()then local steerPt=bPos+Vector3.new(0,2.2,0)if not ncRet then
+if isFlyingNow()then
+if os.clock()<(state._flightLoopBreakUntil or 0)then local climbP=hrp.Position+Vector3.new(0,22,0)setCombatAirAim(Vector3.new(0,1,0))stepCombatAirSteer(hrp,hum,climbP,4,nil,999)else local steerPt=bPos+Vector3.new(0,2.2,0)if not ncRet then
 if(bPos-SECT_HALL_LAND).Magnitude<35 and hrp.Position.Z<-130 and hrp.Position.Y<185 then
 steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*10,192,hrp.Position.Z+dv.Unit.Z*10)elseif bPos.Y-hrp.Position.Y>6 then
 steerPt=Vector3.new(hrp.Position.X-dv.Unit.X*4,bPos.Y+12,hrp.Position.Z-dv.Unit.Z*4)elseif blocked or stuck then local climbY=math.max(hrp.Position.Y,bPos.Y)+(stuck and 22 or 12)steerPt=Vector3.new(hrp.Position.X+dv.Unit.X*8,climbY,hrp.Position.Z+dv.Unit.Z*8)end
 end
 steerPt=adjustTargetAvoidSectGates(hrp.Position,steerPt,true)local toS=steerPt-hrp.Position
-setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,ncRet and nil or gEx,48)else
+setCombatAirAim(toS.Magnitude>0.3 and toS.Unit or nil)stepCombatAirSteer(hrp,hum,steerPt,4,ncRet and nil or gEx,95)end
+else
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos)if blocked or stuck then hum.Jump=true end
 end
 task.wait(0.05)else
@@ -726,8 +728,15 @@ end
 else local qSpot=(not isSoulNightNow())and nextQueuedEchoSpot()or nil
 if qSpot then
 activeStep=true
-state.statusText="Soul Echo: Scanning "..tostring(qSpot.id or "Boss").." Echo..."local dQ=moveSoulToward(qSpot.pos,true,"echo")if dQ<=180 then
+state.statusText="Soul Echo: Scanning "..tostring(qSpot.id or "Boss").." Echo..."local dQ=(hrp.Position-qSpot.pos).Magnitude
+if dQ<=140 then
+soulStillAt=os.clock()soulLastPos=hrp.Position
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false);state._soulDismountAt=os.clock()end
 qSpot._nearAt=qSpot._nearAt or os.clock()if os.clock()-qSpot._nearAt>=2.8 then qSpot.visited=true end
+else
+dQ=moveSoulToward(qSpot.pos,true,"echo")if dQ<=180 then
+qSpot._nearAt=qSpot._nearAt or os.clock()if os.clock()-qSpot._nearAt>=2.8 then qSpot.visited=true end
+end
 end
 elseif soulStage>=5 and hasActiveSoulGaze()then local gzN=state._activeSoulGaze
 if gzN and typeof(gzN.pos)=="Vector3"and(not bodyPos or(gzN.pos-bodyPos).Magnitude<=tether)then local dGz=Vector3.new(hrp.Position.X-gzN.pos.X,0,hrp.Position.Z-gzN.pos.Z).Magnitude local gazeStopR=math.max(10,(gzN.radius or 40)-8)if dGz>gazeStopR then
@@ -772,5 +781,5 @@ gEnv.runFallenRiftCycle=runFallenRiftCycle
 gEnv.runSoulCultivationCycle=runSoulCultivationCycle
 end
 end
-E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.returnSoulToBody,E.runFallenRiftCycle,E.runSoulCultivationCycle=findMySoulBodyPos,getNextSoulUpgradeBuy,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,returnSoulToBody,runFallenRiftCycle,runSoulCultivationCycle
-E.trySoulShortSnap=trySoulShortSnap
+E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence,E.returnSoulToBody,E.runFallenRiftCycle=findMySoulBodyPos,getNextSoulUpgradeBuy,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,needsMoreSoulEssence,returnSoulToBody,runFallenRiftCycle
+E.runSoulCultivationCycle,E.trySoulShortSnap=runSoulCultivationCycle,trySoulShortSnap

@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="88ac399"end
+if getgenv then getgenv().__TocBuildVer="096b6c5"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -245,7 +245,7 @@ if not ok then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.di
 if gD then pcall(gD,"SYS","REMOTE_ERR",{r=remote.Name,err=tostring(res[2]):sub(1,140)})end
 return false,res[2]end local invSec=os.clock()-tInv0
 if invSec>=1.8 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then pcall(gD,"PERF","REMOTE_SLOW",{r=remote.Name,sec=math.floor(invSec*100)/100,status=string.format("%s took %.2fs",remote.Name,invSec)})end
+if gD then pcall(gD,"PERF","REMOTE_SLOW",{r=remote.Name,remote=remote.Name,sec=math.floor(invSec*100)/100,status=string.format("%s took %.2fs",remote.Name,invSec)})end
 end
 return true,table.unpack(res,2,res.n)end
 local function invalidateBreakthroughCache()state.btCache=nil
