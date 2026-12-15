@@ -1,10 +1,45 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,HttpService,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("HttpService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,checkAndMendGear,checkMerchantForManuals,clearFlightAttrs,ensureBossFilterDefaults,ensureCaveState=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.checkAndMendGear,E.checkMerchantForManuals,E.clearFlightAttrs,E.ensureBossFilterDefaults,E.ensureCaveState
-local ensureFlight,ensurePillBuff,equipBestGearSet,fightMobs,getBiSProgressSummary,getChar,getMobPos,getUnlockedStations,getUpdate1Snapshot,huntOpBossDrops=E.ensureFlight,E.ensurePillBuff,E.equipBestGearSet,E.fightMobs,E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getUnlockedStations,E.getUpdate1Snapshot,E.huntOpBossDrops
-local isActivelyTraining,isBossSelected,isInCaveNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings,lp,runAutoMining,runForgeMatGatherCycle,runForgeUpgradeCycle=E.isActivelyTraining,E.isBossSelected,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings,E.lp,E.runAutoMining,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle
-local runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke,saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3,touchLoopBeat=E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
+local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,checkAndMendGear,checkMerchantForManuals,clearFlightAttrs,diagLog,diagSafeStr=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.checkAndMendGear,E.checkMerchantForManuals,E.clearFlightAttrs,E.diagLog,E.diagSafeStr
+local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,equipBestGearSet,fightMobs,findMySoulBodyPos,getBiSProgressSummary,getChar,getMobPos=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestGearSet,E.fightMobs,E.findMySoulBodyPos,E.getBiSProgressSummary,E.getChar,E.getMobPos
+local getUnlockedStations,getUpdate1Snapshot,huntOpBossDrops,isActivelyTraining,isBossSelected,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation,loadUserSettings=E.getUnlockedStations,E.getUpdate1Snapshot,E.huntOpBossDrops,E.isActivelyTraining,E.isBossSelected,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.loadUserSettings
+local lp,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke=E.lp,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke
+local saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local function runSoulBreakthroughStep(soulStage,cap)local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
+if not(cap>0 and ess>=cap and soulStage<6)then return false end
+if soulStage==1 or soulStage==3 or soulStage==4 or soulStage==5 then local btReadyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
+if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()<btReadyAt then
+state.statusText=string.format("Soul Breakthrough: Settling (%ds)...",math.ceil(btReadyAt-workspace:GetServerTimeNow()))return false
+end
+if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
+if not isActivelyTraining()then local cB,hB,rB=getChar()if cB and hB and rB then
+if isFlyingNow()then pcall(ensureFlight,false)end local toolB=cB:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if toolB then
+if toolB.Parent~=cB then pcall(function()hB:EquipTool(toolB)end)end
+pcall(function()toolB:Activate()end)local wtM=os.clock()while os.clock()-wtM<2.2 and not isActivelyTraining()and state.running do task.wait(0.1)end
+end
+end
+end
+state._activeSoulTrial=nil local trT0=os.clock()local bOk,bRes,bMsg=safeInvoke(R.SoulCultRequest,5.5,"Breakthrough")if bOk and(bRes==true or(type(bRes)=="table"and bRes.ok~=false))then
+state.statusText="Soul Breakthrough: Trial Started!"local wtB=os.clock()while os.clock()-wtB<5 and lp:GetAttribute("SoulTrial")==nil and not state._activeSoulTrial and state.running do
+task.wait(0.15)end local tName=tostring(lp:GetAttribute("SoulTrial")or(state._activeSoulTrial and state._activeSoulTrial.id)or "")if tName=="SeveredCord"then
+state.statusText="Soul Breakthrough: Walking Severed Cord back to body..."local scEnd=os.clock()+88
+while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="SeveredCord"or(state._activeSoulTrial and state._activeSoulTrial.id=="SeveredCord"))and os.clock()<scEnd do
+touchLoopBeat()local bP=(state._activeSoulTrial and typeof(state._activeSoulTrial.body)=="Vector3"and state._activeSoulTrial.body)or findMySoulBodyPos()if bP then
+travelTo(bP,function()return not state.running or(tostring(lp:GetAttribute("SoulTrial")or "")~="SeveredCord"and not state._activeSoulTrial)or os.clock()>=scEnd
+end,true,true)end
+task.wait(0.15)end
+elseif tName=="SoulFurnace"or tName=="TenCourts"then
+state.statusText=(tName=="TenCourts")and "Soul Breakthrough: Facing the Ten Courts..."or "Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+((tName=="TenCourts")and 115 or 65)while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")==tName or(state._activeSoulTrial and state._activeSoulTrial.id==tName))and os.clock()<sfEnd do
+touchLoopBeat()task.wait(0.2)end
+elseif tName=="BeastAwakening"then
+runBeastAwakeningTrial()end local stAfter=tonumber(lp:GetAttribute("SoulStage"))or soulStage
+diagLog("SOUL","SOUL_TRIAL_END",{trial=tName,fromStage=soulStage,toStage=stAfter,ok=stAfter>soulStage,sec=math.floor((os.clock()-trT0)*10)/10,reason=stAfter>soulStage and "ok"or "not_advanced",})return true
+elseif bOk and bRes==false and bMsg then local bMsgS=diagSafeStr(bMsg,48)state.statusText="Soul Breakthrough: "..bMsgS
+diagLog("SOUL","SOUL_TRIAL_END",{trial="invoke",fromStage=soulStage,toStage=soulStage,ok=false,sec=math.floor((os.clock()-trT0)*10)/10,reason=bMsgS})end
+else
+state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",soulStage,soulStage+1)end
+return false
+end
 local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
 state.replayDate=today
 state.replayCounts={}state.replayCooldowns={}end
@@ -33,24 +68,25 @@ end
 local function runSingleBossReplay(bossKey,ignoreMaster)if not isBossReplayReady(bossKey,ignoreMaster)then return false end local gEnv=getgenv and getgenv().__TocEnv
  local fightFn=gEnv and gEnv.fightMobs
 if not fightFn then return false end
-syncReplayDay()if bossKey=="Yanluo"then
+syncReplayDay()local rpT0=os.clock()local function logReplay(okR,reasonR)diagLog("COMBAT","BOSS_REPLAY_END",{boss=tostring(bossKey),ok=okR==true,sec=math.floor((os.clock()-rpT0)*10)/10,count=getReplayCount(bossKey),reason=reasonR or(okR and "ok"or "failed"),})end
+if bossKey=="Yanluo"then
 leaveStation()state.statusText=string.format("Boss Replay: Yanluo (%d/3)",getReplayCount("Yanluo")+1)if not ensureCaveState(true)then
 state.replayCooldowns.Yanluo=os.clock()+30
-return false
+logReplay(false,"cave_fail")return false
 end
 if not travelTo(Vector3.new(-24465,517,56))then
 state.replayCooldowns.Yanluo=os.clock()+30
-return false
+logReplay(false,"travel_fail")return false
 end local w1=workspace:FindFirstChild("World1")local yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")local yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if not yPrompt or not yPrompt.Enabled then
 state.replayCooldowns.Yanluo=os.clock()+45
-return false
+logReplay(false,"no_prompt")return false
 end
 triggerPrompt(yPrompt)local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
 touchLoopBeat()if lp:GetAttribute("InYanluoArena")~=nil then break end
 task.wait(0.2)end
 if lp:GetAttribute("InYanluoArena")==nil then
 state.replayCooldowns.Yanluo=os.clock()+45
-return false
+logReplay(false,"enter_timeout")return false
 end local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local wtMob=os.clock()local bossMob=nil
 while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtMob<20 do
 touchLoopBeat()if am then
@@ -81,21 +117,21 @@ touchLoopBeat()task.wait(0.25)end
 if killed or lp:GetAttribute("InYanluoArena")==nil then
 state.replayCounts.Yanluo=getReplayCount("Yanluo")+1
 state.replayCooldowns.Yanluo=os.clock()+6
-return true
+logReplay(true,"ok")return true
 end
 state.replayCooldowns.Yanluo=os.clock()+30
-return false
+logReplay(false,"fight_timeout")return false
 elseif bossKey=="HeartDemon"then
 leaveStation()state.statusText=string.format("Boss Replay: Tribulation Demon (%d/3)",getReplayCount("HeartDemon")+1)if isInCaveNow()and not ensureCaveState(false)then
 state.replayCooldowns.HeartDemon=os.clock()+30
-return false
+logReplay(false,"cave_exit_fail")return false
 end local w1=workspace:FindFirstChild("World1")local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local npc=tNpcs and(tNpcs:FindFirstChild("MahayanaElder")or tNpcs:GetChildren()[1])local nPos=npc and(npc:IsA("Model")and npc:GetPivot().Position or(npc:IsA("BasePart")and npc.Position))if not npc or not nPos then
 state.replayCooldowns.HeartDemon=os.clock()+60
-return false
+logReplay(false,"no_npc")return false
 end
 if not travelTo(nPos+Vector3.new(0,2,0))then
 state.replayCooldowns.HeartDemon=os.clock()+30
-return false
+logReplay(false,"travel_fail")return false
 end local tribId=npc:GetAttribute("TribulationId")or "Mahayana"local gotDlg,canDemon=false,true local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"then
 gotDlg=true
 if type(payload.tribulationId)=="string"then tribId=payload.tribulationId end
@@ -107,7 +143,7 @@ end
 if dlgConn then dlgConn:Disconnect()end
 if gotDlg and not canDemon then
 state.replayCooldowns.HeartDemon=os.clock()+90
-return false
+logReplay(false,"cannot_face")return false
 end local fhd=R.FaceHeartDemon
 if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
 pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
@@ -115,12 +151,12 @@ touchLoopBeat()if lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakt
 task.wait(0.2)end
 if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then
 state.replayCooldowns.HeartDemon=os.clock()+45
-return false
+logReplay(false,"enter_timeout")return false
 end local wtDone=os.clock()while state.running and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough())and os.clock()-wtDone<150 do
 touchLoopBeat()task.wait(0.3)end
 state.replayCounts.HeartDemon=getReplayCount("HeartDemon")+1
 state.replayCooldowns.HeartDemon=os.clock()+6
-return true
+logReplay(true,"ok")return true
 end
 return false
 end
@@ -518,4 +554,4 @@ end
 end
 for _,attrName in ipairs({"CurrentTrainingStation","TrainingStationState","IsBreakingThrough","InBreakthroughTrial"})do
 table.insert(state.conns,lp:GetAttributeChangedSignal(attrName):Connect(function()pcall(syncAutoPausePills)end))end
-E.runBossReplays=runBossReplays
+E.runBossReplays,E.runSoulBreakthroughStep=runBossReplays,runSoulBreakthroughStep

@@ -18,12 +18,21 @@ pcall(fn)end
 end
 if state._mainThread and state._mainThread~=coroutine.running()then
 pcall(task.cancel,state._mainThread)end
-state.lastLoopBeat=os.clock()state._mainThread=task.spawn(function()local function runLoopMaintenance(withStele)local maintCtx=(state.endgameStatMode=="Physique")and "Physique"or(state.endgameStatMode=="Qi"and "Qi")or(state._lastRootsCtx=="Physique"and "Physique")or "Qi"pcall(claimAllRewards)pcall(autoUpgradeMeridians)if withStele then pcall(maybeMeasureStele)end
-pcall(autoEquipBestTitle,maintCtx)pcall(autoOptimizeBloodline,maintCtx)pcall(autoOptimizeAptitude)pcall(autoOptimizeRoots,false,maintCtx)pcall(checkMerchantForManuals,false)pcall(autoClaimSectFree)pcall(runGhostMarketBuyer,false)pcall(runWinterFortuneCycle,false)pcall(autoCombineMapFragments)pcall(autoRefineMaxedManuals)pcall(autoUpgradePathsAndLaws,false)end
+state.lastLoopBeat=os.clock()pcall(function()local gS0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSampleWatchdog
+if gS0 then gS0(nil)end
+end)state._mainThread=task.spawn(function()local function runLoopMaintenance(withStele)local mT0=os.clock()local slowName,slowSec=nil,0 local function runStep(nm,fn,a1,a2)local sT=os.clock()pcall(fn,a1,a2)local dt=os.clock()-sT
+if dt>slowSec then slowSec=dt;slowName=nm end
+end local maintCtx=(state.endgameStatMode=="Physique")and "Physique"or(state.endgameStatMode=="Qi"and "Qi")or(state._lastRootsCtx=="Physique"and "Physique")or "Qi"runStep("claimAllRewards",claimAllRewards)runStep("autoUpgradeMeridians",autoUpgradeMeridians)if withStele then runStep("maybeMeasureStele",maybeMeasureStele)end
+runStep("autoEquipBestTitle",autoEquipBestTitle,maintCtx)runStep("autoOptimizeBloodline",autoOptimizeBloodline,maintCtx)runStep("autoOptimizeAptitude",autoOptimizeAptitude)runStep("autoOptimizeRoots",autoOptimizeRoots,false,maintCtx)runStep("checkMerchantForManuals",checkMerchantForManuals,false)runStep("autoClaimSectFree",autoClaimSectFree)runStep("runGhostMarketBuyer",runGhostMarketBuyer,false)
+runStep("runWinterFortuneCycle",runWinterFortuneCycle,false)runStep("autoCombineMapFragments",autoCombineMapFragments)runStep("autoRefineMaxedManuals",autoRefineMaxedManuals)runStep("autoUpgradePathsAndLaws",autoUpgradePathsAndLaws,false)local mTot=os.clock()-mT0
+if mTot>1.5 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SYS","MAINT_SLOW",{sec=math.floor(mTot*100)/100,task=tostring(slowName or "unknown"),taskSec=math.floor(slowSec*100)/100,})end
+end
+end
 if state.autoQuest and not state.soulOnlyFocusMode and lp:GetAttribute("InFallenRift")~=true and not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())then
 runLoopMaintenance(false)end
-while state.running and state.loopGen==myGen do
-touchLoopBeat()if state._manualU1Task then
+while state.running and state.loopGen==myGen do local loopTick0=os.clock()touchLoopBeat()if state._manualU1Task then
 task.wait(0.3)elseif not state.autoQuest then
 state.statusText="Paused"task.wait(0.4)elseif isInSectBaseNow()then
 pcall(ensureSectBaseExit,function()return not state.running or not state.autoQuest end)task.wait(0.3)elseif state.soulOnlyFocusMode then
@@ -52,7 +61,10 @@ end
 elseif state.bossRecovery then local ok,err=pcall(recoverForBoss,state.bossRecovery)if not ok then
 state.statusText="Boss training error: "..tostring(err)task.wait(5)end
 else
-pcall(rescueIfUnderground,nil)local gateGrindActive=state.autoPathLaw and(state._needLooseGate or state._needUndyingGate)local urgentBoss=state.autoBossHunt and not isInTrialOrBreakthrough()and hasReadyOpBossHunt(true,gateGrindActive)local urgentChest=state.autoChests and not gateGrindActive and not isInTrialOrBreakthrough()and hasReadyMapChest(true,false,nil,true)pcall(checkAndMendGear)pcall(tryUseBossSummonTickets)
+pcall(rescueIfUnderground,nil)local gateGrindActive=state.autoPathLaw and(state._needLooseGate or state._needUndyingGate)local urgentBoss=state.autoBossHunt and not isInTrialOrBreakthrough()and hasReadyOpBossHunt(true,gateGrindActive)local urgentChest=state.autoChests and not gateGrindActive and not isInTrialOrBreakthrough()and hasReadyMapChest(true,false,nil,true)pcall(checkAndMendGear)pcall(tryUseBossSummonTickets)do
+ local gLm=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordMainLoopMs
+if gLm then pcall(gLm,(os.clock()-loopTick0)*1000)end
+end
 if state.autoFallenRift and not state.bossRecovery and not isInTrialOrBreakthrough()and isFallenRiftOpenNow()then
 pcall(runFallenRiftCycle,false)end
 if state.autoGhostMarket and not state.bossRecovery and not isInTrialOrBreakthrough()and workspace:GetAttribute("GhostMarketOpen")==true and os.clock()-(state.lastGhostMarketCheck or 0)>=90 then
@@ -146,8 +158,8 @@ end))end)state._watchdogThread=task.spawn(function()local lastAntiAfk=os.clock()
 while state.running do
 pcall(syncAutoPausePills)if os.clock()-lastDiagSample>=1.0 then
 lastDiagSample=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSampleWatchdog
-if gD then local wT0=os.clock()pcall(gD,state._lastWatchdogMs)state._lastWatchdogMs=math.floor((os.clock()-wT0)*10000)/10
-end
+if gD then
+pcall(gD,nil)end
 end
 if state.autoQuest and os.clock()-lastAntiAfk>=75 then
 lastAntiAfk=os.clock()task.spawn(sendAntiAfkPulse)end

@@ -1,8 +1,154 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local R,Remotes,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureCaveState,firePillPause,getBreakthroughInfoCached,getChar,getDangerMobs=E.R,E.Remotes,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureCaveState,E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getDangerMobs
-local getSelectedPill,invalidateBreakthroughCache,isActivelyTraining,isCavePos,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation,lp,pillMatchesStat=E.getSelectedPill,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isCavePos,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pillMatchesStat
-local rayCollidable,rayFloor,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.rayCollidable,E.rayFloor,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local MANUAL_BUY_PRIORITY,R,Remotes,buildNavExcludes,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,equipBestManual,firePillPause=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.firePillPause
+local getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation
+local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
+local function checkMerchantForManuals(forceVisit)if lp:GetAttribute("InFallenRift")==true then return false end
+if(not state.autoManuals and not state.autoBuySupplies and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats)or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
+if stones<20000 then return end local function getMp()
+ local sh=workspace.World1:FindFirstChild("Shops")local pv=sh and sh:FindFirstChild("PillPavilion")return pv and pv.Counter:FindFirstChild("MerchantPrompt")end local mp=getMp()
+ local _,_,hrp=getChar()if not hrp then return end local mpPos=(mp and mp.Parent and mp.Parent.Position)or Vector3.new(-1110,158,672)
+ local near=(hrp.Position-mpPos).Magnitude<=7.5 and math.abs(hrp.Position.Y-mpPos.Y)<=5 local nowM=os.clock()local wantForgeVisit=(state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=50000
+and nowM>=(state.merchantSuppliesResetAt or 0)and(nowM-(state.lastMerchantSuppliesAt or 0)>=90)local wantPillVisit=state.autoPills
+and stones>=500000
+and nowM>=(state.lastMerchantPillResetAt or 0)and(nowM-(state.lastMerchantCheck or 0)>=180)if not near and not forceVisit and not hasAffordableManualUpgrade()and not wantForgeVisit and not wantPillVisit then
+return
+end local visitedMerchant=not near local merchantTripT0=os.clock()if not near then local prevMerchantStatus=state.statusText
+state.statusText="Visiting Merchant for OP Manuals/Pills..."local wallEx,groundEx=buildNavExcludes()local function computeStandPos()local prefDir=(mp and mp.Parent and mp.Parent:IsA("BasePart"))and mp.Parent.CFrame.LookVector or Vector3.new(0,0,-1)return pickClearApproachPos(mpPos,4.5,wallEx,groundEx,prefDir)end local standPos=computeStandPos()if not travelTo(standPos)then
+state.statusText=prevMerchantStatus
+return
+end
+mp=getMp()if mp and mp.Parent then
+mpPos=mp.Parent.Position
+standPos=computeStandPos()end local _,hmM,hrpM=getChar()if isFlightBusyOrResidual(hmM,hrpM)then
+ensureFlight(false)_,hmM,hrpM=getChar()end
+if hrpM and((hrpM.Position-mpPos).Magnitude>8 or math.abs(hrpM.Position.Y-standPos.Y)>5)then
+if(hrpM.Position-standPos).Magnitude>14 then
+travelTo(standPos)_,hmM,hrpM=getChar()elseif hmM then local stW=os.clock()while state.running and hrpM and hrpM.Parent and hmM and hmM.Parent
+and(hrpM.Position-mpPos).Magnitude>7.5 and os.clock()-stW<1.8 do
+hmM:MoveTo(standPos)task.wait(0.05)end
+if hrpM and hrpM.Parent and hmM and hmM.Parent then hmM:MoveTo(hrpM.Position)end
+end
+end
+end
+if not mp or not mp.Parent then return end local merchantWorkT0=os.clock()
+ local merchantTravelSec=visitedMerchant and(merchantWorkT0-merchantTripT0)or 0
+state.lastMerchantCheck=os.clock()state.lastMerchantStonesSnap=stones local ok,okSrv,rMsg,rData=safeInvoke(R.MerchantRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not ok or not okSrv or type(data)~="table"then
+state.lastMerchantCheck=os.clock()-165
+return
+end local minMissing=math.huge local boughtAny=false local boughtSuppliesOrPills=false local bestMissingOffer=nil
+state.lastBuyManualDebug=nil local okMS,msSnap=safeInvoke(R.GetManualState,5.5)local validMs=okMS and type(msSnap)=="table"and type(msSnap.ownedManuals)=="table"if type(data.manuals)=="table"then local byId={}local prioritySet={}for _,mid in ipairs(MANUAL_BUY_PRIORITY)do prioritySet[mid] =true end
+for _,offer in ipairs(data.manuals.offers or{})do
+byId[offer.id]=offer local wantThis=(validMs and needsManualUpgrade(offer.id,msSnap))or(not validMs and not offer.owned and(prioritySet[offer.id]or(tonumber(offer.physiqueMultiplier)or 1)>=1.8 or(tonumber(offer.qiMultiplier)or 1)>=1.8))if wantThis then local p=tonumber(offer.price)or math.huge
+if p<minMissing and p>stones then
+minMissing=p
+bestMissingOffer={id=offer.id,name=tostring(offer.displayName or offer.id),price=p}end
+end
+end
+for _,mid in ipairs(MANUAL_BUY_PRIORITY)do local offer=byId[mid]local wantBuy=offer and not offer.owned and(not validMs or needsManualUpgrade(mid,msSnap))if wantBuy then local price=tonumber(offer.price)or math.huge
+if price<=stones then
+task.wait(0.7)local bOk,sOk,bMsg
+for tryBuy =1,3 do
+bOk,sOk,bMsg=safeInvoke(R.MerchantRequest,5.5,"BuyManual",offer.id,1)if bOk and sOk then break end
+if not tostring(bMsg):lower():find("slow")then break end
+task.wait(0.9)end
+if bOk and sOk then
+stones-=price
+boughtAny=true
+offer.owned=true
+if validMs then msSnap.ownedManuals[mid]=true end
+state.statusText="Bought OP Manual: "..tostring(offer.displayName or offer.id)task.wait(0.7)else
+state.lastBuyManualDebug={id=offer.id,ok=bOk,srv=sOk,msg=tostring(bMsg)}end
+elseif price<minMissing then
+minMissing=price
+bestMissingOffer={id=offer.id,name=tostring(offer.displayName or offer.id),price=price}end
+end
+end
+end local manualEndsIn=(type(data.manuals)=="table"and tonumber(data.manuals.endsIn))or 900
+state.lastMerchantManualResetAt=os.clock()+math.max(15,manualEndsIn)+3
+state.lastMerchantMinMissingCost=minMissing
+state.merchantTargetOffer=bestMissingOffer
+state.lastMerchantSnapshot=data.manuals and data.manuals.offers local pillOffersRaw=type(data.pills)=="table"and data.pills.offers or{}local pillEndsIn=(type(data.pills)=="table"and tonumber(data.pills.endsIn))or 300
+state.lastMerchantPillResetAt=os.clock()+math.max(30,pillEndsIn)+3 local sawTopPill=false
+for _,offer in ipairs(pillOffersRaw)do local oid=tostring(offer.id or "")if(oid=="FortunePill"or oid=="MysticPill")and(tonumber(offer.left)or 0)>0 then
+sawTopPill=true
+break
+end
+end
+state.lastMerchantSawTopPill=sawTopPill
+if state.autoPills and type(data.pills)=="table"and stones>40000 then local pillOffers={}for _,offer in ipairs(pillOffersRaw)do
+table.insert(pillOffers,offer)end
+table.sort(pillOffers,function(a,b)return(tonumber(a.multiplier)or 1)>(tonumber(b.multiplier)or 1)end)
+ local missingTargetManual=false
+if validMs then
+for _,mid in ipairs(MANUAL_BUY_PRIORITY)do
+if mid~="ironBody"and needsManualUpgrade(mid,msSnap)then
+missingTargetManual=true
+break
+end
+end
+end local saveGoal=(minMissing<math.huge)and minMissing or 0 local savingForManual=(minMissing<1e9)or(missingTargetManual and stones<50000000)for _,offer in ipairs(pillOffers)do local mult=tonumber(offer.multiplier)or 1 local owned=tonumber(offer.owned)or 0 local left=tonumber(offer.left)or 0 local price=tonumber(offer.price)or math.huge local isWeakPill=mult<=1.5 local maxWant=(stones>=5000000 and mult>=2.0)and 8 or(savingForManual and 2 or 4)
+if owned<maxWant and left>0 and not(isWeakPill and(price>20000 or savingForManual or stones>=300000))then local allowBuy=false
+if not savingForManual then
+allowBuy=(price*2<=stones)elseif stones>=saveGoal+price then
+allowBuy=true
+elseif mult>=2.0 and owned<2 and price<=stones*0.08 and stones>=150000 then
+allowBuy=true
+end
+if allowBuy then local qty=math.min(maxWant-owned,left,math.floor(stones/math.max(price,1)))if qty>0 and not(savingForManual and saveGoal>0 and(stones-price*qty)<saveGoal and price*qty>stones*0.12)then
+task.wait(0.75)safeInvoke(R.MerchantRequest,5.5,"BuyPill",offer.id,qty)stones-=price*qty
+task.wait(0.3)end
+end
+end
+end
+end
+if type(data.supplies)=="table"then
+state.lastMerchantSuppliesAt=os.clock()local rst=tonumber(data.supplies.endsIn or data.supplies.resetIn or data.supplies.restockIn or data.supplies.nextResetIn)if rst and rst>10 then
+state.merchantSuppliesResetAt=os.clock()+rst+3
+end
+end
+if(state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and type(data.supplies)=="table"and stones>=50000 then local buyAllSupplies=(state.autoBuySupplies==true)local wantForgeMats={SpiritSilk={prio=100,cap=9999},RefinedTemperingStone={prio=98,cap=9999},TemperingStone={prio=95,cap=9999},ImmortalMarrow={prio=92,cap=9999},PrimordialChaosOre={prio=90,cap=9999},DragonScale={prio=85,cap=9999},
+SpiritWood={prio=80,cap=150},SpiritCoal={prio=75,cap=300},BeastHide={prio=65,cap=200},}local function getMatKey(offer)local rawId=tostring(offer.id or "")local stripped=rawId:gsub("^mat:","")if type(offer.material)=="string"and offer.material~=""then return offer.material end
+return stripped
+end local supOffers={}for _,offer in ipairs(data.supplies.offers or{})do
+if type(offer)=="table"and offer.id then local cfg=wantForgeMats[getMatKey(offer)]if buyAllSupplies then
+table.insert(supOffers,{offer=offer,cfg={prio=cfg and cfg.prio or 60,cap=9999999}})elseif cfg then
+table.insert(supOffers,{offer=offer,cfg=cfg})end
+end
+end
+table.sort(supOffers,function(a,b)return a.cfg.prio>b.cfg.prio end)for _,entry in ipairs(supOffers)do
+ local offer,cfg=entry.offer,entry.cfg local left=tonumber(offer.left)or 0 local ownedM=tonumber(offer.owned)or 0 local price=tonumber(offer.price)or math.huge local curOk=(offer.currency==nil)or(type(offer.currency)=="string"and(offer.currency==""or offer.currency=="SpiritStones"or offer.currency=="Stones"))local needQty=buyAllSupplies and left or math.max(0,cfg.cap-ownedM)if left>0 and needQty>0 and curOk and price>0 and price<=stones then
+ local maxBudget=buyAllSupplies and(stones*0.85)or(stones*0.35)local qty=math.min(left,needQty,math.floor(maxBudget/math.max(price,1)))if qty>0 then
+task.wait(0.6)local bOk,sOk,bMsg
+for _ =1,3 do
+bOk,sOk,bMsg=safeInvoke(R.MerchantRequest,5.5,"BuyToken",offer.id,qty)if bOk and sOk then break end
+if not tostring(bMsg or ""):lower():find("slow")then break end
+task.wait(0.85)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if bOk and sOk then
+stones-=price*qty
+boughtSuppliesOrPills=true
+state.statusText=string.format("Supplies Bought %dx %s",qty,tostring(offer.displayName or offer.name or offer.id))if gD then pcall(gD,"ECON","SHOP_BUY",{shop="Supplies",id=tostring(offer.id),qty=qty,price=price*qty,cur="SpiritStones",status=state.statusText})end
+task.wait(0.3)elseif gD then
+pcall(gD,"ECON","SHOP_FAIL",{shop="Supplies",id=tostring(offer.id),qty=qty,msg=tostring(bMsg),status="Supplies FAIL "..tostring(offer.id)..": "..tostring(bMsg):sub(1,30)})end
+end
+end
+end
+end
+if visitedMerchant then local gDT=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDT then local mNow=os.clock()local mTot=math.floor((mNow-merchantTripT0)*10)/10 local mTrv=math.floor(merchantTravelSec*10)/10 local mWrk=math.floor(math.max(0,mNow-merchantWorkT0)*10)/10
+pcall(gDT,"PERF","TRIP_END",{where="Merchant",travelSec=mTrv,workSec=mWrk,sec=mTot,didWork=(boughtAny or boughtSuppliesOrPills)==true})end
+end
+if boughtAny then
+state._manualNeedTopAt=0
+equipBestManual((state.endgameStatMode=="Physique")and "Physique"or "Qi",true)else
+state.statusText="Merchant checked"if visitedMerchant and not boughtSuppliesOrPills then
+state.lastMerchantPillResetAt=math.max(state.lastMerchantPillResetAt or 0,os.clock()+720)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then local elM=math.floor((os.clock()-merchantTripT0)*10)/10
+pcall(gD,"PERF","WASTED_TRIP",{where="Merchant",sec=elM,status=string.format("Merchant trip (%.1fs): 0 bought",elM)})end
+end
+end
+end
 local TrialRunService=game:GetService("RunService")table.insert(state.conns,R.BreakthroughTrial.OnClientEvent:Connect(function(kind,data)if kind=="Result"or kind=="End"or kind=="Cancel"then
 state.circuitTrialActive=false
 state.circuitToken=nil
@@ -800,7 +946,7 @@ elseif pathType=="Physique"and(entry.percent or 0)>=1 and tostring(entry.nextRea
 state._needUndyingGate=true
 end
 return false
-end local t=os.clock()local sawStarted=false
+end local btT0=os.clock()local t=os.clock()local sawStarted=false
 while os.clock()-t<240 and state.running do
 touchLoopBeat()local active=isInTrialOrBreakthrough()if active then sawStarted=true end local curRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(pathType.."Realm")and lp.Stats[pathType.."Realm"].Value or 0
 if curRealm>prevRealm and not active then
@@ -813,201 +959,7 @@ task.wait(0.25)end
 if state.activeTrial then
 state.activeTrial.active=false
 setTrialBlock(state.activeTrial,false)end
-clearTrialFlightAttrs()task.wait(1.0)local newRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(pathType.."Realm")and lp.Stats[pathType.."Realm"].Value or 0
-return newRealm>prevRealm
+clearTrialFlightAttrs()task.wait(1.0)local newRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(pathType.."Realm")and lp.Stats[pathType.."Realm"].Value or 0 local btOk=newRealm>prevRealm
+diagLog("PROG","BREAKTHROUGH",{target=tostring(pathType),fromLv=prevRealm,toLv=newRealm,ok=btOk,sec=math.floor((os.clock()-btT0)*10)/10,reason=btOk and "ok"or(sawStarted and "trial_failed"or "no_start"),})return btOk
 end
-local function isReqUnlocked(curR,curS,curV,reqR,reqS,reqV)reqR=tonumber(reqR)or 0
-if curR>reqR then return true end
-if curR<reqR then return false end
-reqS=tonumber(reqS)if reqS then return curS>=reqS end
-reqV=tonumber(reqV)or 0
-return reqV<=0 or curV>=reqV
-end
-local function hasTrainingTool(toolName)local c=lp.Character
-return(lp.Backpack and lp.Backpack:FindFirstChild(toolName)~=nil)or(c and c:FindFirstChild(toolName)~=nil)end
-local function buildZoneRayExcludes()local _,groundEx=buildNavExcludes()local mapTerrain=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Terrain")if mapTerrain and mapTerrain:FindFirstChild("Foliages")then
-table.insert(groundEx,mapTerrain.Foliages)end
-return groundEx
-end
-local function findQiAreaPart(areaName)if not areaName then return nil end local w1=workspace:FindFirstChild("World1")if not w1 then return nil end
-for _,folderName in ipairs({"QiAreas","PhysiqueAreas"})do local qa=w1:FindFirstChild(folderName)if qa then local exact=qa:FindFirstChild(areaName)if exact and exact:IsA("BasePart")then return exact end
-for _,ch in ipairs(qa:GetChildren())do
-if ch:IsA("BasePart")and(ch.Name==areaName or ch:GetAttribute("FollowsPlaced")==areaName)then
-return ch
-end
-end
-end
-end
-return nil
-end
-local function rayZoneSurface(wx,topY,botY,wz,baseEx)local rp=RaycastParams.new()rp.FilterType=Enum.RaycastFilterType.Exclude
-rp.IgnoreWater=false local ex=baseEx and{table.unpack(baseEx)}or buildZoneRayExcludes()local dir=Vector3.new(0,botY-topY,0)local origin=Vector3.new(wx,topY,wz)for _ =1,10 do
-rp.FilterDescendantsInstances=ex local hit=workspace:Raycast(origin,dir,rp)if not hit then break end local inst=hit.Instance local nm=inst.Name local lowFull=inst:GetFullName():lower()local isClutter=nm=="LocalWaterRunningSupport"or nm=="LocalAirWalkSupport"or lowFull:find("lily",1,true)~=nil or lowFull:find("flower",1,true)~=nil
-or lowFull:find("foliage",1,true)~=nil or lowFull:find("spruce",1,true)~=nil
-if not isClutter and(hit.Material==Enum.Material.Water or inst.CanCollide)then
-return hit,ex
-end
-table.insert(ex,inst)end
-return nil,ex
-end
-local function isOpenSkyStandable(worldPos)if not worldPos then return false end local groundEx=buildZoneRayExcludes()
- local inCave=isCavePos(worldPos)if inCave then
-if rayCollidable(worldPos+Vector3.new(0,1.8,0),Vector3.new(0,6.2,0),groundEx)~=nil then
-return false
-end local fl=rayFloor(worldPos+Vector3.new(0,4,0),-18,groundEx)return fl~=nil and fl.Position.Y>=475
-end
-if rayCollidable(worldPos+Vector3.new(0,2.2,0),Vector3.new(0,260,0),groundEx)~=nil then
-return false
-end local fl=rayFloor(worldPos+Vector3.new(0,4,0),-18,groundEx)if fl then return true end
-return math.abs(worldPos.Y-SEA_Y)<=6
-end
-local function isPointInsideZone(worldPos,zoneInfo,margin)if not worldPos or not zoneInfo then return false end
-margin=margin or 0
-if zoneInfo.isRing and zoneInfo.ringCenter then local rc=zoneInfo.ringCenter local d=Vector2.new(worldPos.X-rc.X,worldPos.Z-rc.Z).Magnitude local rIn=(zoneInfo.ringInner or 6000)+margin local rOut=math.min((zoneInfo.ringOuter or 7000)-margin,6940)return d>=rIn and d<=rOut and math.abs(worldPos.Y-SEA_Y)<=45
-end local part=findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)if part then local rel=part.CFrame:PointToObjectSpace(worldPos)local h=part.Size*0.5
-return math.abs(rel.X)<=math.max(1,h.X-margin)and math.abs(rel.Y)<=math.max(1,h.Y-margin)and math.abs(rel.Z)<=math.max(1,h.Z-margin)end
-if zoneInfo.centerPos and zoneInfo.zoneSize then local c,h=zoneInfo.centerPos,zoneInfo.zoneSize*0.5
-return math.abs(worldPos.X-c.X)<=math.max(1,h.X-margin)and math.abs(worldPos.Y-c.Y)<=math.max(1,h.Y-margin)and math.abs(worldPos.Z-c.Z)<=math.max(1,h.Z-margin)end
-return false
-end
-local function isCurrentlyInTargetZone(pos,zoneInfo,statCap)if not pos or not zoneInfo then return false end
-if not isOpenSkyStandable(pos)then return false end local isPhy=(statCap=="Physique")
- local multAttr=isPhy and "CurrentPhysiqueAreaMultiplier"or "CurrentQiAreaMultiplier"local nameAttr=isPhy and "CurrentPhysiqueAreaName"or "CurrentQiAreaName"local activeMult=tonumber(lp:GetAttribute(multAttr))or 1 local activeName=lp:GetAttribute(nameAttr)local targetName=zoneInfo.areaName or zoneInfo.stationType
-if zoneInfo.mult and zoneInfo.mult>1 and activeMult>=zoneInfo.mult
-and(not targetName or not activeName or activeName==targetName)then
-return true
-end
-return isPointInsideZone(pos,zoneInfo,4)end
-local function resolveZoneStandPos(zoneInfo,refPos,avoidPosList)if not zoneInfo then return refPos end local function notAvoided(p)if not avoidPosList or #avoidPosList==0 then return true end
-for _,ap in ipairs(avoidPosList)do
-if Vector2.new(p.X-ap.X,p.Z-ap.Z).Magnitude<26 then
-return false
-end
-end
-return true
-end
-if zoneInfo.isRing and zoneInfo.ringCenter then local rc=zoneInfo.ringCenter local rIn=tonumber(zoneInfo.ringInner)or 6000 local rOut=math.min(tonumber(zoneInfo.ringOuter)or 7000,6940)local flat=refPos and Vector3.new(refPos.X-rc.X,0,refPos.Z-rc.Z)or Vector3.new(1,0,0)local d=flat.Magnitude local dir=d>1 and flat.Unit or Vector3.new(1,0,0)if refPos and d>=rIn+40 and d<=rOut-40 and isOpenSkyStandable(refPos)and notAvoided(refPos)then
-return Vector3.new(refPos.X,SEA_Y+2,refPos.Z)end local rTarget
-if d<rIn+40 then
-rTarget=math.min(rOut-120,rIn+220)else
-rTarget=math.max(rIn+120,rOut-220)end
-if avoidPosList and #avoidPosList>0 then local aAng=(#avoidPosList*0.55)local cs,sn=math.cos(aAng),math.sin(aAng)dir=Vector3.new(dir.X*cs-dir.Z*sn,0,dir.X*sn+dir.Z*cs).Unit
-end
-return Vector3.new(rc.X,SEA_Y+2,rc.Z)+dir*rTarget
-end
-if refPos and isPointInsideZone(refPos,zoneInfo,6)and isOpenSkyStandable(refPos)and notAvoided(refPos)then
-return refPos
-end local part=findQiAreaPart(zoneInfo.areaName or zoneInfo.stationType)if part then local h=part.Size*0.5 local groundEx=buildZoneRayExcludes()local dangers=getDangerMobs(nil)local inCavePart=isCavePos(part.Position)local ceilLim=inCavePart and 6.5 or 240 local margin=math.min(10,h.X*0.22,h.Z*0.22)local spanX,spanZ=math.max(4,h.X-margin),math.max(4,h.Z-margin)local stepX,stepZ=math.max(10,spanX/4),math.max(10,spanZ/4)
- local topY=inCavePart and(part.Position.Y+math.min(h.Y,22))or math.max(part.Position.Y+h.Y+140,520)local botY=part.Position.Y-h.Y-25 local bestPos,bestScore=nil,-math.huge local bestLoosePos,bestLooseScore=nil,-math.huge local skyOffsets={Vector3.zero,Vector3.new(7,0,0),Vector3.new(-7,0,0),Vector3.new(0,0,7),Vector3.new(0,0,-7),}local function evalLocal(lx,lz)local wp=part.CFrame:PointToWorldSpace(Vector3.new(lx,0,lz))
- local hit,hitEx=rayZoneSurface(wp.X,topY,botY,wp.Z,groundEx)if not hit or hit.Normal.Y<0.72 then return end
-if inCavePart and hit.Position.Y<475 then return end local sp=hit.Position+Vector3.new(0,3.2,0)if not isPointInsideZone(sp,zoneInfo,6)or not notAvoided(sp)then return end
-for _,dg in ipairs(dangers)do
-if dg.rank=="SuperBoss"and(dg.pos-sp).Magnitude<=245 then return end
-end local isSolid=(hit.Material~=Enum.Material.Water)local distRef=refPos and Vector2.new(sp.X-refPos.X,sp.Z-refPos.Z).Magnitude or 0 local score=(isSolid and 160 or 0)+hit.Normal.Y*60+(hit.Normal.Y>=0.92 and 25 or 0)
--(sp.Y-(part.Position.Y-h.Y))*0.40-distRef*0.25
-if rayCollidable(sp+Vector3.new(0,2.2,0),Vector3.new(0,ceilLim,0),hitEx)~=nil then return end
-if score>bestLooseScore then
-bestLooseScore=score
-bestLoosePos=sp
-end
-if hit.Normal.Y<0.84 then return end
-for i =2,#skyOffsets do
-if rayCollidable(sp+skyOffsets[i]+Vector3.new(0,2.4,0),Vector3.new(0,ceilLim,0),hitEx)~=nil then
-return
-end
-end
-if score>bestScore then
-bestScore=score
-bestPos=sp
-end
-end
-evalLocal(0,0)for lx =-spanX,spanX,stepX do
-for lz =-spanZ,spanZ,stepZ do
-evalLocal(lx,lz)end
-end
-if bestPos or bestLoosePos then return bestPos or bestLoosePos end
-end local cPos=zoneInfo.centerPos or zoneInfo.pos local sz=zoneInfo.zoneSize
-if cPos and sz then local halfMin=math.min(sz.X,sz.Z)*0.5
-if halfMin>=50 and refPos then local flat=Vector3.new(refPos.X-cPos.X,0,refPos.Z-cPos.Z)if flat.Magnitude>5 then local approach=cPos+flat.Unit*math.clamp(halfMin*0.45,25,130)return Vector3.new(approach.X,math.max(SEA_Y+6,cPos.Y),approach.Z)end
-end
-end
-return cPos
-end
-local function getUnlockedStations(statType,filterSet,allowZones,superRad)if allowZones==nil then allowZones=(filterSet==nil)end local superLim=superRad or 210 local statsF=lp:FindFirstChild("Stats")local curRealm=statsF and statsF:FindFirstChild(statType.."Realm")and statsF[statType.."Realm"].Value or 0 local curStage=lp:GetAttribute(statType.."Stage")or 1
- local curVal=statsF and statsF:FindFirstChild(statType)and tonumber(statsF[statType].Value)or 0
-state.knownStations=state.knownStations or{}state.knownStations[statType]=state.knownStations[statType]or{}state.stationSkipUntil=state.stationSkipUntil or{}local cache=state.knownStations[statType]local skipMap=state.stationSkipUntil local candidates,safeLoadedTypes,anyLoadedTypes={},{},{}local _,_,hrpNow=getChar()local refPos=hrpNow and hrpNow.Position local dangers=getDangerMobs(nil)local nowClk=os.clock()local function isNearSuper(pos)
-if not pos then return false end
-for _,dg in ipairs(dangers)do
-if dg.rank=="SuperBoss"and(dg.pos-pos).Magnitude<=superLim then
-return true
-end
-end
-return false
-end local function makeSkipKey(prefix,name,pos)if pos then
-return string.format("%s:%s@%d,%d",prefix,tostring(name),math.floor(pos.X+0.5),math.floor(pos.Z+0.5))end
-return prefix..":"..tostring(name)end local world=workspace:FindFirstChild("World1")
- local stations=world and world:FindFirstChild("TrainingStations")if stations then
-for _,d in ipairs(stations:GetDescendants())do
-if d:IsA("ProximityPrompt")and d.Parent then local p=d.Parent local stType=p:GetAttribute("StationType")local stStat=p:GetAttribute("StationStat")if stType and stStat==statType then local reqRealm=p:GetAttribute("StationRealm")or 0 local reqStage=p:GetAttribute("RequiredStage")or 1 local mult=p:GetAttribute("StationMultiplier")or 1 local pos=p:IsA("BasePart")and p.Position or p:GetPivot().Position local nearSup=isNearSuper(pos)
- local prev=cache[stType]if not prev or mult>(prev.mult or 0)or(mult==(prev.mult or 0)and not nearSup)then
-cache[stType]={stationType=stType,mult=mult,reqR=reqRealm,reqS=reqStage,pos=pos,inCave=isCavePos(pos),}end
-if(not filterSet or filterSet[stType])and isReqUnlocked(curRealm,curStage,curVal,reqRealm,reqStage,0)then
-anyLoadedTypes[stType]=true
-if not nearSup then safeLoadedTypes[stType]=true end local sk=makeSkipKey("S",stType,pos)local isSk=(not filterSet)and(nearSup or(skipMap[sk]or 0)>nowClk)table.insert(candidates,{prompt=d,stationType=stType,mult=mult,pos=pos,inCave=isCavePos(pos),nearSuperBoss=nearSup,skipKey=sk,skipped=isSk,})end
-end
-end
-end
-end local cat=ReplicatedStorage:FindFirstChild("TrainingStationCatalog")if cat then local catBest={}for _,cfg in ipairs(cat:GetChildren())do local stType=cfg:GetAttribute("StationType")local stStat=cfg:GetAttribute("Stat")or cfg:GetAttribute("RealmType")if stType and stStat==statType and not safeLoadedTypes[stType]and(not filterSet or filterSet[stType])then local reqR=cfg:GetAttribute("Realm")or 0 local reqS=cfg:GetAttribute("Stage")
- local reqV=cfg:GetAttribute("RequiredStat")or 0 local mult=cfg:GetAttribute("Multiplier")or 1 local pos=toVec3(cfg:GetAttribute("Position"))if pos and isReqUnlocked(curRealm,curStage,curVal,reqR,reqS,reqV)then local cave=isCavePos(pos)local nearSup=isNearSuper(pos)local sk=makeSkipKey("S",stType,pos)local isSk=(not filterSet)and(nearSup or(skipMap[sk]or 0)>nowClk)local prev=catBest[stType]local dNew=refPos and(pos-refPos).Magnitude or 0
- local dPrev=prev and refPos and(prev.pos-refPos).Magnitude or math.huge local betterSafe=prev and(not isSk and prev.skipped)local sameSafe=prev and(isSk==prev.skipped)if not prev or mult>prev.mult or(mult==prev.mult and(betterSafe or(sameSafe and((not cave and prev.inCave)or(cave==prev.inCave and dNew<dPrev)))))then
-catBest[stType]={stationType=stType,mult=mult,pos=pos,inCave=cave,catalog=true,nearSuperBoss=nearSup,skipKey=sk,skipped=isSk,}end
-end
-end
-end
-for stType,item in pairs(catBest)do
-if not(anyLoadedTypes[stType]and item.skipped)then
-anyLoadedTypes[stType]=true
-table.insert(candidates,item)end
-end
-end
-for stType,info in pairs(cache)do
-if not anyLoadedTypes[stType]and(not filterSet or filterSet[stType])then
-if isReqUnlocked(curRealm,curStage,curVal,info.reqR or 0,info.reqS or 1,0)then local nearSup=isNearSuper(info.pos)local sk=makeSkipKey("S",stType,info.pos)local isSk=(not filterSet)and(nearSup or(skipMap[sk]or 0)>nowClk)table.insert(candidates,{prompt=nil,stationType=stType,mult=info.mult,pos=info.pos,inCave=info.inCave,cached=true,nearSuperBoss=nearSup,skipKey=sk,skipped=isSk,})end
-end
-end
-if allowZones or filterSet then local toolName=statType=="Qi"and "Qi Gathering"or "Body Tempering"local qiSense=ReplicatedStorage:FindFirstChild("QiSense")local places=qiSense and qiSense:FindFirstChild("Places")if places and(statType~="Qi"or curRealm>=1)and(hasTrainingTool(toolName)or curRealm>=1)then
-for _,pl in ipairs(places:GetChildren())do
-if pl:GetAttribute("Kind")=="Zone"and pl:GetAttribute("Stat")==statType then local zn=pl:GetAttribute("Name")or pl.Name
-if(allowZones or(filterSet and filterSet[zn]))and isReqUnlocked(curRealm,curStage,curVal,pl:GetAttribute("Realm")or 0,pl:GetAttribute("Stage"),pl:GetAttribute("RequiredStat")or 0)then local cPos=toVec3(pl:GetAttribute("Position"))local zSize=toVec3(pl:GetAttribute("Size"))local rc=toVec3(pl:GetAttribute("RingCenter"))local rIn=tonumber(pl:GetAttribute("RingInner"))or 6000 local rOut=tonumber(pl:GetAttribute("RingOuter"))or 7000 local zMeta={
-isZone=true,isRing=(rc~=nil),areaName=zn,stationType=zn,toolName=toolName,mult=tonumber(pl:GetAttribute("Multiplier"))or 1,centerPos=cPos,zoneSize=zSize,ringCenter=rc,ringInner=rIn,ringOuter=rOut,}local pos=resolveZoneStandPos(zMeta,refPos,nil)if pos then local nearSup=isNearSuper(pos)local canPreClearBoss=false
-if zn=="Hall of the Ten Courts"and nearSup then local _,myHum=getChar()local crFn=getgenv and getgenv().__TocCombatReadiness
-if myHum and crFn then
-for _,dg in ipairs(dangers)do
-if dg.mob and(dg.mob:GetAttribute("MobId")=="YanluoKing"or dg.mob.Name:find("Yanluo"))then
-if crFn(dg.mob,myHum)then canPreClearBoss=true end
-end
-end
-else
-canPreClearBoss=true
-end
-end local sk=makeSkipKey("Z",zn,nil)local isSk=(not filterSet)and((nearSup and not canPreClearBoss)or(skipMap[sk]or 0)>nowClk)zMeta.pos=pos
-zMeta.inCave=isCavePos(pos)zMeta.nearSuperBoss=nearSup
-zMeta.skipKey=sk
-zMeta.skipped=isSk
-table.insert(candidates,zMeta)end
-end
-end
-end
-end
-end
-table.sort(candidates,function(a,b)if(a.skipped==true)~=(b.skipped==true)then return not a.skipped end
-if a.mult~=b.mult then return a.mult>b.mult end
-if(a.inCave==true)~=(b.inCave==true)then return not a.inCave end
-if(a.prompt~=nil)~=(b.prompt~=nil)then return a.prompt~=nil end
-if refPos and a.pos and b.pos then
-return(a.pos-refPos).Magnitude<(b.pos-refPos).Magnitude
-end
-return false
-end)return candidates
-end
-E.ensurePillBuff,E.findQiAreaPart,E.getUnlockedStations,E.hasTrainingTool,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.resolveZoneStandPos,E.tryBreakthrough=ensurePillBuff,findQiAreaPart,getUnlockedStations,hasTrainingTool,isCurrentlyInTargetZone,isOpenSkyStandable,resolveZoneStandPos,tryBreakthrough
+E.checkMerchantForManuals,E.ensurePillBuff,E.tryBreakthrough=checkMerchantForManuals,ensurePillBuff,tryBreakthrough

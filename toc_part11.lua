@@ -659,13 +659,17 @@ task.wait(0.45)return true
 end
 end
 return false
-end local ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not(ok and sOk and type(data)=="table")then local msgStr=tostring(rMsg or ""):lower()if msgStr:find("far",1,true)or msgStr:find("stall",1,true)or msgStr:find("closer",1,true)or msgStr:find("near",1,true)or msgStr:find("slow",1,true)then
+end local walkedInit=false local ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)local data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)if not(ok and sOk and type(data)=="table")then local msgStr=tostring(rMsg or ""):lower()if msgStr:find("far",1,true)or msgStr:find("stall",1,true)or msgStr:find("closer",1,true)or msgStr:find("near",1,true)or msgStr:find("slow",1,true)then
 if travelToGhostStall()then
+walkedInit=true
 ok,sOk,rMsg,rData=safeInvoke(R.GhostMarketRequest,5.5,"GetState",nil,nil)data=(type(rData)=="table"and rData)or(type(rMsg)=="table"and rMsg)end
 end
 end
-if not(ok and sOk and type(data)=="table")then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0
- local gmMode=state.ghostMarketBuyMode or((state.ghostMarketAllowDemonic==false)and "Safe"or "Essentials")local boughtAny=false local walkedToStall=false local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
+if not(ok and sOk and type(data)=="table")then local gDG0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local gSafe0=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr
+if gDG0 then pcall(gDG0,"ECON","SHOP_STATE",{shop="GhostMarket",walked=walkedInit,bought=0,offers=0,ok=false,reason=gSafe0 and gSafe0(rMsg,48)or "get_state_fail"})end
+return false
+end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and tonumber(lp.Stats.SpiritStones.Value)or 0 local gmMode=state.ghostMarketBuyMode or((state.ghostMarketAllowDemonic==false)and "Safe"or "Essentials")local boughtAny=false local boughtCnt=0 local walkedToStall=walkedInit local offers={}local offerBuckets={type(data.forbidden)=="table"and data.forbidden.offers or nil,
+type(data.curios)=="table"and data.curios.offers or nil,data.offers,}for _,bucket in ipairs(offerBuckets)do
 if type(bucket)=="table"then
 for _,o in ipairs(bucket)do
 if type(o)=="table"and o.id and o.sell~=true and tostring(o.action or "Buy")=="Buy"and not GHOST_MARKET_HARD_BLOCKED[o.id]then local cur=tostring(o.currency or "")local curLo=cur:lower()local isSpiritStones=(cur=="SpiritStones"or cur=="Stones"or curLo:find("stone",1,true)~=nil)and(curLo:find("jade",1,true)==nil)local prio=nil
@@ -698,12 +702,14 @@ if left>0 and not o.blocked and price>0 and price<=stones then local buyQty=math
 if bOk and bSrv then
 stones-=price*buyQty
 boughtAny=true
+boughtCnt+=buyQty
 state.statusText=string.format("Ghost Market: Bought %dx %s",buyQty,tostring(o.displayName or o.name or o.id))if gDG then pcall(gDG,"ECON","SHOP_BUY",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,price=price*buyQty,cur="SpiritStones",status=state.statusText})end
 elseif buyQty>1 then local gotAny1=false local lastFailMsg=bMsg
 for _ =1,buyQty do
 if stones<price then break end local b1Ok,b1Srv,b1Msg=invokeGhostBuy(actName,o.id,1)if b1Ok and b1Srv then
 stones-=price
 boughtAny=true
+boughtCnt+=1
 gotAny1=true
 state.statusText="Ghost Market: Bought "..tostring(o.displayName or o.name or o.id)if gDG then pcall(gDG,"ECON","SHOP_BUY",{shop="GhostMarket",id=tostring(o.id),qty=1,price=price,cur="SpiritStones",status=state.statusText})end
 else
@@ -713,15 +719,16 @@ break
 end
 end
 if not gotAny1 then
-hadFailedOffer=true
-if gDG then pcall(gDG,"ECON","SHOP_FAIL",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,msg=tostring(lastFailMsg),status="GhostMarket FAIL "..tostring(o.id)..": "..tostring(lastFailMsg):sub(1,32)})end
+hadFailedOffer=true local gSafeG=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr local fmStr=gSafeG and gSafeG(lastFailMsg,48)or "failed"if gDG then pcall(gDG,"ECON","SHOP_FAIL",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,msg=fmStr,status="GhostMarket FAIL "..tostring(o.id)..": "..fmStr:sub(1,32)})end
 end
 else
-hadFailedOffer=true
-if gDG then pcall(gDG,"ECON","SHOP_FAIL",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,msg=tostring(bMsg),status="GhostMarket FAIL "..tostring(o.id)..": "..tostring(bMsg):sub(1,32)})end
+hadFailedOffer=true local gSafeG2=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr local bmStr=gSafeG2 and gSafeG2(bMsg,48)or "failed"if gDG then pcall(gDG,"ECON","SHOP_FAIL",{shop="GhostMarket",id=tostring(o.id),qty=buyQty,msg=bmStr,status="GhostMarket FAIL "..tostring(o.id)..": "..bmStr:sub(1,32)})end
 end
 end
 end
+end
+if walkedToStall or hadFailedOffer then local gDG2=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDG2 then pcall(gDG2,"ECON","SHOP_STATE",{shop="GhostMarket",walked=walkedToStall,bought=boughtCnt,offers=#offers,ok=not hadFailedOffer,reason=hadFailedOffer and "partial_fail"or "ok"})end
 end
 if hadFailedOffer then
 state.lastGhostMarketCheck=os.clock()-65
@@ -776,8 +783,7 @@ didAny=true
 state.statusText="Winter Shop: Bought "..id
 if gDW then pcall(gDW,"ECON","SHOP_BUY",{shop="WinterShop",id=tostring(id),qty=1,price=price,cur="Petals",status=state.statusText})end
 task.wait(0.3)return true
-elseif gDW then
-pcall(gDW,"ECON","SHOP_FAIL",{shop="WinterShop",id=tostring(id),qty=1,msg=tostring(type(r1)=="table"and(r1.message or r1.error)or r2 or r1),status="WinterShop FAIL: "..tostring(id)})end
+elseif gDW then local gSafeW=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagSafeStr local wErr=gSafeW and gSafeW(type(r1)=="table"and r1 or(r2~=nil and r2 or r1),64)or "failed"pcall(gDW,"ECON","SHOP_FAIL",{shop="WinterShop",id=tostring(id),qty=1,msg=wErr,status="WinterShop FAIL: "..tostring(id)})end
 return false
 end
 if not skillsOwned.WhiteDeerTreadsSnow then

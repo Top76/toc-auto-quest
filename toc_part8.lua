@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local R,Remotes,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians=E.R,E.Remotes,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians
-local claimAllRewards,clearFlightAttrs,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findQiAreaPart,getChar,getDangerMobs=E.claimAllRewards,E.clearFlightAttrs,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findQiAreaPart,E.getChar,E.getDangerMobs
-local getMobPos,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isActivelyTraining,isCavePos,isCurrentlyInTargetZone,isFallenRiftPos=E.getMobPos,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isActivelyTraining,E.isCavePos,E.isCurrentlyInTargetZone,E.isFallenRiftPos
-local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isLegitAnchor,isOpenSkyStandable,isSectBasePos,isYellowSpringsPos=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isLegitAnchor,E.isOpenSkyStandable,E.isSectBasePos,E.isYellowSpringsPos
-local leaveStation,lp,needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,setCombatAirAim=E.leaveStation,E.lp,E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim
-local shouldFarmStonesForManual,state,syncAutoPausePills,touchLoopBeat,travelTo,triggerPrompt=E.shouldFarmStonesForManual,E.state,E.syncAutoPausePills,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local claimAllRewards,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findQiAreaPart,getChar=E.claimAllRewards,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findQiAreaPart,E.getChar
+local getDangerMobs,getMobPos,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isActivelyTraining,isCavePos,isCurrentlyInTargetZone=E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isActivelyTraining,E.isCavePos,E.isCurrentlyInTargetZone
+local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation,lp=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation,E.lp
+local needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,shouldFarmStonesForManual,state=E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.shouldFarmStonesForManual,E.state
+local syncAutoPausePills,touchLoopBeat,travelTo,triggerPrompt=E.syncAutoPausePills,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local trainWithTool,maybeSaveTrainShrine,periodicTrainMaint
 local function trainAtStation(statType,filterSet,markerPath,stopCond,targetPos,preferBest)local statCap=statType=="qi"and "Qi"or "Physique"autoOptimizeBloodline(statCap)task.spawn(function()pcall(autoEquipBestTitle,statCap)pcall(equipBestRoots,statCap)pcall(equipBestManual,statCap)pcall(autoEquipBestRelics,statCap,false)local gEnvG=getgenv and getgenv().__TocEnv
 if gEnvG and gEnvG.equipBestGearSet then
@@ -191,7 +191,10 @@ end
 if not mountedStation or lp:GetAttribute("CurrentTrainingStation")==nil then
 state.rushMountUntil=nil
 return false
-end local startRealm,startStage=readCurProgress()local mountedAt=os.clock()local lastCheck=os.clock()local lastUnlockCheck=os.clock()local lastUpdCheck=os.clock()local lastUrgentBossChk=mountedAt local lastUrgentChestChk=mountedAt local lastDangerT=0 local didEntryPill=false
+end local startRealm,startStage=readCurProgress()local statVal0=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or 0 local mountedAt=os.clock()local trainExit="stop"local function emitTrainEnd(reason)local dt=os.clock()-mountedAt
+if dt<1.0 and reason=="stop"then return end local sv1=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or statVal0
+diagLog("TRAIN","TRAIN_END",{stat=statCap,station=tostring(chosen.stationType or ""),mult=tonumber(chosen.mult)or 1,isZone=false,sec=math.floor(dt*10)/10,gain=math.max(0,sv1-statVal0),skips=0,zRetries=0,pill=didEntryPill==true,exit=reason or trainExit,})end local lastCheck=os.clock()local lastUnlockCheck=os.clock()local lastUpdCheck=os.clock()local lastUrgentBossChk=mountedAt local lastUrgentChestChk=mountedAt local lastDangerT=0
+ local didEntryPill=false
 state.activeTrainMult=chosen.mult or 1 local lastStationFire=0 local function fireStationIfIdle()if not state.running or not state.autoQuest then return end
 if lp:GetAttribute("CurrentTrainingStation")==nil then return end
 if lp:GetAttribute("TrainingStationState")=="Idle"and lp:GetAttribute("IsBreakingThrough")~=true then local nowF=os.clock()if nowF-lastStationFire>=0.16 then
@@ -212,11 +215,11 @@ state.activeTrainMult=nil
 end
 fireStationIfIdle()while state.running and state.autoQuest and not isInTrialOrBreakthrough()and not stopCond()do
 touchLoopBeat()if lp:GetAttribute("CurrentTrainingStation")==nil then
-break
+trainExit="dismounted"break
 end local nowT=os.clock()if nowT-lastDangerT>=0.45 or lp:GetAttribute("DangerKind")=="Mob"or(state.dangerAlert and nowT<state.dangerAlert.untilAt)then
 lastDangerT=nowT local gEv=getgenv().__TocEnv and getgenv().__TocEnv.evadeLethalBossIfNeeded
 if gEv and gEv(nil,{training=true})then
-cleanupStationLoop()return false
+cleanupStationLoop()emitTrainEnd("evade")return false
 end
 end
 if isFlyingNow()then
@@ -238,36 +241,36 @@ elseif(not filterSet or preferBest or(filterSet and next(filterSet)))and os.cloc
 nowUnlocked=true
 end
 end
-if nowUnlocked then break end
+if nowUnlocked then trainExit="upgraded";break end
 end
 if os.clock()-lastCheck>4 then
 lastCheck=os.clock()ensurePillBuff(statCap)end
 if nowT-mountedAt>=0.8 then
 if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
 if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
-break
+trainExit="rift"break
 end
 end
 if state.autoBossHunt and(state._bossSpawnDirty or nowT-lastUrgentBossChk>=1.2)then
 state._bossSpawnDirty=false
 lastUrgentBossChk=nowT
-if hasReadyOpBossHunt(true)then break end
+if hasReadyOpBossHunt(true)then trainExit="boss";break end
 end
 if state.autoChests and(state._chestSpawnDirty or nowT-lastUrgentChestChk>=1.5)then
 state._chestSpawnDirty=false
 lastUrgentChestChk=nowT
-if hasReadyMapChest(true,false,chosen.mult,true)then break end
+if hasReadyMapChest(true,false,chosen.mult,true)then trainExit="chest";break end
 end
 end
 if os.clock()-lastUpdCheck>18 then
 lastUpdCheck=os.clock()local gEnvM=getgenv and getgenv().__TocEnv local maintFn=(gEnvM and gEnvM.periodicTrainMaint)or periodicTrainMaint
 if maintFn(statCap,chosen.mult)then
-break
+trainExit="maint"break
 end
 end
-if state.autoMendWeapon and state._wearUrgent~=nil then break end
+if state.autoMendWeapon and state._wearUrgent~=nil then trainExit="wear";break end
 task.wait(0.04)end
-cleanupStationLoop()leaveStation()return true
+cleanupStationLoop()emitTrainEnd(trainExit)leaveStation()return true
 end
 maybeSaveTrainShrine=function(pos)if not pos then return end local _,_,hrp=getChar()if not hrp then return end
 for _,dg in ipairs(getDangerMobs(nil))do
@@ -346,7 +349,9 @@ state.toolTrainingStat=nil
 if state.autoPausePills then
 syncAutoPausePills(true)end local _,hEnd=getChar()if hEnd then pcall(function()hEnd:UnequipTools()end)end local tEx=os.clock()while lp:GetAttribute("TrainingState")=="Exiting"and os.clock()-tEx<0.8 do
 task.wait(0.05)end
-end local mountedAt=os.clock()local lastPillT,lastUnlockT,lastUpdT,lastDangerT,zoneInactiveSince,zoneRetryCount=os.clock(),os.clock(),os.clock(),0,0,0 local lastUrgentBossChk,lastUrgentChestChk=mountedAt,mountedAt
+end local mountedAt=os.clock()local statValT0=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or 0 local totalZoneRetries=0 local toolExit="stop"local function emitToolTrainEnd(reason)local dt=os.clock()-mountedAt
+if dt<1.0 and reason=="stop"then return end local sv1=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or statValT0
+diagLog("TRAIN","TRAIN_END",{stat=statCap,station=areaLabel,mult=tonumber(zoneInfo and zoneInfo.mult)or 1,isZone=isZoneTarget==true,sec=math.floor(dt*10)/10,gain=math.max(0,sv1-statValT0),skips=0,zRetries=totalZoneRetries,pill=true,exit=reason or toolExit,})end local lastPillT,lastUnlockT,lastUpdT,lastDangerT,zoneInactiveSince,zoneRetryCount=os.clock(),os.clock(),os.clock(),0,0,0 local lastUrgentBossChk,lastUrgentChestChk=mountedAt,mountedAt
 if state.running and state.autoQuest and not isInTrialOrBreakthrough()and not stopCond()then
 state.isToolTraining=true
 state.toolTrainingStat=statCap
@@ -408,8 +413,9 @@ zoneInactiveSince=nowT
 elseif nowT-zoneInactiveSince>=2.2 then
 zoneInactiveSince=nowT
 zoneRetryCount=zoneRetryCount+1
+totalZoneRetries=totalZoneRetries+1
 if zoneRetryCount>3 then
-finishTool()return false
+emitToolTrainEnd("zone_retry_fail")finishTool()return false
 end
 table.insert(failedZoneSpots,r2.Position)pcall(function()h2:UnequipTools()end)local retryPos=resolveZoneStandPos(zoneInfo,r2.Position,failedZoneSpots)or origPos
 landPos=retryPos or landPos
@@ -425,7 +431,7 @@ zoneInactiveSince=0
 end
 if zoneInfo and zoneInfo.mult and(not zoneFilter or zonePreferBest)and nowT-lastUnlockT>2.5 and nowT-mountedAt>=5.0 then
 lastUnlockT=nowT local bestNow=getUnlockedStations(statCap,zoneFilter,nil,245)[1]if bestNow and not bestNow.skipped and bestNow.mult>(zoneInfo.mult or 1)then
-break
+toolExit="upgraded"break
 end
 end
 if nowT-lastPillT>4 then
@@ -434,28 +440,28 @@ ensurePillBuff(statCap)end
 if nowT-mountedAt>=0.8 then
 if state.autoFallenRift and nowT-lastUrgentBossChk>=1.2 then local gEnvR=getgenv and getgenv().__TocEnv
 if gEnvR and gEnvR.isFallenRiftOpenNow and gEnvR.isFallenRiftOpenNow()then
-break
+toolExit="rift"break
 end
 end
 if state.autoBossHunt and(state._bossSpawnDirty or nowT-lastUrgentBossChk>=1.2)then
 state._bossSpawnDirty=false
 lastUrgentBossChk=nowT
-if hasReadyOpBossHunt(true)then break end
+if hasReadyOpBossHunt(true)then toolExit="boss";break end
 end
 if state.autoChests and(state._chestSpawnDirty or nowT-lastUrgentChestChk>=1.5)then
 state._chestSpawnDirty=false
 lastUrgentChestChk=nowT
-if hasReadyMapChest(true,false,zoneInfo and zoneInfo.mult or 1,true)then break end
+if hasReadyMapChest(true,false,zoneInfo and zoneInfo.mult or 1,true)then toolExit="chest";break end
 end
 end
 if nowT-lastUpdT>18 then
 lastUpdT=nowT
 if periodicTrainMaint(statCap,zoneInfo and zoneInfo.mult or 1)then
-break
+toolExit="maint"break
 end
 end
 task.wait(0.12)end
-finishTool()return true
+emitToolTrainEnd(toolExit)finishTool()return true
 end
 local function refreshSkillMeta(force)local now=os.clock()if not force and state.skillMeta and(now-(state.skillMeta.at or 0)<30)then
 return state.skillMeta
@@ -830,86 +836,5 @@ if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("Sword
 state._fsEndedAt=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 end
 local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
-local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end
-if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end
-if isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position)then return false end local now=os.clock()
- local travelChk=opts and opts.travelCheck local trainingChk=opts and opts.training local checkPos=(opts and opts.dest)or hrp.Position local gEnv=getgenv and getgenv().__TocEnv local p=hrp.Position local inSect=gEnv and gEnv.isInsideSectHall and gEnv.isInsideSectHall(p)local inSectZone=inSect or(p.X>=960 and p.X<=1040 and p.Z>=-142 and p.Z<=-60 and p.Y>=72 and p.Y<=120)local dangers=getDangerMobs(curMob or state.activeFightMob)
- local dangerNow=lp:GetAttribute("DangerKind")=="Mob"local hpDrop=hm.Health<hm.MaxHealth*0.90
-if trainingChk and lp:GetAttribute("CurrentTrainingStation")~=nil and not(hm.Health<hm.MaxHealth*0.95)then
-return false
-end
-if travelChk and state.rushMountUntil and now<state.rushMountUntil and not hpDrop then
-return false
-end local threat,threatDist=nil,math.huge
-for _,dg in ipairs(dangers)do local dHere=(dg.pos-p).Magnitude local dRef=(dg.pos-checkPos).Magnitude local alerted=state.dangerAlert and now<state.dangerAlert.untilAt
-and(state.dangerAlert.mob==dg.mob or state.dangerAlert.mob==nil)local isSup=dg.rank=="SuperBoss"and dg.ratio>=5.0 local hot=alerted or dg.inCombat
-or(not isSup and dangerNow and dHere<=145)or(isSup and hpDrop and dHere<=185)or(isSup and dangerNow and dHere<=135)local maxTrig=hot and(isSup and 220 or 135)or((trainingChk or travelChk)and(isSup and 92 or 65)or(isSup and 125 or 85))if not((inSectZone or(travelChk and isFlyingNow()))and not hot)and(dHere<=maxTrig or(not travelChk and dRef<=maxTrig*0.9))and dHere<threatDist then
-if not travelChk or hot or dg.pos.Y>p.Y-95 then
-threat=dg
-threatDist=dHere
-end
-end
-end
-if not threat then return false end
-if opts and opts.dryRun then return true end
-state.evadingDanger=true
-state.lastDangerEvade=now local dName=threat.mob and(threat.mob:GetAttribute("MobDisplayName")or threat.mob.Name)or "Boss"state.statusText="Evading "..tostring(dName).."!"local okRun=pcall(function()stopCombatBuffs()leaveStation()local surf=not isInCaveNow()local toShrine=Vector3.new(SAFEZONE_SHRINE_POS.X-hrp.Position.X,0,SAFEZONE_SHRINE_POS.Z-hrp.Position.Z)local toThreat=Vector3.new(threat.pos.X-hrp.Position.X,0,threat.pos.Z-hrp.Position.Z)
- local shrinePathClear=true
-if toShrine.Magnitude>30 and toThreat.Magnitude>5 and toThreat.Magnitude<toShrine.Magnitude+40 then local sDir=toShrine.Unit local proj=math.clamp(toThreat:Dot(sDir),0,toShrine.Magnitude)local closestPt=Vector3.new(hrp.Position.X,0,hrp.Position.Z)+sDir*proj
-if(closestPt-Vector3.new(threat.pos.X,0,threat.pos.Z)).Magnitude<135 then
-shrinePathClear=false
-end
-end local useShrine=surf and shrinePathClear
-and((hrp.Position-SAFEZONE_SHRINE_POS).Magnitude<=550)and((threat.pos-SAFEZONE_SHRINE_POS).Magnitude>=245)local fleeDest
-if useShrine then
-fleeDest=SAFEZONE_SHRINE_POS
-else local away=Vector3.new(hrp.Position.X-threat.pos.X,0,hrp.Position.Z-threat.pos.Z)local dir=away.Magnitude>1 and away.Unit or Vector3.new(1,0,0)local rawFlee=threat.pos+dir*390 local wCenter=gEnv and gEnv.WORLD_CENTER or Vector3.new(0,0,0)local maxRad=(gEnv and gEnv.MAX_SURFACE_RADIUS or 2200)-40
-if surf and Vector2.new(rawFlee.X-wCenter.X,rawFlee.Z-wCenter.Z).Magnitude>maxRad then local toCtr=Vector3.new(wCenter.X-threat.pos.X,0,wCenter.Z-threat.pos.Z)dir=toCtr.Magnitude>1 and toCtr.Unit or Vector3.new(0,0,1)rawFlee=threat.pos+dir*390
-end
-fleeDest=Vector3.new(rawFlee.X,math.max(hrp.Position.Y+45,threat.pos.Y+95,surf and 240 or 505),rawFlee.Z)end local evadeDashId=state.dashSkillId or "QiDash"if not inSect and not isFlyingNow()and lp:GetAttribute("IsFlightBoosting")~=true and lp:GetAttribute("FlightBoostHeld")~=true
-and(evadeDashId~="QiDash"or not isInWaterForDash(hm,hrp,nil))then
-pcall(function()castSkillFast(evadeDashId,fleeDest)end)end local tStart=os.clock()local lastSafeOut=false
-while state.running and os.clock()-tStart<8.5 do
-touchLoopBeat()local _,chm,chr=getChar()if not chr or not chm or chm.Health<=0 then break end local mRoot=threat.mob and threat.mob.Parent and threat.mob:FindFirstChild("HumanoidRootPart")local dPosNow=mRoot and mRoot.Position or threat.pos local distNow=(chr.Position-dPosNow).Magnitude local atSafeShrine=useShrine and((chr.Position-SAFEZONE_SHRINE_POS).Magnitude<=35)lastSafeOut=atSafeShrine or distNow>=255
- local stillHot=(threat.mob and threat.mob:GetAttribute("MobInCombat")==true)or(lp:GetAttribute("DangerKind")=="Mob")or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)if(atSafeShrine or distNow>=350)and not stillHot then
-if isFlyingNow()and gEnv and gEnv.ensureFlight then gEnv.ensureFlight(false)end
-chr.AssemblyLinearVelocity=Vector3.zero
-break
-end
-if atSafeShrine or distNow>=350 then
-if isFlyingNow()and gEnv and gEnv.ensureFlight then gEnv.ensureFlight(false)end
-task.wait(0.35)else
-if state.autoFlight and surf and not isFlyingNow()and gEnv and gEnv.buildNavExcludes and gEnv.hasFlightClearance and gEnv.ensureFlight then local wallEx=gEnv.buildNavExcludes()if gEnv.hasFlightClearance(chr.Position,wallEx,false)then
-gEnv.ensureFlight(true)end
-end
-if isFlyingNow()then
-travelTo(fleeDest,function()local _,_,r2=getChar()if not state.running or not r2 then return true end
-return os.clock()-tStart>=7.5 or(r2.Position-dPosNow).Magnitude>=360
-or(useShrine and(r2.Position-SAFEZONE_SHRINE_POS).Magnitude<=32)end,true)else local sd=(gEnv and gEnv.isInsideSectHall and gEnv.isInsideSectHall(chr.Position))and gEnv.SECT_HALL_DOOR and gEnv.SECT_HALL_DOOR[2]or fleeDest
-if not isFlightBusyOrResidual(chm,chr)and math.abs(chm.WalkSpeed-40)>0.1 then
-chm.WalkSpeed=40
-end
-if sd.Y>chr.Position.Y+3.5 then chm.Jump=true end
-chm:MoveTo(sd)task.wait(0.18)end
-end
-end
-if lastSafeOut and isFlyingNow()and gEnv and gEnv.ensureFlight then gEnv.ensureFlight(false)end
-end)state.evadingDanger=false
-state.lastCombatBuffCheck=0
-state.dangerAlert=nil
-state.statusText="Safe from "..tostring(dName)if not okRun then task.wait(0.5)end
-return true
-end
-if getgenv and getgenv().__TocEnv then
-getgenv().__TocEnv.evadeLethalBossIfNeeded=evadeLethalBossIfNeeded
-end
-local function isWardBreakerFor(wardedMob,wardPos,cand)if not cand or cand==wardedMob then return false end
-if cand:GetAttribute("MobInvulnerable")==true or cand:GetAttribute("RootedInWard")==true then return false end local spName=tostring(cand:GetAttribute("MobSpawnName")or "")
- local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if tostring(wardedMob:GetAttribute("MobId")or "")=="FallenImmortalAscendant"then
-return mId=="AscendantBoundHeart"end
-if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
-return cand:GetAttribute("WorldInheritanceGuard")~=nil and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=135
-end
-return spName:sub(1,11)=="AltarPuppet"or((mId=="CorpsePuppet"or mId=="IronCorpse")and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=65)end
-E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.evadeLethalBossIfNeeded,E.fireSwordManifestVolley,E.gatherHerbs,E.isWardBreakerFor=castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,evadeLethalBossIfNeeded,fireSwordManifestVolley,gatherHerbs,isWardBreakerFor
-E.maybeSaveTrainShrine,E.periodicTrainMaint,E.refreshSkillMeta,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.trainAtStation,E.trainWithTool=maybeSaveTrainShrine,periodicTrainMaint,refreshSkillMeta,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs,trainAtStation,trainWithTool
+E.SAFEZONE_SHRINE_POS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.maybeSaveTrainShrine=SAFEZONE_SHRINE_POS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,maybeSaveTrainShrine
+E.periodicTrainMaint,E.refreshSkillMeta,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.trainAtStation,E.trainWithTool=periodicTrainMaint,refreshSkillMeta,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs,trainAtStation,trainWithTool
