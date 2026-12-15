@@ -1,12 +1,152 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local RunService=game:GetService("RunService")
-local autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,autoUpgradePathsAndLaws=E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.autoUpgradePathsAndLaws
-local canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,ensureCaveState,ensureFlight,ensureSectBaseExit,ensureSmithyState=E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.ensureCaveState,E.ensureFlight,E.ensureSectBaseExit,E.ensureSmithyState
-local ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,getBreakthroughInfoCached,getChar,getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasReadyMapChest=E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.getBreakthroughInfoCached,E.getChar,E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasReadyMapChest
-local hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSoulNightWorkReady=E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSoulNightWorkReady
-local isYellowSpringsPos,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,processQuest,recoverForBoss,rescueIfUnderground,runAutoMining=E.isYellowSpringsPos,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.processQuest,E.recoverForBoss,E.rescueIfUnderground,E.runAutoMining
-local runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,sendAntiAfkPulse,shouldFarmStonesForManual=E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.sendAntiAfkPulse,E.shouldFarmStonesForManual
-local state,stepSoulProjection,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,tryBreakthrough,tryClaimHeavensBlessing,tryUseBossSummonTickets=E.state,E.stepSoulProjection,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.tryUseBossSummonTickets
+local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians=E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians
+local autoUpgradePathsAndLaws,buildNavExcludes,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,createGui,diagLog=E.autoUpgradePathsAndLaws,E.buildNavExcludes,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.createGui,E.diagLog
+local diagSafeStr,ensureCaveState,ensureFlight,ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos=E.diagSafeStr,E.ensureCaveState,E.ensureFlight,E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos
+local getBreakthroughInfoCached,getChar,getNextSoulUpgradeBuy,getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops=E.getBreakthroughInfoCached,E.getChar,E.getNextSoulUpgradeBuy,E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops
+local isActivelyTraining,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSoulDiveSupported,isSoulNightWorkReady,isYellowSpringsPos=E.isActivelyTraining,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSoulDiveSupported,E.isSoulNightWorkReady,E.isYellowSpringsPos
+local leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,processQuest,recoverForBoss,rescueIfUnderground,returnSoulToBody,runAutoMining=E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.processQuest,E.recoverForBoss,E.rescueIfUnderground,E.returnSoulToBody,E.runAutoMining
+local runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,sendAntiAfkPulse=E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.sendAntiAfkPulse
+local setCombatAirAim,shouldFarmStonesForManual,sphereCollidable,state,stepCombatAirSteer,stepSoulProjection,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo=E.setCombatAirAim,E.shouldFarmStonesForManual,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.stepSoulProjection,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo
+local tryBreakthrough,tryClaimHeavensBlessing,trySoulShortSnap,tryUseBossSummonTickets=E.tryBreakthrough,E.tryClaimHeavensBlessing,E.trySoulShortSnap,E.tryUseBossSummonTickets
+local function runBeastAwakeningTrial()state.statusText="Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."state._lastBeastStats={touches=0,hits=0}local bEnd=os.clock()+126 local navExB=buildNavExcludes()local dodgeSide=1 local lastWindAt=0 local tExitBody=os.clock()
+while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()-tExitBody<1.35 do
+touchLoopBeat()local _,hm0,hrp0=getChar()local bp0=findMySoulBodyPos()if hm0 and hrp0 and bp0 then local away=Vector3.new(hrp0.Position.X-bp0.X,0,hrp0.Position.Z-bp0.Z)if away.Magnitude<28 then local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hm0.WalkSpeed=math.max(hm0.WalkSpeed,48)hm0:MoveTo(Vector3.new(bp0.X+dirA.X*36,bp0.Y,bp0.Z+dirA.Z*36))else
+break
+end
+end
+task.wait(0.05)end
+while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()<bEnd do
+touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp then task.wait(0.1)continue end local b=state._activeSoulBeast
+if b then
+state._lastBeastStats={touches=tonumber(b.touches)or 0,hits=tonumber(b.hits)or 0}end local bPos=(b and typeof(b.pos)=="Vector3")and b.pos or nil
+if not bPos then local locF=workspace:FindFirstChild("SoulTrialsLocal")local bs=locF and locF:FindFirstChild("BeastSpirit")if bs and bs:IsA("BasePart")then bPos=bs.Position end
+end local bodyP=findMySoulBodyPos()if bodyP and(hrp.Position-bodyP).Magnitude<20 then local away=Vector3.new(hrp.Position.X-bodyP.X,0,hrp.Position.Z-bodyP.Z)local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(Vector3.new(bodyP.X+dirA.X*34,hrp.Position.Y,bodyP.Z+dirA.Z*34))task.wait(0.05)continue
+end
+if bPos then local nowB=os.clock()local dodging=(b and nowB<(b.chargeUntil or 0))local toB=bPos-hrp.Position local distB=toB.Magnitude local flatB=Vector3.new(toB.X,0,toB.Z)local dirB=flatB.Magnitude>0.2 and flatB.Unit or Vector3.new(1,0,0)local goalP=bPos
+if dodging then
+if nowB-lastWindAt>1.2 then dodgeSide=-dodgeSide;lastWindAt=nowB end local perp=Vector3.new(-dirB.Z*dodgeSide,0,dirB.X*dodgeSide)goalP=hrp.Position+perp*26+Vector3.new(0,distB<24 and 18 or 2,0)state.statusText=string.format("Beast Awakening: Dodging Charge (%d/5 touched)...",b and b.touches or 0)else
+state.statusText=string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...",b and b.touches or 0)end
+if bodyP then
+if(goalP-bodyP).Magnitude<22 then local outB=Vector3.new(goalP.X-bodyP.X,0,goalP.Z-bodyP.Z)outB=outB.Magnitude>0.2 and outB.Unit or Vector3.new(1,0,0)goalP=Vector3.new(bodyP.X+outB.X*26,goalP.Y,bodyP.Z+outB.Z*26)else local seg=Vector3.new(goalP.X-hrp.Position.X,0,goalP.Z-hrp.Position.Z)local segLen=seg.Magnitude
+if segLen>2 then local uSeg=seg/segLen local rel=Vector3.new(bodyP.X-hrp.Position.X,0,bodyP.Z-hrp.Position.Z)local proj=math.clamp(rel:Dot(uSeg),0,segLen)local closest=Vector3.new(hrp.Position.X,0,hrp.Position.Z)+uSeg*proj local bodyFlat=Vector3.new(bodyP.X,0,bodyP.Z)if(closest-bodyFlat).Magnitude<14 then local side=Vector3.new(-uSeg.Z,0,uSeg.X)if side:Dot(closest-bodyFlat)<0 then side=-side end
+goalP=Vector3.new(bodyP.X+side.X*22,goalP.Y,bodyP.Z+side.Z*22)end
+end
+end
+end
+if not dodging and(not bodyP or((hrp.Position-bodyP).Magnitude>=20 and(goalP-bodyP).Magnitude>=22))and trySoulShortSnap(goalP,bodyP,false,60)then
+task.wait(0.08)continue
+end local dv=goalP-hrp.Position local needFlyB=state.autoFlight and(dodging and distB<24 or dv.Magnitude>34 or math.abs(dv.Y)>8 or sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(dv.Magnitude,24),1.2,navExB)~=nil)if needFlyB then
+if not isFlyingNow()then pcall(ensureFlight,true)end
+if isFlyingNow()then
+setCombatAirAim(dv.Magnitude>0.3 and dv.Unit or nil)stepCombatAirSteer(hrp,hum,goalP,3.5,navExB,46)else
+hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
+else
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
+end
+task.wait(0.05)end
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+end
+local function runSoulBreakthroughStep(soulStage,cap,allowWhenPaused)local didStep=false local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
+if soulStage>=6 then
+for _ =1,8 do
+ess=tonumber(lp:GetAttribute("SoulEssence"))or ess local trId=getNextSoulUpgradeBuy(ess)if not trId then break end local uOk,uRes=safeInvoke(R.SoulCultRequest,4.5,"BuyUpgrade",trId)if uOk and(uRes==true or(type(uRes)=="table"and uRes.ok~=false))then
+didStep=true local newLv=(tonumber(lp:GetAttribute("SoulUpgrade"..trId))or 0)state.statusText=string.format("Soul Upgrade: %s (Lv %d/10)",trId,newLv)task.wait(1.15)else
+break
+end
+end
+end
+ess=tonumber(lp:GetAttribute("SoulEssence"))or ess local diveCd=tostring(lp:GetAttribute("SoulTalents")or ""):find("StillSea",1,true)and 47 or 92 local diveSrvReady=workspace:GetServerTimeNow()>=(tonumber(lp:GetAttribute("SoulDiveReadyAt"))or 0)if soulStage>=3 and isSoulDiveSupported()and(soulStage<6 or ess<cap or allowWhenPaused)and diveSrvReady and(allowWhenPaused or os.clock()>=(state._nextSoulDiveAt or 0))then
+if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
+equipBestGearSet("Soul",false)leaveStation()if isFlyingNow()then pcall(ensureFlight,false)end
+state._soulDiveSession=nil local dvT0=os.clock()local dvEss0=tonumber(lp:GetAttribute("SoulEssence"))or 0 local dOk,dRes,dMsg=safeInvoke(R.SoulCultRequest,5.5,"Dive")if dOk and(dRes==true or(type(dRes)=="table"and dRes.ok~=false))then
+didStep=true
+state._nextSoulDiveAt=os.clock()+diveCd
+state.statusText="Soul Cultivation: Diving for Bright Thoughts (40s)..."local wt=os.clock()while os.clock()-wt<44 and(state._soulDiveSession~=nil or os.clock()-wt<3.0)and state.running do
+touchLoopBeat()if not allowWhenPaused and not state.soulOnlyFocusMode and state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow()then break end
+task.wait(0.25)end
+diagLog("SOUL","SOUL_DIVE_END",{ok=true,sec=math.floor((os.clock()-dvT0)*10)/10,essDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or dvEss0)-dvEss0),reason="ok",})else local dvErr=diagSafeStr(dMsg~=nil and dMsg or dRes,48)if dvErr:find("Unknown",1,true)then state._soulDiveUnsupported=true end
+state._nextSoulDiveAt=os.clock()+18
+diagLog("SOUL","SOUL_DIVE_END",{ok=false,sec=math.floor((os.clock()-dvT0)*10)/10,essDelta=0,reason=dvErr~=""and dvErr or "invoke_fail",})end
+end
+ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
+if not(cap>0 and ess>=cap and soulStage<6)then return didStep end
+if soulStage==1 or soulStage==3 or soulStage==4 or soulStage==5 then local btReadyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
+if lp:GetAttribute("SoulProjected")~=true and workspace:GetServerTimeNow()<btReadyAt then
+state.statusText=string.format("Soul Breakthrough: Settling (%ds)...",math.ceil(btReadyAt-workspace:GetServerTimeNow()))return false
+end
+if lp:GetAttribute("SoulProjected")==true then returnSoulToBody(nil)end
+if soulStage==5 then
+if isInSmithyNow()then pcall(ensureSmithyState,false)end
+if isInCaveNow()then pcall(ensureCaveState,false)end local _,_,btHrp=getChar()local plainP=(getgenv and getgenv().__TocEnv and getgenv().__TocEnv.SOUL_OPEN_PLAIN)or Vector3.new(-1290,101,20)if btHrp and(btHrp.Position-plainP).Magnitude>60 then
+state.statusText="Soul Breakthrough: Moving to open plain for Beast Awakening..."travelTo(plainP,function()return not state.running or not state.autoQuest end)end
+end
+if not isActivelyTraining()then local cB,hB,rB=getChar()if cB and hB and rB then
+if isFlyingNow()then pcall(ensureFlight,false)end local toolB=cB:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering")if toolB then
+if toolB.Parent~=cB then pcall(function()hB:EquipTool(toolB)end)end
+pcall(function()toolB:Activate()end)local wtM=os.clock()while os.clock()-wtM<2.2 and not isActivelyTraining()and state.running do task.wait(0.1)end
+end
+end
+end
+state._activeSoulTrial=nil local trT0=os.clock()local bOk,bRes,bMsg=safeInvoke(R.SoulCultRequest,5.5,"Breakthrough")if bOk and(bRes==true or(type(bRes)=="table"and bRes.ok~=false))then
+state.statusText="Soul Breakthrough: Trial Started!"local wtB=os.clock()while os.clock()-wtB<5 and lp:GetAttribute("SoulTrial")==nil and not state._activeSoulTrial and state.running do
+task.wait(0.15)end local tName=tostring(lp:GetAttribute("SoulTrial")or(state._activeSoulTrial and state._activeSoulTrial.id)or "")if tName=="SeveredCord"then
+state.statusText="Soul Breakthrough: Walking Severed Cord back to body..."local scEnd=os.clock()+88
+while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="SeveredCord"or(state._activeSoulTrial and state._activeSoulTrial.id=="SeveredCord"))and os.clock()<scEnd do
+touchLoopBeat()local bP=(state._activeSoulTrial and typeof(state._activeSoulTrial.body)=="Vector3"and state._activeSoulTrial.body)or findMySoulBodyPos()if bP then
+travelTo(bP,function()return not state.running or(tostring(lp:GetAttribute("SoulTrial")or "")~="SeveredCord"and not state._activeSoulTrial)or os.clock()>=scEnd
+end,true,true)end
+task.wait(0.15)end
+elseif tName=="SoulFurnace"or tName=="TenCourts"then
+state.statusText=(tName=="TenCourts")and "Soul Breakthrough: Facing the Ten Courts..."or "Soul Breakthrough: Tempering in Soul Furnace..."local sfEnd=os.clock()+((tName=="TenCourts")and 115 or 65)while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")==tName or(state._activeSoulTrial and state._activeSoulTrial.id==tName))and os.clock()<sfEnd do
+touchLoopBeat()task.wait(0.2)end
+elseif tName=="BeastAwakening"then
+runBeastAwakeningTrial()end local stAfter=tonumber(lp:GetAttribute("SoulStage"))or soulStage local bSt=state._lastBeastStats
+diagLog("SOUL","SOUL_TRIAL_END",{trial=tName,fromStage=soulStage,toStage=stAfter,ok=stAfter>soulStage,touches=(tName=="BeastAwakening"and bSt)and bSt.touches or nil,hits=(tName=="BeastAwakening"and bSt)and bSt.hits or nil,sec=math.floor((os.clock()-trT0)*10)/10,reason=stAfter>soulStage and "ok"or "not_advanced",})return true
+elseif bOk and bRes==false and bMsg then local bMsgS=diagSafeStr(bMsg,48)state.statusText="Soul Breakthrough: "..bMsgS
+diagLog("SOUL","SOUL_TRIAL_END",{trial="invoke",fromStage=soulStage,toStage=soulStage,ok=false,sec=math.floor((os.clock()-trT0)*10)/10,reason=bMsgS})end
+else
+state.statusText=string.format("Soul Breakthrough Ready (Stage %d->%d): Waiting manual trial!",soulStage,soulStage+1)end
+return false
+end
+local gui=createGui()getgenv().__TocAutoQuestStop=function()state.running=false
+state.autoQuest=false
+state.loopGen=(state.loopGen or 0)+1
+if state._travelCleanup then pcall(state._travelCleanup)end
+if state._stationStateConn then
+pcall(function()state._stationStateConn:Disconnect()end)state._stationStateConn=nil
+end
+if getgenv().__TocActiveTravelCleanups then
+for fn in pairs(getgenv().__TocActiveTravelCleanups)do
+pcall(fn)end
+end
+if state._watchdogThread and state._watchdogThread~=coroutine.running()then
+pcall(task.cancel,state._watchdogThread)end
+state._watchdogThread=nil
+if state._mainThread and state._mainThread~=coroutine.running()then
+pcall(task.cancel,state._mainThread)end
+state._mainThread=nil
+state.isToolTraining=false
+state.toolTrainingStat=nil
+state.respawnTeleporting=false
+state.comboShrineTargetId=nil
+state.evadingDanger=false
+if state.hurtConn then
+pcall(function()state.hurtConn:Disconnect()end)state.hurtConn=nil
+end
+for _,c in ipairs(state.conns)do
+pcall(function()c:Disconnect()end)end
+pcall(function()RunService:UnbindFromRenderStep("TocFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocTrialFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)pcall(clearFlightAttrs)pcall(function()ensureFlight(false)end)pcall(leaveStation)if gui and gui.Parent then gui:Destroy()end
+end
+do local gEnv=getgenv and getgenv().__TocEnv
+if gEnv then
+gEnv.fightMobs=fightMobs
+gEnv.huntOpBossDrops=huntOpBossDrops
+end
+end
+for _,attrName in ipairs({"CurrentTrainingStation","TrainingStationState","IsBreakingThrough","InBreakthroughTrial"})do
+table.insert(state.conns,lp:GetAttributeChangedSignal(attrName):Connect(function()pcall(syncAutoPausePills)end))end
 local function startMainLoop()state.loopGen=(state.loopGen or 0)+1 local myGen=state.loopGen
 if state._travelCleanup then pcall(state._travelCleanup)end
 if state._stationStateConn then

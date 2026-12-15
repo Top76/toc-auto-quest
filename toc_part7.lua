@@ -625,16 +625,25 @@ logChest(false,"cave_exit_fail")break
 end
 end
 end local gEnv=getgenv and getgenv().__TocEnv
-if item.guarded then local fightFn=gEnv and gEnv.fightMobs local ch,cPos,guardEnd=item.model,item.pos,os.clock()+65
+if item.guarded then local fightFn=gEnv and gEnv.fightMobs local ch,cPos,guardEnd=item.model,item.pos,os.clock()+55 local guardArrivedAt,lastGuardSeenAt=nil,nil local noGuardBail=false
 if not fightFn or not ch or not ch.Parent then
 state.chestCooldowns[item.key]=os.clock()+90
 logChest(false,"guard_gone")item=nil
 else
-fightFn({targetPosition=cPos,ignoreGuardDanger=true,text="Chest Guards: "..(item.tierLabel or ch.Name),matchFn=function(m)local mr=m:FindFirstChild("HumanoidRootPart")return m:GetAttribute("WorldInheritanceGuard")~=nil and m:GetAttribute("MobInvulnerable")~=true
-and mr~=nil and(mr.Position-cPos).Magnitude<=135
-end,},function()return not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()or os.clock()>=guardEnd or isChestUnavailable(ch)or((tonumber(ch:GetAttribute("GuardsLeft"))or 0)<=0 and ch:GetAttribute("Sealed")~=true)end,nil)if isChestUnavailable(ch)or(tonumber(ch:GetAttribute("GuardsLeft"))or 0)>0 or ch:GetAttribute("Sealed")==true then
+fightFn({targetPosition=cPos,inCave=item.inCave==true,ignoreGuardDanger=true,text="Chest Guards: "..(item.tierLabel or ch.Name),matchFn=function(m)local mr=m:FindFirstChild("HumanoidRootPart")local hit=m:GetAttribute("WorldInheritanceGuard")~=nil and m:GetAttribute("MobInvulnerable")~=true
+and mr~=nil and(mr.Position-cPos).Magnitude<=145
+if hit then lastGuardSeenAt=os.clock()end
+return hit
+end,},function()local nowG=os.clock()local _,_,rG=getChar()if rG and(rG.Position-cPos).Magnitude<=150 then
+if not guardArrivedAt then guardArrivedAt=nowG end
+if not lastGuardSeenAt and nowG-guardArrivedAt>=8.5 then
+noGuardBail=true
+return true
+end
+end
+return not state.running or not state.autoQuest or not state.autoChests or isInTrialOrBreakthrough()or nowG>=guardEnd or isChestUnavailable(ch)or((tonumber(ch:GetAttribute("GuardsLeft"))or 0)<=0 and ch:GetAttribute("Sealed")~=true)end,nil)if isChestUnavailable(ch)or(tonumber(ch:GetAttribute("GuardsLeft"))or 0)>0 or ch:GetAttribute("Sealed")==true then
 state.chestCooldowns[item.key]=os.clock()+90
-logChest(false,"guards_timeout")item=nil
+logChest(false,noGuardBail and "no_guards_near"or "guards_timeout")item=nil
 end
 end
 end

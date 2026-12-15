@@ -487,7 +487,7 @@ local function isCharSkillReady(hm,hrp)return hm and hrp and hrp.Parent and hm.H
 and hm:GetState()~=Enum.HumanoidStateType.Dead
 and lp:GetAttribute("RespawnCovered")~=true
 and(os.clock()-(state.lastCharSpawnAt or 0)>=0.75)end
-local function castSkillImpl(skillId,aimPos,isAsync,targetInst)if isSkillBusyAttr()then
+local function castSkillImpl(skillId,aimPos,isAsync,targetInst)if isSkillBusyAttr()or os.clock()<(state._actionBusyUntil or 0)then
 return false
 end
 if isAsync and(lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true
@@ -495,9 +495,9 @@ or state.combatBlocking or lp:GetAttribute("IsBlocking")==true)then
 return false
 end local meta=isAsync and refreshSkillMeta(false)or refreshSkillMeta(state.skillMeta==nil)local info=meta and meta.byId and meta.byId[skillId]if not info or not info.owned or info.replaced==true then return false end local baseCd=tonumber(info.cooldown)or 0
 if skillId=="QiBlast"then
-baseCd=math.max(baseCd,lp:GetAttribute("Awakened_QiBlast")==true and 12.0 or 4.8)elseif skillId=="FloatingSword"then
-baseCd=math.max(baseCd,10.5)elseif baseCd>0 then
-baseCd=baseCd+0.15
+baseCd=math.max(baseCd+0.45,lp:GetAttribute("Awakened_QiBlast")==true and 12.45 or 5.25)elseif skillId=="FloatingSword"then
+baseCd=math.max(baseCd+0.5,11.5)elseif baseCd>0 then
+baseCd=baseCd+0.25
 end local nowSk=os.clock()if state._skillCdUntil and nowSk<(state._skillCdUntil[skillId]or 0)then
 return false
 end local lastUse=state.lastSkillUse[skillId]if baseCd>0 and lastUse and(nowSk-lastUse)<baseCd then
@@ -511,20 +511,19 @@ return false
 end local tPos=aimPos or(hrp.Position+hrp.CFrame.LookVector*20)local dir=(tPos-hrp.Position)dir=dir.Magnitude>0.1 and dir.Unit or hrp.CFrame.LookVector local payload
 if skillId=="QiDash"or skillId=="VoidStep"then local lv,rv=hrp.CFrame.LookVector,hrp.CFrame.RightVector local f,rt=dir:Dot(Vector3.new(lv.X,0,lv.Z)),dir:Dot(Vector3.new(rv.X,0,rv.Z))local dStr=math.abs(f)>=math.abs(rt)and(f>=0 and "Forward"or "Backward")or(rt>=0 and "Right"or "Left")payload={direction=dStr,lockTarget=nil}else
 payload={aimOrigin=hrp.Position,aimDirection=dir,targetPosition=tPos,targetInstance=targetInst}end
-if skillId=="QiBlast"then
-fireSkillRemote("QiBlast","PrepareCast",payload)local function releaseBlast()if isAsync and not state.running then return end
+if skillId=="QiBlast"then local prepAt=os.clock()state._actionBusyUntil=math.max(state._actionBusyUntil or 0,prepAt+0.42)fireSkillRemote("QiBlast","PrepareCast",payload)local function releaseBlast()if isAsync and not state.running then return end
 if state._skillCdUntil and os.clock()<(state._skillCdUntil["QiBlast"]or 0)then return end
 state.lastSkillUse["QiBlast"]=os.clock()local _,_,rNow=getChar()local pNow=(isAsync and rNow)and{aimOrigin=rNow.Position,aimDirection=(tPos-rNow.Position).Magnitude>0.1 and(tPos-rNow.Position).Unit or dir,targetPosition=tPos,targetInstance=targetInst}or payload
 fireSkillRemote("QiBlast","QuickRelease",pNow)end
 if isAsync then task.delay(0.08,releaseBlast)else task.wait(0.08);releaseBlast()end
 elseif skillId=="HeavenlyThunder"then
-fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.36)fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
 fireSkillRemote(skillId,info.category=="Form"and "ToggleForm"or "Toggle")elseif info.skillType=="Channel"or skillId=="QiankunSack"or(info.input and info.input.action=="Hold")then local dur=(skillId=="QiankunSack")and 0.65 or(isAsync and 0.35 or 0.25)state._channelBusyUntil=os.clock()+dur+0.18
-fireSkillRemote(skillId,"Start",payload)if isAsync then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,state._channelBusyUntil)fireSkillRemote(skillId,"Start",payload)if isAsync then
 task.delay(dur,function()fireSkillRemote(skillId,"Stop")end)else
 task.wait(dur)fireSkillRemote(skillId,"Stop")end
 else
-fireSkillRemote(skillId,"Cast",payload)end
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.36)fireSkillRemote(skillId,"Cast",payload)end
 state.lastSkillUse[skillId]=os.clock()local gDC=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillCast
 if gDC then pcall(gDC,skillId,state.activeFightMob,state._manaGuardActive==true)end
 return true
@@ -592,8 +591,8 @@ state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)f
 if swordFocus and inCombat and not state._manaGuardActive then local metaS=refreshSkillMeta(false)local nowS=os.clock()local fsActS=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActS then state._fsWasActive=true
 elseif state._fsWasActive then state._fsWasActive=false;state._fsEndedAt=nowS end local fsCdS=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
 if metaS and metaS.owned and metaS.owned.FloatingSword and not fsActS
-and nowS>=fsCdS and nowS-(state._fsEndedAt or 0)>=10.5
-and nowS-(state.lastSkillUse["FloatingSword"]or 0)>10.5 then
+and nowS>=fsCdS and nowS-(state._fsEndedAt or 0)>=11.5
+and nowS-(state.lastSkillUse["FloatingSword"]or 0)>11.5 then
 castSkillFast("FloatingSword",hrp.Position)end
 end
 return
@@ -646,7 +645,7 @@ state._fsWasActive=true
 elseif state._fsWasActive then
 state._fsWasActive=false
 state._fsEndedAt=nowF
-end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(10.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.5)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
+end local fsInfo=meta.byId and meta.byId.FloatingSword local fsCd=math.max(11.5,(fsInfo and tonumber(fsInfo.cooldown)or 0)+0.5)local fsCdUntil=state._skillCdUntil and state._skillCdUntil["FloatingSword"]or 0
 if not fsActB and nowF>=fsCdUntil and nowF-(state._fsEndedAt or 0)>=fsCd
 and nowF-(state.lastSkillUse["FloatingSword"]or 0)>fsCd then
 castSkillFast("FloatingSword",hrp.Position)end
@@ -717,20 +716,20 @@ end local swordFocus=(pathFocus=="Sword")local weaveHeavy=(pathFocus=="Fist")or(
 fireSwordManifestVolley(now,mHrp,st)if bossBlocking and now-st.lastLauncher>=4.2 then
 st.lastLauncher=now
 st.lastAttack=now
-state.swingId+=1
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
 R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif weaveHeavy and not bossBlocking and now-(st.lastHeavy or 0)>=3.55 and now-st.lastAttack>=0.36 then
 st.lastHeavy=now
 st.lastAttack=now
-state.swingId+=1
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
 R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif weaveHeavy and not bossBlocking and not isFlyingNow()and now-(st.lastLauncher or 0)>=5.05 and now-st.lastAttack>=0.36 then
 st.lastLauncher=now
 st.lastAttack=now
-state.swingId+=1
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
 R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif bossFight and st.wantHeavy and not bossBlocking and now-(st.lastHeavy or 0)>=2.2 and now-st.lastAttack>=0.32 then
 st.wantHeavy=false
 st.lastHeavy=now
 st.lastAttack=now
-state.swingId+=1
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+0.48)state.swingId+=1
 R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif now-st.lastAttack>=(swordUnarmed and 1.35 or(weaveHeavy and 0.505 or 0.51))then
 st.lastAttack=now
 state.comboIdx=(state.comboIdx%4)+1

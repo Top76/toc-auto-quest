@@ -775,10 +775,11 @@ if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough()then re
 if lp:GetAttribute("CurrentTrainingStation")~=nil then return end
 if not(isInCaveNow()and isFlyingNow())then return end
 if lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true then return end
-if lp:GetAttribute("Skill_FloatingSword_Active")==true then return end
+if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then return end
 if now-(state.lastCaveSwordCheck or 0)<0.35 then return end
 state.lastCaveSwordCheck=now
-if now-(state.lastSkillUse["FloatingSword"]or 0)<10.5 then return end local _,myHum,hrp=getChar()if not hrp or not myHum or myHum.Health<=0 then return end local curPos=hrp.Position
+if now<(state._actionBusyUntil or 0)or(state._skillCdUntil and now<(state._skillCdUntil["FloatingSword"]or 0))then return end
+if now-(state._fsEndedAt or 0)<11.5 or now-(state.lastSkillUse["FloatingSword"]or 0)<11.5 then return end local _,myHum,hrp=getChar()if not hrp or not myHum or myHum.Health<=0 then return end local curPos=hrp.Position
  local myHp=myHum.MaxHealth local meta=state.skillMeta
 if not meta or not meta.owned then
 if now-(state.lastSkillMetaFetchAt or 0)>=15 then
@@ -807,7 +808,10 @@ aimPos=mr.Position
 end
 end
 end
-if not aimPos then return end
+if not aimPos then return end local gCf=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.castSkillFast
+if gCf then
+pcall(gCf,"FloatingSword",aimPos)return
+end
 state.lastSkillUse["FloatingSword"]=os.clock()local dir=aimPos-curPos
 dir=dir.Magnitude>0.1 and dir.Unit or hrp.CFrame.LookVector
 pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=curPos,aimDirection=dir,targetPosition=aimPos,targetInstance=nil,})end)end

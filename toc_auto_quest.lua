@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="3489a00"end
+if getgenv then getgenv().__TocBuildVer="1c0db27"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -144,9 +144,9 @@ state._airJumpBlockedUntil=math.max(state._airJumpBlockedUntil or 0,os.clock()+1
 state.guardBrokenUntil=math.max(state.guardBrokenUntil or 0,os.clock()+1.2)state.combatBlocking=false
 pcall(function()R.RequestSkill:FireServer("Block","Stop")end)elseif lm:find("sealed",1,true)then local nowR=os.clock()state._skillCdUntil=state._skillCdUntil or{}state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+3.0)if sk=="Flight"or sk=="SwordFlight"then
 state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+3.0)end
-elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("finish what",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
-state.lastSkillUse[sk]=math.max(0,os.clock()-math.max(0,baseCd-0.9))if sk=="Flight"or sk=="SwordFlight"then
-state._flightCdUntil=math.max(state._flightCdUntil or 0,os.clock()+0.85)end
+elseif lm:find("boosting",1,true)or lm:find("calling thunder",1,true)or lm:find("busy",1,true)or lm:find("finish what",1,true)or lm:find("charging",1,true)or lm:find("stagger",1,true)then local nowB=os.clock()local info=state.skillMeta and state.skillMeta.byId and state.skillMeta.byId[sk]local baseCd=info and tonumber(info.cooldown)or 0
+state.lastSkillUse[sk]=math.max(0,nowB-math.max(0,baseCd-0.9))state._actionBusyUntil=math.max(state._actionBusyUntil or 0,nowB+0.55)if sk=="Flight"or sk=="SwordFlight"then
+state._flightCdUntil=math.max(state._flightCdUntil or 0,nowB+0.85)end
 end
 end
 end))end
@@ -364,9 +364,12 @@ local SECT_HALL_LAND=Vector3.new(1000,79.5,-88)
 local SECT_HALL_DOOR={Vector3.new(1000,91.5,-115),Vector3.new(1000,91.5,-135),Vector3.new(1000,91.5,-158),}
 local function isInsideSectHall(v)return v~=nil and v.X>=960 and v.X<=1040 and v.Z>=-210 and v.Z<=-123 and v.Y>=84 and v.Y<=118
 end
-local function isInCaveNow()if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,_,hrp=getChar()if hrp and(isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position))then return false end
-if lp:GetAttribute("InCave")==true then return true end
-return hrp~=nil and hrp.Position.X<-10000 and ProximityPromptService.Enabled and not hrp.Anchored
+local function isInCaveNow()if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,_,hrp=getChar()if hrp then
+if isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position)then return false end
+if hrp.Position.X>=-10000 then return false end
+return true
+end
+return lp:GetAttribute("InCave")==true
 end
 local function isFlyingNow()return lp:GetAttribute("Skill_SwordFlight_Active")==true
 or lp:GetAttribute("Skill_Flight_Active")==true
@@ -607,7 +610,7 @@ local function hasFlightClearance(pos,excludeList,inCave,groundEx)if not inCave 
 end local ex=excludeList or select(1,buildNavExcludes())return rayCeiling(pos,7.2,ex)==nil
 end
 local function ensureFlight(wantActive)
-if wantActive and(isInSectBaseNow()or os.clock()<(state._flightCdUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or isActivelyTraining()or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
+if wantActive and(isInSectBaseNow()or os.clock()<(state._flightCdUntil or 0)or os.clock()<(state._actionBusyUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("IsChargingQiBlast")==true or lp:GetAttribute("IsDharmaCharging")==true or lp:GetAttribute("IsGoldenBell")==true or lp:GetAttribute("IsSoulReaping")==true or lp:GetAttribute("Skill_QiankunSack_Active")==true or lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or isActivelyTraining()or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
 return false
 end local function dismountAll()if state._dismountActive then local wt=os.clock()while state._dismountActive and os.clock()-wt<1.9 do
 task.wait(0.04)end local _,humW,hrpW=getChar()if not isFlightBusyOrResidual(humW,hrpW)then
