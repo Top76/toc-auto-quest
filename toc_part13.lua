@@ -516,8 +516,7 @@ end
 end
 if d3<=6.5 then
 nearBodySince=nearBodySince or os.clock()if os.clock()-nearBodySince>=2.2 then
-setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
-hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(bPos+Vector3.new(10,0,0))task.wait(0.55)nearBodySince=os.clock()continue
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end local outR=Vector3.new(hrp.Position.X-bPos.X,0,hrp.Position.Z-bPos.Z)outR=outR.Magnitude>0.2 and outR.Unit or Vector3.new(1,0,0)hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(Vector3.new(bPos.X+outR.X*9.5,bPos.Y,bPos.Z+outR.Z*9.5))task.wait(0.55)nearBodySince=os.clock()continue
 end
 else
 nearBodySince=nil

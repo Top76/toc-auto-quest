@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="7c7d0b6"end
+if getgenv then getgenv().__TocBuildVer="8752e3e"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -8963,8 +8963,7 @@ if lp:GetAttribute("SoulProjected")==true or lp:GetAttribute("IsFloatingMeditati
 state.lastSoulProjCheck=now local readyAt=tonumber(lp:GetAttribute("SoulReadyAt"))or 0
 if workspace:GetServerTimeNow()<readyAt then return false end local okP,pRes=unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Project"))if not okP then return false end local wtP=os.clock()while os.clock()-wtP<2.0 and lp:GetAttribute("SoulProjected")~=true and state.running do
 task.wait(0.05)end local _,_,sHrp=getChar()local anchorPos=sHrp and sHrp.Position local bodies=workspace:FindFirstChild("SoulBodies")if bodies then
-for _,sb in ipairs(bodies:GetChildren())do
-if tonumber(sb:GetAttribute("OwnerUserId"))==lp.UserId then local sp=sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position
+for _,sb in ipairs(bodies:GetChildren())do local ow=tonumber(sb:GetAttribute("SoulOwner")or sb:GetAttribute("OwnerUserId"))if ow==lp.UserId or sb.Name==(lp.Name.."'s body")then local sp=sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position
 if sp then anchorPos=sp;break end
 end
 end
@@ -9727,8 +9726,7 @@ end
 local function isSoulNightNow()local hr=getSoulClockHour()return hr>=19.0 or hr<5.0
 end
 local function findMySoulBodyPos()local bodies=workspace:FindFirstChild("SoulBodies")if bodies then
-for _,sb in ipairs(bodies:GetChildren())do
-if tonumber(sb:GetAttribute("OwnerUserId"))==lp.UserId then local okP,p=pcall(function()return sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position end)if okP and typeof(p)=="Vector3"then return p end
+for _,sb in ipairs(bodies:GetChildren())do local ow=tonumber(sb:GetAttribute("SoulOwner")or sb:GetAttribute("OwnerUserId"))if ow==lp.UserId or sb.Name==(lp.Name.."'s body")then local hrpB=sb:FindFirstChild("HumanoidRootPart")if hrpB and hrpB:IsA("BasePart")then return hrpB.Position end local okP,p=pcall(function()return sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position end)if okP and typeof(p)=="Vector3"then return p end
 end
 end
 end
@@ -10780,8 +10778,7 @@ end
 end
 if d3<=6.5 then
 nearBodySince=nearBodySince or os.clock()if os.clock()-nearBodySince>=2.2 then
-setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
-hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(bPos+Vector3.new(10,0,0))task.wait(0.55)nearBodySince=os.clock()continue
+setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end local outR=Vector3.new(hrp.Position.X-bPos.X,0,hrp.Position.Z-bPos.Z)outR=outR.Magnitude>0.2 and outR.Unit or Vector3.new(1,0,0)hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(Vector3.new(bPos.X+outR.X*9.5,bPos.Y,bPos.Z+outR.Z*9.5))task.wait(0.55)nearBodySince=os.clock()continue
 end
 else
 nearBodySince=nil

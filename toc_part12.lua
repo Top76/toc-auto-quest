@@ -292,8 +292,7 @@ end
 local function isSoulNightNow()local hr=getSoulClockHour()return hr>=19.0 or hr<5.0
 end
 local function findMySoulBodyPos()local bodies=workspace:FindFirstChild("SoulBodies")if bodies then
-for _,sb in ipairs(bodies:GetChildren())do
-if tonumber(sb:GetAttribute("OwnerUserId"))==lp.UserId then local okP,p=pcall(function()return sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position end)if okP and typeof(p)=="Vector3"then return p end
+for _,sb in ipairs(bodies:GetChildren())do local ow=tonumber(sb:GetAttribute("SoulOwner")or sb:GetAttribute("OwnerUserId"))if ow==lp.UserId or sb.Name==(lp.Name.."'s body")then local hrpB=sb:FindFirstChild("HumanoidRootPart")if hrpB and hrpB:IsA("BasePart")then return hrpB.Position end local okP,p=pcall(function()return sb:IsA("BasePart")and sb.Position or sb:GetPivot().Position end)if okP and typeof(p)=="Vector3"then return p end
 end
 end
 end
