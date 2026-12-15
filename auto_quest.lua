@@ -193,6 +193,7 @@ local state = {
     soulOnlyFocusMode = (_prevSt and _prevSt.soulOnlyFocusMode == true) or false,
     soulNoclipSnap = not (_prevSt and _prevSt.soulNoclipSnap == false),
     soulDualTask = not (_prevSt and _prevSt.soulDualTask == false),
+    soulDualTaskPath = not (_prevSt and _prevSt.soulDualTaskPath == false),
     autoVoidTear = not (_prevSt and _prevSt.autoVoidTear == false),
     autoRelics = not (_prevSt and _prevSt.autoRelics == false),
     autoEvolveBloodlines = (_prevSt and _prevSt.autoEvolveBloodlines == true) or false,
@@ -1038,6 +1039,9 @@ local function isActivelyTraining()
     local trSt = lp:GetAttribute("TrainingState")
     if (state.isToolTraining or trSt == "Training" or trSt == "Action") and not isFlyingNow() then
         return true, state.toolTrainingStat or lp:GetAttribute("TrainingType")
+    end
+    if lp:GetAttribute("SoulProjected") == true and type(state._dayProjSpot) == "table" and state._dayProjSpot.statCap then
+        return true, state._dayProjSpot.statCap
     end
     return false, nil
 end
@@ -14263,7 +14267,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats", "autoBuySupplies",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "soulDualTask", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
 }
 
@@ -14515,7 +14519,7 @@ local function fightMobs(obj, stopCond, questId)
         end)
     else
         task.spawn(function()
-            pcall(ensureCombatBuffs, false, nil, false, nil)
+            pcall(ensureCombatBuffs, false, nil, pathFocus == "Fist", pathFocus)
         end)
     end
 
@@ -21419,6 +21423,7 @@ local function createGui()
         end
         addU1Toggle("Soul Noclip + Short Snap (<=60m)", "soulNoclipSnap")
         addU1Toggle("All-In-One Soul Dual-Task (Train + Farm)", "soulDualTask")
+        addU1Toggle("Dual-Task Farm Lowest Path", "soulDualTaskPath")
         addU1Toggle("Auto VoidTear Portal Travel (24 Spots)", "autoVoidTear")
         addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)", "autoRelics", function() state._lastRelicSwapAt = 0 end)
         addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)", "autoEvolveBloodlines")
@@ -22173,6 +22178,59 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
     local activeSpot = resolveDayTrainSpot(nil)
     local chosenGear = pickProjGearSet()
     local tagLabel = allInOne and "Dual-Task" or "Soul-Proj Day"
+    local activePathFocus = nil
+
+    local function pickAndEquipLowestPathWeapon()
+        if not (allInOne and state.soulDualTaskPath == true) then return nil end
+        local paths = {
+            { p = "Saber", kind = "Greatsword" },
+            { p = "Spear", kind = "Spear" },
+            { p = "Dagger", kind = "Dagger" },
+            { p = "Fist", kind = nil },
+            { p = "Sword", kind = "Sword" },
+        }
+        for _, e in ipairs(paths) do
+            e.lv = tonumber(lp:GetAttribute("PathLevel_" .. e.p)) or 0
+            e.ins = tonumber(lp:GetAttribute("PathInsight_" .. e.p)) or 0
+        end
+        table.sort(paths, function(a, b)
+            if a.lv ~= b.lv then return a.lv < b.lv end
+            return a.ins < b.ins
+        end)
+        local snap = R.ForgeRequest and refreshForgeSnap() or nil
+        local function isWepBad(it)
+            if type(it) ~= "table" or it.broken == true then return true end
+            local ed = type(it.edge) == "table" and it.edge or nil
+            return ed ~= nil and (ed.row == "Shattered" or (tonumber(ed.left) or 1) <= 0)
+        end
+        for _, e in ipairs(paths) do
+            if e.kind == nil then
+                return "Fist"
+            elseif snap and type(snap.items) == "table" then
+                local bestIt, bestSc = nil, -1
+                for _, it in ipairs(snap.items) do
+                    if type(it) == "table" and it.kind == e.kind and not isWepBad(it) then
+                        local sc = (tonumber(it.grade) or 1) * 100 + (tonumber(it.refine) or 0)
+                        if sc > bestSc then bestSc = sc; bestIt = it end
+                    end
+                end
+                if bestIt then
+                    if not bestIt.equipped or lp:GetAttribute("WeaponKind") ~= e.kind then
+                        unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "Equip", bestIt.uid))
+                        task.wait(0.2)
+                        if lp:GetAttribute("WeaponKind") ~= e.kind then
+                            pcall(function() R.ForgeRequest:InvokeServer("ResyncWeapon") end)
+                            task.wait(0.2)
+                        end
+                    end
+                    if lp:GetAttribute("WeaponKind") == e.kind then
+                        return e.p
+                    end
+                end
+            end
+        end
+        return "Fist"
+    end
 
     -- Phase 1: Position body at stat-matched Yellow Springs x250M zone, verify multiplier, equip Soul/Fortune gear, start matching tool, and Project!
     if lp:GetAttribute("SoulProjected") ~= true then
@@ -22211,6 +22269,10 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                 end
             end
             pcall(equipBestGearSet, chosenGear, true)
+            if allInOne and state.soulDualTaskPath == true then
+                local okPF, resPF = pcall(pickAndEquipLowestPathWeapon)
+                if okPF and resPF then activePathFocus = resPF end
+            end
             if isFlyingNow() then pcall(ensureFlight, false) end
             local cP, hmP, rP = getChar()
             if not (cP and hmP and rP) then return false, "no_char" end
@@ -22232,6 +22294,9 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             if not isToolReadyState() and not isActivelyTraining() then
                 return false, "not_training"
             end
+            state._dayProjSpot = spot
+            pcall(ensurePillBuff, spot.statCap, true)
+            pcall(syncAutoPausePills, false)
             local statObj = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild(spot.statCap)
             local valBefore = statObj and tonumber(statObj.Value) or 0
             state.statusText = string.format("%s: Projecting %s @ %s (%s gear)...", tagLabel, spot.statCap, spot.areaName, chosenGear)
@@ -22277,16 +22342,23 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             })
             if lp:GetAttribute("SoulProjected") == true then
                 pcall(returnSoulToBody, bInit)
+                state._dayProjSpot = nil
+                state._dayProjPathFocus = nil
+                if state.autoPausePills then pcall(syncAutoPausePills, true) end
                 return false
             end
             activeSpot = resolveDayTrainSpot("Qi")
             okSpot, failReason, bInit = tryProjectAtSpot(activeSpot)
         end
         if not okSpot or lp:GetAttribute("SoulProjected") ~= true then
+            state._dayProjSpot = nil
+            state._dayProjPathFocus = nil
+            if state.autoPausePills then pcall(syncAutoPausePills, true) end
             state._soulNightCooldownUntil = os.clock() + 15
             return false
         end
         state._dayProjSpot = activeSpot
+        state._dayProjPathFocus = activePathFocus
         local realMult = tonumber(lp:GetAttribute(activeSpot.multAttr)) or 1
         local realArea = tostring(lp:GetAttribute(activeSpot.nameAttr) or activeSpot.areaName)
         logEv("SOUL_DAY_PROJ_START", {
@@ -22294,15 +22366,35 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             ess = tonumber(lp:GetAttribute("SoulEssence")) or 0,
             pos = bInit,
             gear = chosenGear,
+            path = activePathFocus or "none",
+            wep = tostring(lp:GetAttribute("WeaponKind") or ""),
             mode = allInOne and "all_in_one" or "soul_only",
             stat = activeSpot.statCap,
             tool = activeSpot.toolName,
             area = realArea,
             mult = realMult,
-            status = string.format("Projected %s @ %s (x%dM | %s)", activeSpot.statCap, realArea, math.floor(realMult / 1000000), chosenGear),
+            status = string.format("Projected %s @ %s (x%dM | %s | %s)", activeSpot.statCap, realArea, math.floor(realMult / 1000000), chosenGear, activePathFocus or "Free"),
         })
-    elseif type(state._dayProjSpot) == "table" then
-        activeSpot = state._dayProjSpot
+    else
+        if type(state._dayProjSpot) == "table" then
+            activeSpot = state._dayProjSpot
+        else
+            state._dayProjSpot = activeSpot
+        end
+        if allInOne and state.soulDualTaskPath == true then
+            activePathFocus = state._dayProjPathFocus
+            if not activePathFocus then
+                local wk = tostring(lp:GetAttribute("WeaponKind") or "")
+                local wkMap = { Greatsword = "Saber", Spear = "Spear", Dagger = "Dagger", Sword = "Sword" }
+                activePathFocus = wkMap[wk] or "Fist"
+                state._dayProjPathFocus = activePathFocus
+            end
+        end
+    end
+    if lp:GetAttribute("SoulProjected") == true and type(activeSpot) == "table" then
+        state._dayProjSpot = activeSpot
+        pcall(ensurePillBuff, activeSpot.statCap, true)
+        pcall(syncAutoPausePills, false)
     end
 
     -- Phase 2: Endless Stage 5+ Dual-Task Soul Loop while body trains stat-matched x250M zone!
@@ -22315,6 +22407,7 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
     local lastEchoInvoke = 0
     local lastBatchPreemptChk = 0
     local lastBtPreemptChk = 0
+    local lastPillMaint = os.clock()
     local startRevDT = state.endgameConfigRev or 0
 
     local function avoidBodyDetour(curP, goalP)
@@ -22544,6 +22637,11 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
         local ex, exR = shouldExitDayCycle()
         if ex then exitReason = exR; break end
         bodyPos = findMySoulBodyPos() or bodyPos
+        if os.clock() - lastPillMaint >= 30 then
+            lastPillMaint = os.clock()
+            pcall(ensurePillBuff, activeSpot.statCap, false)
+            pcall(syncAutoPausePills, false)
+        end
 
         -- 1. Always claim any live Soul Echoes first!
         local _, stoppedInEcho = claimLiveEchoesNow(16)
@@ -22675,18 +22773,22 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                     end
                 end
             end
-            -- Priority 4 (All-In-One): 18s Yellow Springs Mob Burst (OxHead / HorseFace / Shades) for Drops, Stones & Mastery!
+            -- Priority 4 (All-In-One): 18s Yellow Springs Mob Burst (OxHead / HorseFace / Shades) for Drops, Stones & Lowest-Path Mastery!
             if not didPromptTask then
                 local mobT0 = os.clock()
                 local mobEnd = mobT0 + 18
                 mobBursts += 1
-                state.statusText = string.format("%s: Farming YS Mobs (Body %s x250M)...", tagLabel, activeSpot.statCap)
+                local mobPathF = (state.soulDualTaskPath == true) and activePathFocus or nil
+                state.statusText = mobPathF
+                    and string.format("%s: Farming YS Mobs [%s] (Body %s x250M)...", tagLabel, mobPathF, activeSpot.statCap)
+                    or string.format("%s: Farming YS Mobs (Body %s x250M)...", tagLabel, activeSpot.statCap)
                 pcall(fightMobs, {
                     mobs = YS_MOB_IDS,
                     inCave = true,
                     targetPosition = idleRingPos,
                     gearSet = chosenGear,
-                    text = tagLabel .. ": YS Mobs",
+                    pathFocus = mobPathF,
+                    text = tagLabel .. (mobPathF and (": YS Mobs [" .. mobPathF .. "]") or ": YS Mobs"),
                 }, function()
                     local eM = shouldExitDayCycle()
                     if eM or os.clock() >= mobEnd then return true end
@@ -22752,6 +22854,14 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
         state.statusText = "Soul-Proj Day: Merging back to body (Banking Soul Pouch)..."
         pcall(returnSoulToBody, bodyPos)
     end
+    state._dayProjSpot = nil
+    state._dayProjPathFocus = nil
+    if state.autoPausePills then
+        pcall(syncAutoPausePills, true)
+    end
+    if allInOne and state.soulDualTaskPath and lp:GetAttribute("SoulProjected") ~= true then
+        pcall(autoUpgradePathsAndLaws, false)
+    end
     local essEnd = tonumber(lp:GetAttribute("SoulEssence")) or essStart
     local cycSec = math.floor((os.clock() - cycT0) * 10) / 10
     if exitReason == "unprojected" and cycSec < 15 and activeSpot and activeSpot.statCap == "Physique" then
@@ -22784,7 +22894,7 @@ do
     end
 end
 
-for _, attrName in ipairs({"CurrentTrainingStation", "TrainingStationState", "IsBreakingThrough", "InBreakthroughTrial"}) do
+for _, attrName in ipairs({"CurrentTrainingStation", "TrainingStationState", "IsBreakingThrough", "InBreakthroughTrial", "SoulProjected"}) do
     table.insert(state.conns, lp:GetAttributeChangedSignal(attrName):Connect(function()
         pcall(syncAutoPausePills)
     end))
