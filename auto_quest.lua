@@ -19544,10 +19544,7 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 end
             else
                 local _, _, ysHrp = getChar()
-                if ysHrp and isYellowSpringsPos(ysHrp.Position) then
-                    ensureYellowSpringsState(false)
-                end
-                if isInCaveNow() then
+                if isInCaveNow() or (ysHrp and isYellowSpringsPos(ysHrp.Position)) then
                     ensureCaveState(false)
                 end
             end
@@ -22488,8 +22485,7 @@ local function startMainLoop()
                             if isInSmithyNow() then pcall(ensureSmithyState, false) end
                             if not pendInYS then
                                 local _, _, yHrp = getChar()
-                                if yHrp and isYellowSpringsPos(yHrp.Position) then pcall(ensureYellowSpringsState, false) end
-                                if isInCaveNow() then pcall(ensureCaveState, false) end
+                                if isInCaveNow() or (yHrp and isYellowSpringsPos(yHrp.Position)) then pcall(ensureCaveState, false) end
                             end
                             local plainPos = (waitAtEcho and typeof(pendE.pos) == "Vector3") and pendE.pos or ((gS and gS.SOUL_OPEN_PLAIN) or Vector3.new(-1290, 101, 20))
                             local _, hmS, hrpS = getChar()
