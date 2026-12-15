@@ -19128,22 +19128,31 @@ do
     local soulNcSaved = {}
     local soulNcOn = false
     table.insert(state.conns, RunService.Stepped:Connect(function()
-        local wantNc = state.running and state.soulNoclipSnap == true and lp:GetAttribute("SoulProjected") == true
+        local isProj = state.running and lp:GetAttribute("SoulProjected") == true
         local c = lp.Character
-        if wantNc and c then
+        if not (isProj and c) then
+            if soulNcOn then
+                soulNcOn = false
+                for p, orig in pairs(soulNcSaved) do
+                    if p and p.Parent then pcall(function() p.CanCollide = orig end) end
+                end
+                soulNcSaved = {}
+            end
+            return
+        end
+        -- Smart Noclip for Soul: keep CanCollide=true on floors/bridges/emergence (never fall through Naihe Bridge / Hall of Ten Courts!);
+        -- only phase through obstacles when actively flying into a blocker or during a brief short-snap!
+        local nowStepped = os.clock()
+        local wantNc = (state.soulNoclipSnap == true) and (
+            (isFlyingNow() and nowStepped < (state._soulSmartPhaseUntil or 0))
+            or nowStepped < (state._soulSnapPhaseUntil or 0)
+        )
+        if wantNc then
             soulNcOn = true
             for _, p in ipairs(c:GetDescendants()) do
                 if p:IsA("BasePart") then
                     if soulNcSaved[p] == nil then soulNcSaved[p] = p.CanCollide end
                     if p.CanCollide then p.CanCollide = false end
-                end
-            end
-            local hrpN = c:FindFirstChild("HumanoidRootPart")
-            if hrpN then
-                if hrpN.Position.Y < 12 then
-                    local vel = hrpN.AssemblyLinearVelocity
-                    hrpN.CFrame = CFrame.new(hrpN.Position.X, 42, hrpN.Position.Z)
-                    hrpN.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(0, vel.Y), vel.Z)
                 end
             end
         elseif soulNcOn then
@@ -19152,6 +19161,30 @@ do
                 if p and p.Parent then pcall(function() p.CanCollide = orig end) end
             end
             soulNcSaved = {}
+            local rStop = c:FindFirstChild("HumanoidRootPart")
+            if rStop then
+                local vStop = rStop.AssemblyLinearVelocity
+                if vStop.Y < 0 then rStop.AssemblyLinearVelocity = Vector3.new(vStop.X, 0, vStop.Z) end
+            end
+        end
+        -- Multi-zone anti-fall floor rescue (Yellow Springs Y=526, Nine Bends Grotto Y=510, Surface Y=42)
+        local hrpN = c:FindFirstChild("HumanoidRootPart")
+        if hrpN then
+            local pN = hrpN.Position
+            local safeY = nil
+            if isYellowSpringsPos(pN) then
+                if pN.Y < 508 then safeY = 532 end
+            elseif isCavePos(pN) then
+                if pN.Y < 475 then safeY = 515 end
+            elseif pN.Y < 12 then
+                safeY = 42
+            end
+            if safeY then
+                local vel = hrpN.AssemblyLinearVelocity
+                local rotN = hrpN.CFrame - hrpN.CFrame.Position
+                hrpN.CFrame = CFrame.new(pN.X, safeY, pN.Z) * rotN
+                hrpN.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(0, vel.Y), vel.Z)
+            end
         end
     end))
 end
@@ -19181,12 +19214,10 @@ local function trySoulShortSnap(targetPos, bodyPos, allowNearBody, snapMaxDist)
     if dist > maxD or dist < 2.0 then return false end
     if not allowNearBody and bodyPos and (targetPos - bodyPos).Magnitude < 20 then return false end
     local landY = targetPos.Y
-    if not allowNearBody then
-        local exS = buildNavExcludes()
-        local fl = rayFloor(targetPos + Vector3.new(0, 8, 0), -20, exS)
-        if fl and fl.Material ~= Enum.Material.Water and landY < fl.Position.Y + 2.6 then
-            landY = fl.Position.Y + 2.6
-        end
+    local exS = buildNavExcludes()
+    local fl = rayFloor(targetPos + Vector3.new(0, 10, 0), -28, exS)
+    if fl and fl.Material ~= Enum.Material.Water and landY < fl.Position.Y + 3.0 then
+        landY = fl.Position.Y + 3.0
     end
     local destP = Vector3.new(targetPos.X, landY, targetPos.Z)
     local fromP = hrp.Position
@@ -19208,6 +19239,7 @@ local function trySoulShortSnap(targetPos, bodyPos, allowNearBody, snapMaxDist)
             end
         end
     end
+    state._soulSnapPhaseUntil = nowS + 0.10
     local rot = hrp.CFrame - hrp.CFrame.Position
     hrp.AssemblyLinearVelocity = Vector3.zero
     hrp.CFrame = CFrame.new(destP) * rot
@@ -19718,7 +19750,10 @@ local function runSoulCultivationCycle(allowWhenPaused)
                 end
                 local stuckSec = (dist3D > 6 and not (isGuiding and anchorPos and (hrp.Position - anchorPos).Magnitude <= 22)) and (nowS - soulStillAt) or 0
                 local stuck = stuckSec >= 0.85
-                local blocked = (not ncDirect) and dist3D > 5.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 30), 1.3, soulNavEx)
+                local blocked = dist3D > 5.5 and sphereCollidable(hrp.Position + Vector3.new(0, 2.0, 0), dv.Unit * math.min(dist3D, 30), 1.3, soulNavEx)
+                if ncDirect and isFlyingNow() and (blocked or stuck) then
+                    state._soulSmartPhaseUntil = nowS + 1.1
+                end
                 if stuck and (nowS - lastStuckLogAt >= 2.5) then
                     lastStuckLogAt = nowS
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -21735,7 +21770,10 @@ local function returnSoulToBodyImpl(bodyPos)
                 end
                 local stuck = d3 > 6 and (os.clock() - stillAt >= 0.7)
                 local ncRet = (state.soulNoclipSnap == true)
-                local blocked = (not ncRet) and d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
+                local blocked = d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
+                if ncRet and isFlyingNow() and (blocked or stuck) then
+                    state._soulSmartPhaseUntil = os.clock() + 1.1
+                end
                 if stuck and os.clock() - lastRetStuckAt >= 2.5 then
                     lastRetStuckAt = os.clock()
                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
