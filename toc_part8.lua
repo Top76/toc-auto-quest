@@ -519,7 +519,7 @@ or state.combatBlocking or lp:GetAttribute("IsBlocking")==true)then
 return false
 end local meta=isAsync and refreshSkillMeta(false)or refreshSkillMeta(state.skillMeta==nil)local info=meta and meta.byId and meta.byId[skillId]if not info or not info.owned or info.replaced==true then return false end local baseCd=tonumber(info.cooldown)or 0
 if skillId=="QiBlast"then
-baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 16.5 or 5.65)elseif skillId=="FloatingSword"then
+baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 20.5 or 5.65)elseif skillId=="FloatingSword"then
 baseCd=math.max(baseCd+0.9,11.9)elseif baseCd>0 then
 baseCd=baseCd+0.3
 end local nowSk=os.clock()if state._skillCdUntil and nowSk<(state._skillCdUntil[skillId]or 0)then
@@ -655,15 +655,15 @@ state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)f
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
 end local weakMobSaveQi=(not bossFight)and(not isPathGrind)and inCombat and targetHum~=nil and targetRatio<0.05 local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if weakMobSaveQi and qiFracNow<0.70 and os.clock()>=(state._actionBusyUntil or 0)then
-if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()then
-fireSkillRemote("QiStrengthening","ToggleForm")end
+if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()and os.clock()>=((state._skillCdUntil and state._skillCdUntil["QiStrengthening"])or 0)then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.32)fireSkillRemote("QiStrengthening","ToggleForm")end
 if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
 end
-if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()and os.clock()>=(state._actionBusyUntil or 0)then
-fireSkillRemote("QiStrengthening","ToggleForm")end
+if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()and os.clock()>=(state._actionBusyUntil or 0)and os.clock()>=((state._skillCdUntil and state._skillCdUntil["QiStrengthening"])or 0)then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.32)fireSkillRemote("QiStrengthening","ToggleForm")end
 if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive and(not weakMobSaveQi or qiFracNow>=0.45)then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
 state._fsWasActive=true
 elseif state._fsWasActive then

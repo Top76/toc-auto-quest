@@ -1,9 +1,54 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ProximityPromptService,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,Remotes,SHRINE_FALLBACK_POS,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos=E.R,E.Remotes,E.SHRINE_FALLBACK_POS,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos
-local isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos=E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos
-local isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3=E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3
-local touchLoopBeat=E.touchLoopBeat
+local R,Remotes,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos,isFallenRiftPos=E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos,E.isFallenRiftPos
+local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos
+local lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local function maybeAutoCaveFlightFloatingSword()if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword==false then return end
+if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough()then return end local now=os.clock()if state.rushMountUntil~=nil then return end
+if lp:GetAttribute("CurrentTrainingStation")~=nil then return end
+if not(isInCaveNow()and isFlyingNow())then return end
+if lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true then return end
+if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then return end
+if now-(state.lastCaveSwordCheck or 0)<0.35 then return end
+state.lastCaveSwordCheck=now
+if now<(state._actionBusyUntil or 0)or(state._skillCdUntil and now<(state._skillCdUntil["FloatingSword"]or 0))then return end
+if now-(state._fsEndedAt or 0)<11.5 or now-(state.lastSkillUse["FloatingSword"]or 0)<11.5 then return end local _,myHum,hrp=getChar()if not hrp or not myHum or myHum.Health<=0 then return end local curPos=hrp.Position
+ local myHp=myHum.MaxHealth local meta=state.skillMeta
+if not meta or not meta.owned then
+if now-(state.lastSkillMetaFetchAt or 0)>=15 then
+state.lastSkillMetaFetchAt=now local okS,sState=safeInvoke(R.GetSkillState,5.5)if okS and type(sState)=="table"then local byId={}for _,s in ipairs(sState.skills or{})do byId[s.id] =s end
+state.skillMeta={at=now,raw=sState,byId=byId,owned=sState.ownedSkills or{}}meta=state.skillMeta
+end
+end
+end
+if not(meta and meta.owned and meta.owned.FloatingSword)then return end
+for _,dg in ipairs(getDangerMobs(nil))do
+if isCavePos(dg.pos)or(dg.pos-curPos).Magnitude<=math.max((dg.avoidRad or 195)+90,280)then
+return
+end
+end local w1=workspace:FindFirstChild("World1")local shrines=w1 and w1:FindFirstChild("SpawnShrines")if shrines then
+for _,s in ipairs(shrines:GetChildren())do local sp=s:IsA("BasePart")and s.Position or s:GetPivot().Position
+if sp and(sp-curPos).Magnitude<=140 then
+return
+end
+end
+end local shops=w1 and w1:FindFirstChild("Shops")local pv=shops and shops:FindFirstChild("PillPavilion")local mp=pv and pv:FindFirstChild("Counter")and pv.Counter:FindFirstChild("MerchantPrompt")local mpPos=(mp and mp.Parent and mp.Parent:IsA("BasePart")and mp.Parent.Position)or Vector3.new(-1110,158,672)if(mpPos-curPos).Magnitude<=140 then return end local ms=w1 and w1:FindFirstChild("MobSpawns")
+ local am=ms and ms:FindFirstChild("ActiveMobs")if not am then return end local aimPos,bestDist=nil,130
+for _,m in ipairs(am:GetChildren())do local mh=m:FindFirstChildOfClass("Humanoid")local mr=m:FindFirstChild("HumanoidRootPart")if mh and mh.Health>0 and mr then local d=(mr.Position-curPos).Magnitude
+if d<=bestDist and mh.MaxHealth<=myHp*0.45 then
+bestDist=d
+aimPos=mr.Position
+end
+end
+end
+if not aimPos then return end local gCf=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.castSkillFast
+if gCf then
+pcall(gCf,"FloatingSword",aimPos)return
+end
+state.lastSkillUse["FloatingSword"]=os.clock()local dir=aimPos-curPos
+dir=dir.Magnitude>0.1 and dir.Unit or hrp.CFrame.LookVector
+pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=curPos,aimDirection=dir,targetPosition=aimPos,targetInstance=nil,})end)end
+local SHRINE_FALLBACK_POS={MortalOrigin=Vector3.new(-162,115,131),SpiritRoot=Vector3.new(-1135,152,632),SectIsle=Vector3.new(1269,78,-12),YellowSprings=Vector3.new(-25480,527,436),}
 local function closeShrinePanel()local pg=lp:FindFirstChild("PlayerGui")local sp=pg and pg:FindFirstChild("ShrinePanel")if sp and sp.Enabled then local ex=sp:FindFirstChild("ExitButton",true)if ex and firesignal then
 pcall(function()firesignal(ex.Activated)end)task.wait(0.03)end
 if lp:GetAttribute("ShrinePanelOpen")~=nil then local uiEv=ReplicatedStorage:FindFirstChild("UIEvents")local closeAll=uiEv and uiEv:FindFirstChild("CloseAllMenus")if closeAll and closeAll:IsA("BindableEvent")then
@@ -876,7 +921,7 @@ bestPt=pos+Vector3.new(0,16,0)end
 end
 return bestPt
 end
-E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagClear,E.diagEnsureState,E.diagFlush,E.diagGetPaths,E.diagLog,E.diagLoopPercentiles=adjustTargetAvoidSectGates,closeShrinePanel,diagClear,diagEnsureState,diagFlush,diagGetPaths,diagLog,diagLoopPercentiles
-E.diagRecordMainLoopMs,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint=diagRecordMainLoopMs,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint
-E.getPromptPos,E.getReplayCount,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady,E.isInsideSectGateVeil,E.syncReplayDay=getPromptPos,getReplayCount,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady,isInsideSectGateVeil,syncReplayDay
-E.trySmartRespawnReturn,E.tryVoidTearFastTravel=trySmartRespawnReturn,tryVoidTearFastTravel
+E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagClear,E.diagEnsureState,E.diagFlush,E.diagGetPaths,E.diagLog=SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,closeShrinePanel,diagClear,diagEnsureState,diagFlush,diagGetPaths,diagLog
+E.diagLoopPercentiles,E.diagRecordMainLoopMs,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit=diagLoopPercentiles,diagRecordMainLoopMs,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit
+E.findEscapePoint,E.getPromptPos,E.getReplayCount,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady,E.isInsideSectGateVeil=findEscapePoint,getPromptPos,getReplayCount,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady,isInsideSectGateVeil
+E.maybeAutoCaveFlightFloatingSword,E.syncReplayDay,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=maybeAutoCaveFlightFloatingSword,syncReplayDay,trySmartRespawnReturn,tryVoidTearFastTravel

@@ -1,8 +1,41 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local RunService=game:GetService("RunService")
-local CAVE_NOQ_CELL,R,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getFlightSkillId=E.CAVE_NOQ_CELL,E.R,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getFlightSkillId
-local isCavePos,isCrawlZonePos,isFlyingNow,isGroundInstance,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling,rayCollidable=E.isCavePos,E.isCrawlZonePos,E.isFlyingNow,E.isGroundInstance,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling,E.rayCollidable
-local rayFloor,safeInvoke,setFlightBKey,setFlightWKey,sphereCollidable,state=E.rayFloor,E.safeInvoke,E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
+local CAVE_NOQ_CELL,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getFlightSkillId,isCavePos=E.CAVE_NOQ_CELL,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getFlightSkillId,E.isCavePos
+local isCrawlZonePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling,rayCollidable,rayFloor,setFlightBKey=E.isCrawlZonePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.setFlightBKey
+local setFlightWKey,sphereCollidable,state=E.setFlightWKey,E.sphereCollidable,E.state
+local function pickClearApproachPos(originPos,radius,wallExclude,groundExclude,preferredDir)if not originPos then return originPos end
+if not wallExclude or not groundExclude then local wEx,gEx=buildNavExcludes()wallExclude=wallExclude or wEx
+groundExclude=groundExclude or gEx
+end local rad=radius or 3.5 local inCave=isCavePos(originPos)local _,_,hrp=getChar()local toPlayer=hrp and Vector3.new(hrp.Position.X-originPos.X,0,hrp.Position.Z-originPos.Z)or nil local playerUnit=(toPlayer and toPlayer.Magnitude>0.5)and toPlayer.Unit or nil local prefFlat=preferredDir and Vector3.new(preferredDir.X,0,preferredDir.Z)or nil
+ local prefUnit=(prefFlat and prefFlat.Magnitude>0.05)and prefFlat.Unit or(playerUnit or Vector3.new(0,0,-1))local baseAng=math.atan2(prefUnit.Z,prefUnit.X)local cardDirs={Vector3.new(3.2,0,0),Vector3.new(-3.2,0,0),Vector3.new(0,0,3.2),Vector3.new(0,0,-3.2)}local bestPos,bestScore=nil,-math.huge
+for _,deg in ipairs({0,30,-30,60,-60,90,-90,120,-120,150,-150,180})do local a=baseAng+math.rad(deg)local dir=Vector3.new(math.cos(a),0,math.sin(a))local losBlocked=sphereCollidable(originPos+Vector3.new(0,2.0,0),dir*rad,0.9,wallExclude)~=nil
+if not losBlocked then local cx,cz=originPos.X+dir.X*rad,originPos.Z+dir.Z*rad local ch=rayCeiling(Vector3.new(cx,originPos.Y+1.0,cz),30,groundExclude)local probeTop=ch and math.min(originPos.Y+8,ch.Position.Y-1.0)or(originPos.Y+8)local fl=rayFloor(Vector3.new(cx,probeTop,cz),-22,groundExclude)if fl and(not inCave or fl.Position.Y>=475)and(inCave or fl.Position.Y>=SEA_Y-1)and math.abs(fl.Position.Y-originPos.Y)<=7.5 then
+ local cand=Vector3.new(cx,fl.Position.Y+2.8,cz)local openSides=0
+for _,cd in ipairs(cardDirs)do
+if not rayCollidable(cand+Vector3.new(0,0.8,0),cd,wallExclude)then
+openSides+=1
+end
+end local backOpen=not sphereCollidable(cand+Vector3.new(0,0.6,0),dir*6.0,1.0,wallExclude)local skyBonus=(not inCave and rayCeiling(cand,45,groundExclude)==nil)and 22 or 0 local waterPen=(not inCave and fl.Material==Enum.Material.Water)and-40 or 0 local sc=openSides*16+(backOpen and 26 or 0)+skyBonus+waterPen
++dir:Dot(prefUnit)*10+(playerUnit and dir:Dot(playerUnit)*8 or 0)
+-math.abs(fl.Position.Y-originPos.Y)*2.0
+if sc>bestScore then
+bestScore=sc
+bestPos=cand
+end
+end
+end
+end
+if bestPos then return bestPos end local fl0=rayFloor(originPos+Vector3.new(0,6,0),-18,groundExclude)return fl0 and Vector3.new(originPos.X,fl0.Position.Y+2.8,originPos.Z)or(originPos+Vector3.new(0,1.5,0))end
+local function getMobPos(mob)if not mob or not mob.Parent then return nil end local r=mob:FindFirstChild("HumanoidRootPart")if r and r:IsA("BasePart")then return r.Position end local okP,piv=pcall(function()return mob:GetPivot().Position end)if okP and typeof(piv)=="Vector3"and piv.Magnitude>0.5 then
+return piv
+end
+return nil
+end
+local function isGroundInstance(inst)if not inst then return false end local full=inst:GetFullName():lower()for _,k in ipairs({"ground","paving","terrain","floor","grass","rock","cliff","hill","path","road","island"})do
+if full:find(k,1,true)then return true end
+end
+return false
+end
 local function rescueIfUnderground(refPos)local c,hum,hrp=getChar()if not c or not hum or not hrp or hum.Health<=0 then return false end
 if isInCaveNow()or isInsideSectHall(hrp.Position)or isInTrialOrBreakthrough()or isFlyingNow()then
 return false
@@ -770,52 +803,6 @@ else
 pitchY=math.clamp(errY/math.max(activeFlatDist,12),-0.62,0.62)end
 return Vector3.new(flyDir.X,pitchY,flyDir.Z).Unit
 end
-local function maybeAutoCaveFlightFloatingSword()if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword==false then return end
-if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough()then return end local now=os.clock()if state.rushMountUntil~=nil then return end
-if lp:GetAttribute("CurrentTrainingStation")~=nil then return end
-if not(isInCaveNow()and isFlyingNow())then return end
-if lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true then return end
-if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then return end
-if now-(state.lastCaveSwordCheck or 0)<0.35 then return end
-state.lastCaveSwordCheck=now
-if now<(state._actionBusyUntil or 0)or(state._skillCdUntil and now<(state._skillCdUntil["FloatingSword"]or 0))then return end
-if now-(state._fsEndedAt or 0)<11.5 or now-(state.lastSkillUse["FloatingSword"]or 0)<11.5 then return end local _,myHum,hrp=getChar()if not hrp or not myHum or myHum.Health<=0 then return end local curPos=hrp.Position
- local myHp=myHum.MaxHealth local meta=state.skillMeta
-if not meta or not meta.owned then
-if now-(state.lastSkillMetaFetchAt or 0)>=15 then
-state.lastSkillMetaFetchAt=now local okS,sState=safeInvoke(R.GetSkillState,5.5)if okS and type(sState)=="table"then local byId={}for _,s in ipairs(sState.skills or{})do byId[s.id] =s end
-state.skillMeta={at=now,raw=sState,byId=byId,owned=sState.ownedSkills or{}}meta=state.skillMeta
-end
-end
-end
-if not(meta and meta.owned and meta.owned.FloatingSword)then return end
-for _,dg in ipairs(getDangerMobs(nil))do
-if isCavePos(dg.pos)or(dg.pos-curPos).Magnitude<=math.max((dg.avoidRad or 195)+90,280)then
-return
-end
-end local w1=workspace:FindFirstChild("World1")local shrines=w1 and w1:FindFirstChild("SpawnShrines")if shrines then
-for _,s in ipairs(shrines:GetChildren())do local sp=s:IsA("BasePart")and s.Position or s:GetPivot().Position
-if sp and(sp-curPos).Magnitude<=140 then
-return
-end
-end
-end local shops=w1 and w1:FindFirstChild("Shops")local pv=shops and shops:FindFirstChild("PillPavilion")local mp=pv and pv:FindFirstChild("Counter")and pv.Counter:FindFirstChild("MerchantPrompt")local mpPos=(mp and mp.Parent and mp.Parent:IsA("BasePart")and mp.Parent.Position)or Vector3.new(-1110,158,672)if(mpPos-curPos).Magnitude<=140 then return end local ms=w1 and w1:FindFirstChild("MobSpawns")
- local am=ms and ms:FindFirstChild("ActiveMobs")if not am then return end local aimPos,bestDist=nil,130
-for _,m in ipairs(am:GetChildren())do local mh=m:FindFirstChildOfClass("Humanoid")local mr=m:FindFirstChild("HumanoidRootPart")if mh and mh.Health>0 and mr then local d=(mr.Position-curPos).Magnitude
-if d<=bestDist and mh.MaxHealth<=myHp*0.45 then
-bestDist=d
-aimPos=mr.Position
-end
-end
-end
-if not aimPos then return end local gCf=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.castSkillFast
-if gCf then
-pcall(gCf,"FloatingSword",aimPos)return
-end
-state.lastSkillUse["FloatingSword"]=os.clock()local dir=aimPos-curPos
-dir=dir.Magnitude>0.1 and dir.Unit or hrp.CFrame.LookVector
-pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=curPos,aimDirection=dir,targetPosition=aimPos,targetInstance=nil,})end)end
-local SHRINE_FALLBACK_POS={MortalOrigin=Vector3.new(-162,115,131),SpiritRoot=Vector3.new(-1135,152,632),SectIsle=Vector3.new(1269,78,-12),YellowSprings=Vector3.new(-25480,527,436),}
-E.GROTTO_NODES,E.SHRINE_FALLBACK_POS,E.baseCombatHealth,E.classifyTitleTarget,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath,E.getCombatGroundExclude=GROTTO_NODES,SHRINE_FALLBACK_POS,baseCombatHealth,classifyTitleTarget,combatResourcesReady,computeCaveWaypoints,computeGridPath,getCombatGroundExclude
-E.getDangerMobs,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.maybeAutoCaveFlightFloatingSword=getDangerMobs,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,maybeAutoCaveFlightFloatingSword
+E.GROTTO_NODES,E.baseCombatHealth,E.classifyTitleTarget,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath,E.getCombatGroundExclude,E.getDangerMobs=GROTTO_NODES,baseCombatHealth,classifyTitleTarget,combatResourcesReady,computeCaveWaypoints,computeGridPath,getCombatGroundExclude,getDangerMobs
+E.getMobPos,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.pickClearApproachPos=getMobPos,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,pickClearApproachPos
 E.recordStuckPocket,E.rescueIfUnderground,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=recordStuckPocket,rescueIfUnderground,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl

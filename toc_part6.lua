@@ -509,8 +509,8 @@ state.dashSkillId=state.skillMeta.owned.VoidStep and "VoidStep"or "QiDash"end
 trial.skillFetchPending=false
 end)end
 if not isInSectBaseNow()and meta and meta.owned and meta.owned.QiStrengthening and lp:GetAttribute("Skill_QiStrengthening_Active")~=true
-and os.clock()-(trial.lastQiFormTry or 0)>=2.0 then
-trial.lastQiFormTry=os.clock()pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
+and os.clock()>=(state._actionBusyUntil or 0)and os.clock()>=((state._skillCdUntil and state._skillCdUntil["QiStrengthening"])or 0)and os.clock()-(trial.lastQiFormTry or 0)>=2.0 then
+trial.lastQiFormTry=os.clock()state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.35)pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
 if flat.Magnitude<=12 and not(trial.duel and trial.duel.blocking)and os.clock()-(trial.lastDuelSkill or 0)>=0.75 then local castFn=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.castSkill local byId=meta and meta.byId
 if castFn and type(byId)=="table"then
 for _,sid in ipairs(DUEL_SKILL_ORDER)do local sk=byId[sid]if sk and sk.owned and not sk.replaced then local cd=tonumber(sk.cooldown)or 0 local lastUse=state.lastSkillUse[sid]if(cd<=0 or not lastUse or(os.clock()-lastUse)>=cd)and castFn(sid,enemyPos)then

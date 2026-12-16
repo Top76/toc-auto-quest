@@ -640,7 +640,8 @@ if armed or lp:GetAttribute("SteleVerdictActive")==true then
 stopFly()local _,_,hrp=getChar()if hrp then
 hrp.AssemblyLinearVelocity=Vector3.zero
 hrp.CFrame=CFrame.lookAt(Vector3.new(stelePos.X,stelePos.Y,stelePos.Z+4.5),stelePos)end
-if not isInSectBaseNow()and lp:GetAttribute("Skill_QiStrengthening_Active")~=true then pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
+if not isInSectBaseNow()and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and os.clock()>=(state._actionBusyUntil or 0)and os.clock()>=((state._skillCdUntil and state._skillCdUntil["QiStrengthening"])or 0)then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.35)pcall(function()R.RequestSkill:FireServer("QiStrengthening","ToggleForm")end)end
 if gEnv and gEnv.castSkillFast then
 for _,sid in ipairs({"BonePatriarchPalm","RiftSlash","AzureSword","HeavenlyThunder","PineFellingFist","DragonVeinRush"})do
 if not gotResult and state.running and gEnv.castSkillFast(sid,stelePos)then task.wait(0.12)end

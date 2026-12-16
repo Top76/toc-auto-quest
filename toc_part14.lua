@@ -133,15 +133,15 @@ return needsSoulEssNow()and "Soul"or "Fortune"end local function isModeActiveNow
 if allInOne then return state.soulDualTask==true and not state.soulOnlyFocusMode end
 return state.soulOnlyFocusMode==true
 end local function resolveDayTrainSpot(forceStatCap)local statCap=forceStatCap
-if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)if statLower=="physique"and(state._soulPhysProjBlocked==true or not hasGameAutoTrain())then
+if not statCap then local okB,bInfo=getBreakthroughInfoCached(6.0)local statMode=state.endgameStatMode or "Auto"local statLower=(statMode=="Qi"and "qi")or(statMode=="Physique"and "physique")or pickFastestStatToFarm(okB and bInfo or nil)if statLower=="physique"and(os.clock()<(state._soulPhysProjBlockedUntil or 0)or not hasGameAutoTrain())then
 statLower="qi"end
-statCap=(statLower=="physique")and "Physique"or "Qi"end local isPhy=(statCap=="Physique")local YS_PLAZA_IDLE=Vector3.new(-25480,526,540)local spot={statCap=statCap,toolName=isPhy and "Body Tempering"or "Qi Gathering",areaName=isPhy and "Hall of the Ten Courts"or "Naihe Bridge",pos=isPhy and Vector3.new(-25351,532,672)or Vector3.new(-25605,537,598),idleRing=YS_PLAZA_IDLE,expectedMult=250000000,
+statCap=(statLower=="physique")and "Physique"or "Qi"end local isPhy=(statCap=="Physique")local YS_PLAZA_IDLE=Vector3.new(-25480,526,540)local spot={statCap=statCap,toolName=isPhy and "Body Tempering"or "Qi Gathering",areaName=isPhy and "Hall of the Ten Courts"or "Naihe Bridge",pos=isPhy and Vector3.new(-25360,530,675)or Vector3.new(-25605,537,598),idleRing=YS_PLAZA_IDLE,expectedMult=250000000,
 multAttr=isPhy and "CurrentPhysiqueAreaMultiplier"or "CurrentQiAreaMultiplier",nameAttr=isPhy and "CurrentPhysiqueAreaName"or "CurrentQiAreaName",}local cands=getUnlockedStations(statCap)if type(cands)=="table"then
 for _,stC in ipairs(cands)do
 if stC and stC.pos and isYellowSpringsPos(stC.pos)and(stC.mult or 1)>=1000000 then
 spot.pos=stC.pos
-spot.areaName=tostring(stC.areaName or stC.stationType or spot.areaName)if spot.areaName=="Hall of the Ten Courts"and spot.pos.Y>534 then
-spot.pos=Vector3.new(spot.pos.X,527,spot.pos.Z)end
+spot.areaName=tostring(stC.areaName or stC.stationType or spot.areaName)if spot.areaName=="Hall of the Ten Courts"and(spot.pos.Y>534 or spot.pos.Y<=525)then
+spot.pos=Vector3.new(-25360,530,675)end
 spot.toolName=tostring(stC.toolName or spot.toolName)spot.expectedMult=tonumber(stC.mult)or spot.expectedMult
 spot.idleRing=YS_PLAZA_IDLE
 break
@@ -184,10 +184,8 @@ if isInSmithyNow()then pcall(ensureSmithyState,false)end local _,_,h0=getChar()i
 state.statusText=tagLabel..": Entering Yellow Springs (x250M)..."if not ensureYellowSpringsState(true,function()return not isModeActiveNow()end)then
 return false
 end
-end local function tryProjectAtSpot(spot)local _,_,hS=getChar()local curM0=tonumber(lp:GetAttribute(spot.multAttr))or 1
-if curM0<(spot.expectedMult or 1)and hS and(hS.Position-spot.pos).Magnitude>14 then
-state.statusText=string.format("%s: Moving to %s (%s x%dM)...",tagLabel,spot.areaName,spot.statCap,math.floor((spot.expectedMult or 1)/1000000))travelTo(spot.pos,function()local cN=getClk and getClk()or 12
-if(tonumber(lp:GetAttribute(spot.multAttr))or 1)>=(spot.expectedMult or 1)and not isFlyingNow()then return true end
+end local function tryProjectAtSpot(spot)local _,_,hS=getChar()local curM0=tonumber(lp:GetAttribute(spot.multAttr))or 1 local lowEdge=(spot.areaName=="Hall of the Ten Courts"and hS and hS.Position.Y<=525.2)if(curM0<(spot.expectedMult or 1)or lowEdge)and hS and(hS.Position-spot.pos).Magnitude>10 then
+state.statusText=string.format("%s: Moving to %s (%s x%dM)...",tagLabel,spot.areaName,spot.statCap,math.floor((spot.expectedMult or 1)/1000000))travelTo(spot.pos,function()local cN=getClk and getClk()or 12 local _,_,hChk=getChar()local ySafe=(spot.areaName~="Hall of the Ten Courts")or(hChk and hChk.Position.Y>=526)if ySafe and(tonumber(lp:GetAttribute(spot.multAttr))or 1)>=(spot.expectedMult or 1)and not isFlyingNow()then return true end
 return(not isModeActiveNow())or((not allInOne)and(cN>=18.2 or cN<5.0))end)end local multNow=tonumber(lp:GetAttribute(spot.multAttr))or 1
 if multNow<(spot.expectedMult or 1)then local _,hmN,rN=getChar()if hmN and rN then
 if isFlyingNow()then pcall(ensureFlight,false)end local nEnd=os.clock()+2.5
@@ -214,27 +212,55 @@ state.statusText=string.format("%s: Projecting %s @ %s (%s gear)...",tagLabel,sp
 task.wait(0.08)end
 if lp:GetAttribute("SoulProjected")~=true then
 return false,"project_rejected"end
-task.wait(1.45)local bInit=findMySoulBodyPos()or rP.Position local _,hmOut,rOut=getChar()if hmOut and rOut and bInit and(rOut.Position-bInit).Magnitude<24 then local stepEnd=os.clock()+2.0
+task.wait(1.35)local bInit=findMySoulBodyPos()or rP.Position local _,hmOut,rOut=getChar()if hmOut and rOut and bInit and(rOut.Position-bInit).Magnitude<28 then local clearGoal=Vector3.new(spot.idleRing.X,math.max(bInit.Y+12,spot.idleRing.Y+10),spot.idleRing.Z)pcall(function()hmOut.Jump=true end)local didFlyOut=false
+if state.autoFlight and not isFlyingNow()then
+pcall(ensureFlight,true)didFlyOut=isFlyingNow()end local stepEnd=os.clock()+2.2
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()<stepEnd do
-_,hmOut,rOut=getChar()if not hmOut or not rOut or(rOut.Position-bInit).Magnitude>=24 then break end
-hmOut.WalkSpeed=math.max(hmOut.WalkSpeed,44)hmOut:MoveTo(spot.idleRing)task.wait(0.08)end
+_,hmOut,rOut=getChar()if not hmOut or not rOut then break end local dOut=(rOut.Position-bInit).Magnitude
+if dOut>=30 then break end
+if isFlyingNow()then local dirOut=clearGoal-rOut.Position
+setCombatAirAim(dirOut.Magnitude>0.3 and dirOut.Unit or nil)stepCombatAirSteer(rOut,hmOut,clearGoal,4,nil,95)else
+if dOut<14 then pcall(function()hmOut.Jump=true end)end
+hmOut.WalkSpeed=math.max(hmOut.WalkSpeed,46)hmOut:MoveTo(spot.idleRing)end
+task.wait(0.08)end
+setCombatAirAim(nil)if didFlyOut and isFlyingNow()then pcall(ensureFlight,false)end
 end
-if spot.statCap=="Physique"and statObj then
-task.wait(2.2)local valAfter=tonumber(statObj.Value)or valBefore
-if valAfter<=valBefore or lp:GetAttribute("SoulProjected")~=true then
+if lp:GetAttribute("SoulProjected")~=true then
+return false,"unprojected_early",bInit
+end
+if spot.statCap=="Physique"and statObj then local chkEnd=os.clock()+3.2 local gained=false
+while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()<chkEnd do
+if(tonumber(statObj.Value)or valBefore)>valBefore then
+gained=true
+break
+end
+task.wait(0.2)end
+if lp:GetAttribute("SoulProjected")~=true then
+return false,"unprojected_early",bInit
+end
+if not gained then
 return false,"no_physique_gain",bInit
 end
+state._soulPhysNoGainStreak=0
+state._soulPhysProjBlockedUntil=0
 end
 return true,"ok",bInit
 end local okSpot,failReason,bInit=tryProjectAtSpot(activeSpot)if not okSpot and activeSpot.statCap=="Physique"then
-state._soulPhysProjBlocked=true
-logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason=tostring(failReason),status="Physique projection unavailable ("..tostring(failReason).."); falling back to Qi @ Naihe Bridge (x250M)",})if lp:GetAttribute("SoulProjected")==true then
+if failReason=="no_physique_gain"then
+state._soulPhysNoGainStreak=(state._soulPhysNoGainStreak or 0)+1
+if state._soulPhysNoGainStreak>=2 then
+state._soulPhysProjBlockedUntil=os.clock()+300
+end
+logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason=tostring(failReason),streak=state._soulPhysNoGainStreak,status=string.format("Physique projection no gain (streak=%d); falling back to Qi @ Naihe Bridge (x250M)",state._soulPhysNoGainStreak),})end
+if lp:GetAttribute("SoulProjected")==true then
 pcall(returnSoulToBody,bInit)state._dayProjSpot=nil
 state._dayProjPathFocus=nil
 if state.autoPausePills then pcall(syncAutoPausePills,true)end
 return false
 end
+if failReason=="no_physique_gain"then
 activeSpot=resolveDayTrainSpot("Qi")okSpot,failReason,bInit=tryProjectAtSpot(activeSpot)end
+end
 if not okSpot or lp:GetAttribute("SoulProjected")~=true then
 state._dayProjSpot=nil
 state._dayProjPathFocus=nil
@@ -343,11 +369,11 @@ end local function claimLiveEchoesNow(maxSec)local deadline=os.clock()+(maxSec o
 while os.clock()<deadline do
 touchLoopBeat()local ex,exR=shouldExitDayCycle()if ex then exitReason=exR;return claimedAny,true end local _,hm,hrp=getChar()if not hm or not hrp then break end
 bodyPos=findMySoulBodyPos()or bodyPos local ec,dE=findNearestReachableEcho(hrp.Position)if not ec then break end
-state.statusText=string.format("Soul-Proj Day: Claiming Boss Echo (%dm)...",math.floor(dE or 0))local snapped=trySoulShortSnap(ec.pos,bodyPos,false,60)_,hm,hrp=getChar()if not hrp then break end local dNow=(hrp.Position-ec.pos).Magnitude
-if not snapped and dNow>9.5 then local tgtP=avoidBodyDetour(hrp.Position,ec.pos)if state.autoFlight and(dNow>16 or math.abs(tgtP.Y-hrp.Position.Y)>4)then
+state.statusText=string.format("Soul-Proj Day: Claiming Boss Echo (%dm)...",math.floor(dE or 0))local snapped=trySoulShortSnap(ec.pos,bodyPos,false,60)_,hm,hrp=getChar()if not hrp then break end local dNow=(hrp.Position-ec.pos).Magnitude local needClose=(ec._tries or 0)>=1 and(dNow>7.5 or math.abs(hrp.Position.Y-ec.pos.Y)>4.5)if(not snapped and dNow>9.5)or needClose then local tgtP=avoidBodyDetour(hrp.Position,ec.pos)
+if state.autoFlight and(dNow>16 or math.abs(tgtP.Y-hrp.Position.Y)>4)then
 if not isFlyingNow()then pcall(ensureFlight,true)end
-if isFlyingNow()then local toE=(tgtP+Vector3.new(0,2,0))-hrp.Position
-setCombatAirAim(toE.Magnitude>0.3 and toE.Unit or nil)stepCombatAirSteer(hrp,hm,tgtP+Vector3.new(0,2,0),3.5,nil,95)else
+if isFlyingNow()then local yOff=needClose and 0.5 or 2 local toE=(tgtP+Vector3.new(0,yOff,0))-hrp.Position
+setCombatAirAim(toE.Magnitude>0.3 and toE.Unit or nil)stepCombatAirSteer(hrp,hm,tgtP+Vector3.new(0,yOff,0),3.0,nil,95)else
 hm.WalkSpeed=math.max(hm.WalkSpeed,46)hm:MoveTo(tgtP)end
 else
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
@@ -485,11 +511,10 @@ state._dayProjPathFocus=nil
 if state.autoPausePills then
 pcall(syncAutoPausePills,true)end
 if allInOne and state.soulDualTaskPath and lp:GetAttribute("SoulProjected")~=true then
-pcall(autoUpgradePathsAndLaws,false)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart local cycSec=math.floor((os.clock()-cycT0)*10)/10
-if exitReason=="unprojected"and cycSec<15 and activeSpot and activeSpot.statCap=="Physique"then
-state._soulPhysProjBlocked=true
-logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason="unprojected_under_15s",sec=cycSec,status="Physique unprojected in "..tostring(cycSec).."s; latching fallback to Qi @ Naihe Bridge (x250M)",})end local statEndDT=statObjDT and tonumber(statObjDT.Value)or statStartDT local statDeltaDT=math.max(0,statEndDT-statStartDT)
- local pWinsDelta=activePathFocus and math.max(0,(tonumber(lp:GetAttribute("PathWins_"..activePathFocus))or pathWins0)-pathWins0)or 0 local pInsDelta=activePathFocus and math.max(0,(tonumber(lp:GetAttribute("PathInsight_"..activePathFocus))or pathIns0)-pathIns0)or 0 local pillOkDT=(pillTotTicks==0)or(pillRunTicks>0)logEv("SOUL_DAY_PROJ_END",{sec=cycSec,kills=kills,echoes=echoes,mobBursts=mobBursts,essDelta=math.max(0,essEnd-essStart),
+pcall(autoUpgradePathsAndLaws,false)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart local cycSec=math.floor((os.clock()-cycT0)*10)/10 local statEndDT=statObjDT and tonumber(statObjDT.Value)or statStartDT local statDeltaDT=math.max(0,statEndDT-statStartDT)if activeSpot and activeSpot.statCap=="Physique"and statDeltaDT>0 then
+state._soulPhysNoGainStreak=0
+state._soulPhysProjBlockedUntil=0
+end local pWinsDelta=activePathFocus and math.max(0,(tonumber(lp:GetAttribute("PathWins_"..activePathFocus))or pathWins0)-pathWins0)or 0 local pInsDelta=activePathFocus and math.max(0,(tonumber(lp:GetAttribute("PathInsight_"..activePathFocus))or pathIns0)-pathIns0)or 0 local pillOkDT=(pillTotTicks==0)or(pillRunTicks>0)logEv("SOUL_DAY_PROJ_END",{sec=cycSec,kills=kills,echoes=echoes,mobBursts=mobBursts,essDelta=math.max(0,essEnd-essStart),
 stat=activeSpot and activeSpot.statCap or "",statDelta=statDeltaDT,path=activePathFocus or "",pathWins=pWinsDelta,pathIns=pInsDelta,pillOk=pillOkDT,reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess | %s +%dW/+%dI",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart),activePathFocus or "Free",pWinsDelta,pInsDelta),})return true
 end
 do local gEnv=getgenv and getgenv().__TocEnv
