@@ -86,21 +86,20 @@ if(stopCond and stopCond())or not state.running or not state.autoQuest then
 closeShrinePanel()state.statusText=prevStatus
 return false
 end local waitSec=os.clock()-waitT0 local invokeT0=os.clock()state.statusText="Fast Travel -> "..tostring(toShrine.id)local okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)local retryN=0
-if(not okTravel)and type(msg)=="string"and msg:lower():find("fighting",1,true)then
-retryN=1 local rwStart=os.clock()local rwEnd=rwStart+7.0 local abortedFight=false
+while(not okTravel)and retryN<2 and type(msg)=="string"and msg:lower():find("fighting",1,true)do
+retryN+=1 local rwStart=os.clock()local minWaitW=(retryN==1)and 3.2 or 3.1 local rwEnd=rwStart+((retryN==1)and 4.2 or 3.8)local abortedFight=false
 while state.running and state.autoQuest and os.clock()<rwEnd do
 if(stopCond and stopCond())or isInTrialOrBreakthrough()then abortedFight=true;break end local _,hmW,hrpW=getChar()if not hmW or not hrpW or hmW.Health<hmW.MaxHealth*0.85 then abortedFight=true;break end local nearSup=false
 for _,dg in ipairs(getDangerMobs(nil))do
 if dg.rank=="SuperBoss"and(dg.pos-hrpW.Position).Magnitude<=80 then nearSup=true;break end
 end
 if nearSup then abortedFight=true;break end local elW=os.clock()-rwStart
-if elW>=2.2 and lp:GetAttribute("InCombat")~=true and lp:GetAttribute("DangerKind")==nil then
+if elW>=minWaitW and lp:GetAttribute("InCombat")~=true and lp:GetAttribute("DangerKind")==nil then
 break
 end
-touchLoopBeat()state.statusText=string.format("Fast Travel combat-clear in %.1fs -> %s",math.max(0.1,rwEnd-os.clock()),tostring(toShrine.id))task.wait(0.10)end
-if not abortedFight and not(stopCond and stopCond())and state.running and state.autoQuest then
-state.statusText="Fast Travel -> "..tostring(toShrine.id)okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)end
-end local invokeSec=os.clock()-invokeT0
+touchLoopBeat()state.statusText=string.format("Fast Travel retry %d in %.1fs -> %s",retryN,math.max(0.1,rwEnd-os.clock()),tostring(toShrine.id))task.wait(0.10)end
+if abortedFight or(stopCond and stopCond())or not state.running or not state.autoQuest then break end
+state.statusText="Fast Travel -> "..tostring(toShrine.id)okTravel,msg=invokeShrineActionAt(fromShrine.id,fromShrine.pos,fromShrine.prompt,"Travel",toShrine.id,stopCond)end local invokeSec=os.clock()-invokeT0
 if okTravel then
 state.lastShrineTravelAt=os.clock()task.wait(0.05)elseif type(msg)=="string"and msg:lower():find("fighting",1,true)then
 state.lastHurtAt=os.clock()end

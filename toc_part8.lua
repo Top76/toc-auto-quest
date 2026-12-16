@@ -346,8 +346,10 @@ end
 if not tool then return false end
 autoEquipBestTitle(statCap)autoOptimizeBloodline(statCap)equipBestRoots(statCap)equipBestManual(statCap)pcall(autoEquipBestRelics,statCap,false)do local gEnvG=getgenv and getgenv().__TocEnv
 if gEnvG and gEnvG.equipBestGearSet then
-task.spawn(pcall,gEnvG.equipBestGearSet,statCap=="Physique"and "Body"or "Qi",false)end
+pcall(gEnvG.equipBestGearSet,statCap=="Physique"and "Body"or "Qi",false)end
 end
+char,hum=getChar()if not char or not hum then return false end
+tool=lp.Backpack:FindFirstChild(toolName)or char:FindFirstChild(toolName)if not tool then return false end
 hum:EquipTool(tool)if zoneInfo and zoneInfo.mult then
 state.statusText=string.format("Training %s @ %s (x%s)",statCap,tostring(zoneInfo.areaName or zoneInfo.stationType),tostring(zoneInfo.mult))elseif zoneInfo and zoneInfo.areaName then
 state.statusText="Training "..statCap.." @ "..tostring(zoneInfo.areaName)else
@@ -359,7 +361,8 @@ syncAutoPausePills(true)end local _,hEnd=getChar()if hEnd then pcall(function()h
 task.wait(0.05)end
 end local mountedAt=os.clock()local statValT0=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or 0 local totalZoneRetries=0 local toolExit="stop"local function emitToolTrainEnd(reason)local dt=os.clock()-mountedAt
 if dt<1.0 and reason=="stop"then return end local sv1=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or statValT0
-diagLog("TRAIN","TRAIN_END",{stat=statCap,station=areaLabel,mult=tonumber(zoneInfo and zoneInfo.mult)or 1,isZone=isZoneTarget==true,sec=math.floor(dt*10)/10,gain=math.max(0,sv1-statValT0),skips=0,zRetries=totalZoneRetries,pill=true,exit=reason or toolExit,})end local lastPillT,lastUnlockT,lastUpdT,lastDangerT,zoneInactiveSince,zoneRetryCount=os.clock(),os.clock(),os.clock(),0,0,0 local lastUrgentBossChk,lastUrgentChestChk=mountedAt,mountedAt
+diagLog("TRAIN","TRAIN_END",{stat=statCap,station=areaLabel,mult=tonumber(zoneInfo and zoneInfo.mult)or 1,isZone=isZoneTarget==true,sec=math.floor(dt*10)/10,gain=math.max(0,sv1-statValT0),skips=0,zRetries=totalZoneRetries,pill=true,exit=reason or toolExit,})end local lastPillT,lastUnlockT,lastUpdT,lastDangerT,zoneInactiveSince,zoneRetryCount=os.clock(),os.clock(),os.clock(),0,0,0 local lastGainVal,lastGainAt,zeroGainRec=statValT0,mountedAt,0
+ local lastUrgentBossChk,lastUrgentChestChk=mountedAt,mountedAt
 if state.running and state.autoQuest and not isInTrialOrBreakthrough()and not stopCond()then
 state.isToolTraining=true
 state.toolTrainingStat=statCap
@@ -414,6 +417,19 @@ if tool.Parent~=c2 then
 pcall(function()h2:EquipTool(tool)end)end
 if toolName~="Qi Gathering"or(lp:GetAttribute("TrainingState")~="Training"and lp:GetAttribute("TrainingState")~="Entering")then
 pcall(function()tool:Activate()end)end
+do local curSV=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(statCap)and tonumber(lp.Stats[statCap].Value)or lastGainVal
+if curSV>lastGainVal then
+lastGainVal=curSV
+lastGainAt=nowT
+zeroGainRec=0
+elseif nowT-lastGainAt>=8.0 and not outOfBounds and not isFlyingNow()then
+lastGainAt=nowT
+zeroGainRec+=1
+pcall(function()h2:UnequipTools()end)task.wait(0.25)if zeroGainRec>=2 and r2 and landPos then local nDir=Vector3.new(landPos.X-r2.Position.X,0,landPos.Z-r2.Position.Z)nDir=nDir.Magnitude>0.5 and nDir.Unit or Vector3.new(1,0,0)h2:MoveTo(r2.Position+nDir*4)task.wait(0.3)end
+tool=lp.Backpack:FindFirstChild(toolName)or c2:FindFirstChild(toolName)if tool and h2.Parent then
+pcall(function()h2:EquipTool(tool)end)task.wait(0.1)pcall(function()tool:Activate()end)end
+end
+end
 if isZoneTarget and zoneInfo.mult and zoneInfo.mult>=100 and r2 and not isFlyingNow()and not outOfBounds then local areaAttr=(statCap=="Qi")and "CurrentQiAreaMultiplier"or "CurrentPhysiqueAreaMultiplier"local activeAreaMult=tonumber(lp:GetAttribute(areaAttr))or 1
 if activeAreaMult<zoneInfo.mult and(lp:GetAttribute("TrainingState")=="Training"or lp:GetAttribute("TrainingState")=="Entering")then
 if zoneInactiveSince==0 then
@@ -503,7 +519,7 @@ or state.combatBlocking or lp:GetAttribute("IsBlocking")==true)then
 return false
 end local meta=isAsync and refreshSkillMeta(false)or refreshSkillMeta(state.skillMeta==nil)local info=meta and meta.byId and meta.byId[skillId]if not info or not info.owned or info.replaced==true then return false end local baseCd=tonumber(info.cooldown)or 0
 if skillId=="QiBlast"then
-baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 14.6 or 5.65)elseif skillId=="FloatingSword"then
+baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 16.5 or 5.65)elseif skillId=="FloatingSword"then
 baseCd=math.max(baseCd+0.9,11.9)elseif baseCd>0 then
 baseCd=baseCd+0.3
 end local nowSk=os.clock()if state._skillCdUntil and nowSk<(state._skillCdUntil[skillId]or 0)then

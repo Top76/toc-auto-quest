@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="88a1e30"end
+if getgenv then getgenv().__TocBuildVer="7c2d6c5"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -331,7 +331,7 @@ R.LeaveTrainingStation:FireServer()local t=os.clock()local lastRefire=t
 while lp:GetAttribute("CurrentTrainingStation")~=nil and os.clock()-t<5.5 do local stState=lp:GetAttribute("TrainingStationState")if stState~="Entering"and stState~="Exiting"and os.clock()-lastRefire>0.8 then
 lastRefire=os.clock()R.LeaveTrainingStation:FireServer()end
 task.wait(0.05)end
-task.wait(0.15)end local ts=lp:GetAttribute("TrainingState")if ts=="Training"or ts=="Entering"or ts=="Exiting"then local _,hTr=getChar()if hTr then pcall(function()hTr:UnequipTools()end)end local tEx=os.clock()while os.clock()-tEx<1.8 do local stNow=lp:GetAttribute("TrainingState")if stNow~="Training"and stNow~="Entering"and stNow~="Exiting"then break end
+task.wait(0.15)end local ts=lp:GetAttribute("TrainingState")if ts=="Training"or ts=="Action"or ts=="Entering"or ts=="Exiting"then local _,hTr=getChar()if hTr then pcall(function()hTr:UnequipTools()end)end local tEx=os.clock()while os.clock()-tEx<1.8 do local stNow=lp:GetAttribute("TrainingState")if stNow~="Training"and stNow~="Action"and stNow~="Entering"and stNow~="Exiting"then break end
 task.wait(0.04)end
 end
 end
