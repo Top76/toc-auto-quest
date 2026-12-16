@@ -1465,7 +1465,8 @@ local function hasFlightClearance(pos, excludeList, inCave, groundEx)
 end
 
 local function ensureFlight(wantActive)
-    if wantActive and (isInSectBaseNow() or os.clock() < (state._flightCdUntil or 0) or os.clock() < ((state._skillCdUntil and state._skillCdUntil["Flight"]) or 0) or os.clock() < (state._actionBusyUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("IsCallingThunder") == true or lp:GetAttribute("IsChargingQiBlast") == true or lp:GetAttribute("IsDharmaCharging") == true or lp:GetAttribute("IsGoldenBell") == true or lp:GetAttribute("IsSoulReaping") == true or lp:GetAttribute("Skill_QiankunSack_Active") == true or lp:GetAttribute("CurrentTrainingStation") ~= nil or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting" or isActivelyTraining() or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
+    local isProjSoul = (lp:GetAttribute("SoulProjected") == true)
+    if wantActive and (isInSectBaseNow() or os.clock() < (state._flightCdUntil or 0) or os.clock() < ((state._skillCdUntil and state._skillCdUntil["Flight"]) or 0) or os.clock() < (state._actionBusyUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("IsCallingThunder") == true or lp:GetAttribute("IsChargingQiBlast") == true or lp:GetAttribute("IsDharmaCharging") == true or lp:GetAttribute("IsGoldenBell") == true or lp:GetAttribute("IsSoulReaping") == true or lp:GetAttribute("Skill_QiankunSack_Active") == true or (not isProjSoul and (lp:GetAttribute("CurrentTrainingStation") ~= nil or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting" or isActivelyTraining())) or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
         return false
     end
     local function dismountAll()
@@ -13125,6 +13126,7 @@ local function refreshSkillMeta(force)
 end
 
 local function isSkillBusyAttr()
+    local isProjSoul = (lp:GetAttribute("SoulProjected") == true)
     return lp:GetAttribute("HitStunned") == true
         or lp:GetAttribute("IsFlightBoosting") == true
         or lp:GetAttribute("IsCallingThunder") == true
@@ -13133,11 +13135,13 @@ local function isSkillBusyAttr()
         or lp:GetAttribute("IsGoldenBell") == true
         or lp:GetAttribute("IsSoulReaping") == true
         or lp:GetAttribute("Skill_QiankunSack_Active") == true
-        or lp:GetAttribute("CurrentTrainingStation") ~= nil
-        or lp:GetAttribute("TrainingState") == "Entering"
-        or lp:GetAttribute("TrainingState") == "Exiting"
-        or lp:GetAttribute("TrainingType") == "RootAwakening"
-        or isActivelyTraining()
+        or (not isProjSoul and (
+            lp:GetAttribute("CurrentTrainingStation") ~= nil
+            or lp:GetAttribute("TrainingState") == "Entering"
+            or lp:GetAttribute("TrainingState") == "Exiting"
+            or lp:GetAttribute("TrainingType") == "RootAwakening"
+            or isActivelyTraining()
+        ))
         or os.clock() < (state._channelBusyUntil or 0)
 end
 
@@ -13324,9 +13328,10 @@ end
 
 local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFight, preferOrigSword)
     local _, hm, hrp = getChar()
+    local isProjSoul = (lp:GetAttribute("SoulProjected") == true)
     if not hrp or not hm or hm.Health <= 0 or isInTrialOrBreakthrough()
-        or isActivelyTraining() or lp:GetAttribute("CurrentTrainingStation") ~= nil
-        or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting" then
+        or (not isProjSoul and (isActivelyTraining() or lp:GetAttribute("CurrentTrainingStation") ~= nil
+            or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting")) then
         return
     end
     local flying = isFlyingNow()
@@ -22436,6 +22441,9 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                     spot.areaName = tostring(stC.areaName or stC.stationType or spot.areaName)
                     if spot.areaName == "Hall of the Ten Courts" and (spot.pos.Y > 534 or spot.pos.Y <= 525) then
                         spot.pos = Vector3.new(-25360, 530, 675)
+                    elseif spot.areaName == "Naihe Bridge" then
+                        -- Stand in the open center of Naihe Bridge deck away from the East Parapet (X=-25591)
+                        spot.pos = Vector3.new(-25600, 531, 600)
                     end
                     spot.toolName = tostring(stC.toolName or spot.toolName)
                     spot.expectedMult = tonumber(stC.mult) or spot.expectedMult
@@ -22522,13 +22530,15 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             local _, _, hS = getChar()
             local curM0 = tonumber(lp:GetAttribute(spot.multAttr)) or 1
             local lowEdge = (spot.areaName == "Hall of the Ten Courts" and hS and hS.Position.Y <= 525.2)
-            if (curM0 < (spot.expectedMult or 1) or lowEdge) and hS and (hS.Position - spot.pos).Magnitude > 10 then
+                or (spot.areaName == "Naihe Bridge" and hS and hS.Position.X > -25595.5)
+            if (curM0 < (spot.expectedMult or 1) or lowEdge) and hS and (hS.Position - spot.pos).Magnitude > 6 then
                 state.statusText = string.format("%s: Moving to %s (%s x%dM)...", tagLabel, spot.areaName, spot.statCap, math.floor((spot.expectedMult or 1) / 1000000))
                 travelTo(spot.pos, function()
                     local cN = getClk and getClk() or 12
                     local _, _, hChk = getChar()
                     local ySafe = (spot.areaName ~= "Hall of the Ten Courts") or (hChk and hChk.Position.Y >= 526)
-                    if ySafe and (tonumber(lp:GetAttribute(spot.multAttr)) or 1) >= (spot.expectedMult or 1) and not isFlyingNow() then return true end
+                    local xSafe = (spot.areaName ~= "Naihe Bridge") or (hChk and hChk.Position.X <= -25596)
+                    if ySafe and xSafe and (tonumber(lp:GetAttribute(spot.multAttr)) or 1) >= (spot.expectedMult or 1) and not isFlyingNow() then return true end
                     return (not isModeActiveNow()) or ((not allInOne) and (cN >= 18.2 or cN < 5.0))
                 end)
             end
@@ -22590,6 +22600,8 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             if hmOut and rOut and bInit and (rOut.Position - bInit).Magnitude < 28 then
                 -- Clear railings/pillars immediately with a hop + brief flight glide so Soul never re-merges in 2.5s
                 local clearGoal = Vector3.new(spot.idleRing.X, math.max(bInit.Y + 12, spot.idleRing.Y + 10), spot.idleRing.Z)
+                -- On Naihe Bridge, ground walk must go North along the open deck (not East into the solid stone Parapet!)
+                local walkClearGoal = (spot.areaName == "Naihe Bridge") and Vector3.new(bInit.X, bInit.Y, bInit.Z - 36) or spot.idleRing
                 pcall(function() hmOut.Jump = true end)
                 local didFlyOut = false
                 if state.autoFlight and not isFlyingNow() then
@@ -22609,7 +22621,7 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                     else
                         if dOut < 14 then pcall(function() hmOut.Jump = true end) end
                         hmOut.WalkSpeed = math.max(hmOut.WalkSpeed, 46)
-                        hmOut:MoveTo(spot.idleRing)
+                        hmOut:MoveTo(walkClearGoal)
                     end
                     task.wait(0.08)
                 end
