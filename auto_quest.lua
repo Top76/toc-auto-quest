@@ -501,6 +501,21 @@ if R.ForgeEvent and R.ForgeEvent:IsA("RemoteEvent") then
     end))
 end
 
+local skillCdEv = Remotes:FindFirstChild("SkillCooldown")
+if skillCdEv and skillCdEv:IsA("RemoteEvent") then
+    table.insert(state.conns, skillCdEv.OnClientEvent:Connect(function(sk, dur)
+        if not state.running or type(sk) ~= "string" then return end
+        local d = tonumber(dur)
+        if not d or d <= 0 or d >= 3600 then return end
+        local untilT = os.clock() + d + 0.12
+        state._skillCdUntil = state._skillCdUntil or {}
+        state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, untilT)
+        if sk == "Flight" or sk == "SwordFlight" then
+            state._flightCdUntil = math.max(state._flightCdUntil or 0, untilT)
+        end
+    end))
+end
+
 local skillResEv = Remotes:FindFirstChild("SkillResult")
 if skillResEv and skillResEv:IsA("RemoteEvent") then
     table.insert(state.conns, skillResEv.OnClientEvent:Connect(function(ok, sk, msg)
@@ -513,7 +528,7 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 local nowR = os.clock()
                 state.lastSkillUse[sk] = math.max(state.lastSkillUse[sk] or 0, nowR)
                 state._skillCdUntil = state._skillCdUntil or {}
-                local extraCd = (sk == "FloatingSword" and 10.2) or (sk == "QiBlast" and 10.5) or 1.8
+                local extraCd = (sk == "FloatingSword" and 10.2) or (sk == "QiBlast" and 12.0) or 1.8
                 state._skillCdUntil[sk] = math.max(state._skillCdUntil[sk] or 0, nowR + extraCd)
                 if sk == "Flight" or sk == "SwordFlight" then
                     state._flightCdUntil = math.max(state._flightCdUntil or 0, nowR + 3.5)
@@ -1450,7 +1465,7 @@ local function hasFlightClearance(pos, excludeList, inCave, groundEx)
 end
 
 local function ensureFlight(wantActive)
-    if wantActive and (isInSectBaseNow() or os.clock() < (state._flightCdUntil or 0) or os.clock() < (state._actionBusyUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("IsChargingQiBlast") == true or lp:GetAttribute("IsDharmaCharging") == true or lp:GetAttribute("IsGoldenBell") == true or lp:GetAttribute("IsSoulReaping") == true or lp:GetAttribute("Skill_QiankunSack_Active") == true or lp:GetAttribute("CurrentTrainingStation") ~= nil or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting" or isActivelyTraining() or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
+    if wantActive and (isInSectBaseNow() or os.clock() < (state._flightCdUntil or 0) or os.clock() < ((state._skillCdUntil and state._skillCdUntil["Flight"]) or 0) or os.clock() < (state._actionBusyUntil or 0) or lp:GetAttribute("HitStunned") == true or lp:GetAttribute("IsCallingThunder") == true or lp:GetAttribute("IsChargingQiBlast") == true or lp:GetAttribute("IsDharmaCharging") == true or lp:GetAttribute("IsGoldenBell") == true or lp:GetAttribute("IsSoulReaping") == true or lp:GetAttribute("Skill_QiankunSack_Active") == true or lp:GetAttribute("CurrentTrainingStation") ~= nil or lp:GetAttribute("TrainingState") == "Entering" or lp:GetAttribute("TrainingState") == "Exiting" or isActivelyTraining() or os.clock() < (state._channelBusyUntil or 0) or lp:GetAttribute("IsAbsoluteZeroDomainGrowing") == true or lp:GetAttribute("IsSoulflameDomainGrowing") == true or os.clock() - (state.lastDomainToggleAt or 0) < 1.35) then
         return false
     end
     local function dismountAll()
@@ -8281,7 +8296,10 @@ local function maybeMeasureStele()
                     hrp.AssemblyLinearVelocity = Vector3.zero
                     hrp.CFrame = CFrame.lookAt(Vector3.new(stelePos.X, stelePos.Y, stelePos.Z + 4.5), stelePos)
                 end
-                if not isInSectBaseNow() and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true then pcall(function() R.RequestSkill:FireServer("QiStrengthening", "ToggleForm") end) end
+                if not isInSectBaseNow() and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and os.clock() >= (state._actionBusyUntil or 0) and os.clock() >= ((state._skillCdUntil and state._skillCdUntil["QiStrengthening"]) or 0) then
+                    state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.35)
+                    pcall(function() R.RequestSkill:FireServer("QiStrengthening", "ToggleForm") end)
+                end
                 if gEnv and gEnv.castSkillFast then
                     for _, sid in ipairs({"BonePatriarchPalm", "RiftSlash", "AzureSword", "HeavenlyThunder", "PineFellingFist", "DragonVeinRush"}) do
                         if not gotResult and state.running and gEnv.castSkillFast(sid, stelePos) then task.wait(0.12) end
@@ -9747,8 +9765,10 @@ local function stepDuelTrial(trial, hum, hrp, nowSrv, lastAtk)
         end)
     end
     if not isInSectBaseNow() and meta and meta.owned and meta.owned.QiStrengthening and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true
+        and os.clock() >= (state._actionBusyUntil or 0) and os.clock() >= ((state._skillCdUntil and state._skillCdUntil["QiStrengthening"]) or 0)
         and os.clock() - (trial.lastQiFormTry or 0) >= 2.0 then
         trial.lastQiFormTry = os.clock()
+        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.35)
         pcall(function() R.RequestSkill:FireServer("QiStrengthening", "ToggleForm") end)
     end
 
@@ -13149,7 +13169,7 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
     if not info or not info.owned or info.replaced == true then return false end
     local baseCd = tonumber(info.cooldown) or 0
     if skillId == "QiBlast" then
-        baseCd = math.max(baseCd + 0.85, lp:GetAttribute("Awakened_QiBlast") == true and 16.5 or 5.65)
+        baseCd = math.max(baseCd + 0.85, lp:GetAttribute("Awakened_QiBlast") == true and 20.5 or 5.65)
     elseif skillId == "FloatingSword" then
         baseCd = math.max(baseCd + 0.9, 11.9)
     elseif baseCd > 0 then
@@ -13411,7 +13431,8 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
     local weakMobSaveQi = (not bossFight) and (not isPathGrind) and inCombat and targetHum ~= nil and targetRatio < 0.05
     local hasQiEn = (not state._manaGuardActive) and (qiFracNow >= 0.20)
     if weakMobSaveQi and qiFracNow < 0.70 and os.clock() >= (state._actionBusyUntil or 0) then
-        if lp:GetAttribute("Skill_QiStrengthening_Active") == true and not isSkillBusyAttr() then
+        if lp:GetAttribute("Skill_QiStrengthening_Active") == true and not isSkillBusyAttr() and os.clock() >= ((state._skillCdUntil and state._skillCdUntil["QiStrengthening"]) or 0) then
+            state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.32)
             fireSkillRemote("QiStrengthening", "ToggleForm")
         end
         if lp:GetAttribute("Skill_SoulflameDomain_Active") == true and not isSkillBusyAttr() then
@@ -13423,7 +13444,8 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             fireSkillRemote("AbsoluteZeroDomain", "Toggle")
         end
     end
-    if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() and os.clock() >= (state._actionBusyUntil or 0) then
+    if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active") ~= true and not isSkillBusyAttr() and os.clock() >= (state._actionBusyUntil or 0) and os.clock() >= ((state._skillCdUntil and state._skillCdUntil["QiStrengthening"]) or 0) then
+        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.32)
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
     if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive and (not weakMobSaveQi or qiFracNow >= 0.45) then
@@ -14628,7 +14650,7 @@ local function fightMobs(obj, stopCond, questId)
         {id = "PineFellingFist", cd = 6.2},
         {id = "DragonVeinRush", cd = 5.2},
         {id = "QiBallBarrage", cd = 8.2},
-        {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 16.5 or 8.2},
+        {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 20.5 or 8.2},
     }
     if pathFocus == "Fist" then
         COMBAT_SKILLS = {
@@ -14657,7 +14679,7 @@ local function fightMobs(obj, stopCond, questId)
             {id = "AzureSword", cd = 9.2},
             {id = "RiftSlash", cd = 10.2},
             {id = "BonePatriarchPalm", cd = 16.2},
-            {id = "QiBlast", cd = 8.2},
+            {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 20.5 or 8.2},
         }
     end
 
@@ -14844,7 +14866,7 @@ local function fightMobs(obj, stopCond, questId)
                             or {
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 16.5 or 8.2, range = 98},
+                                {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 20.5 or 8.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
@@ -22357,7 +22379,7 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             local okB, bInfo = getBreakthroughInfoCached(6.0)
             local statMode = state.endgameStatMode or "Auto"
             local statLower = (statMode == "Qi" and "qi") or (statMode == "Physique" and "physique") or pickFastestStatToFarm(okB and bInfo or nil)
-            if statLower == "physique" and (state._soulPhysProjBlocked == true or not hasGameAutoTrain()) then
+            if statLower == "physique" and (os.clock() < (state._soulPhysProjBlockedUntil or 0) or not hasGameAutoTrain()) then
                 statLower = "qi"
             end
             statCap = (statLower == "physique") and "Physique" or "Qi"
@@ -22368,7 +22390,7 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             statCap = statCap,
             toolName = isPhy and "Body Tempering" or "Qi Gathering",
             areaName = isPhy and "Hall of the Ten Courts" or "Naihe Bridge",
-            pos = isPhy and Vector3.new(-25351, 532, 672) or Vector3.new(-25605, 537, 598),
+            pos = isPhy and Vector3.new(-25360, 530, 675) or Vector3.new(-25605, 537, 598),
             idleRing = YS_PLAZA_IDLE,
             expectedMult = 250000000,
             multAttr = isPhy and "CurrentPhysiqueAreaMultiplier" or "CurrentQiAreaMultiplier",
@@ -22380,8 +22402,8 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                 if stC and stC.pos and isYellowSpringsPos(stC.pos) and (stC.mult or 1) >= 1000000 then
                     spot.pos = stC.pos
                     spot.areaName = tostring(stC.areaName or stC.stationType or spot.areaName)
-                    if spot.areaName == "Hall of the Ten Courts" and spot.pos.Y > 534 then
-                        spot.pos = Vector3.new(spot.pos.X, 527, spot.pos.Z)
+                    if spot.areaName == "Hall of the Ten Courts" and (spot.pos.Y > 534 or spot.pos.Y <= 525) then
+                        spot.pos = Vector3.new(-25360, 530, 675)
                     end
                     spot.toolName = tostring(stC.toolName or spot.toolName)
                     spot.expectedMult = tonumber(stC.mult) or spot.expectedMult
@@ -22467,11 +22489,14 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
         local function tryProjectAtSpot(spot)
             local _, _, hS = getChar()
             local curM0 = tonumber(lp:GetAttribute(spot.multAttr)) or 1
-            if curM0 < (spot.expectedMult or 1) and hS and (hS.Position - spot.pos).Magnitude > 14 then
+            local lowEdge = (spot.areaName == "Hall of the Ten Courts" and hS and hS.Position.Y <= 525.2)
+            if (curM0 < (spot.expectedMult or 1) or lowEdge) and hS and (hS.Position - spot.pos).Magnitude > 10 then
                 state.statusText = string.format("%s: Moving to %s (%s x%dM)...", tagLabel, spot.areaName, spot.statCap, math.floor((spot.expectedMult or 1) / 1000000))
                 travelTo(spot.pos, function()
                     local cN = getClk and getClk() or 12
-                    if (tonumber(lp:GetAttribute(spot.multAttr)) or 1) >= (spot.expectedMult or 1) and not isFlyingNow() then return true end
+                    local _, _, hChk = getChar()
+                    local ySafe = (spot.areaName ~= "Hall of the Ten Courts") or (hChk and hChk.Position.Y >= 526)
+                    if ySafe and (tonumber(lp:GetAttribute(spot.multAttr)) or 1) >= (spot.expectedMult or 1) and not isFlyingNow() then return true end
                     return (not isModeActiveNow()) or ((not allInOne) and (cN >= 18.2 or cN < 5.0))
                 end)
             end
@@ -22527,38 +22552,78 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             if lp:GetAttribute("SoulProjected") ~= true then
                 return false, "project_rejected"
             end
-            task.wait(1.45)
+            task.wait(1.35)
             local bInit = findMySoulBodyPos() or rP.Position
             local _, hmOut, rOut = getChar()
-            if hmOut and rOut and bInit and (rOut.Position - bInit).Magnitude < 24 then
-                local stepEnd = os.clock() + 2.0
+            if hmOut and rOut and bInit and (rOut.Position - bInit).Magnitude < 28 then
+                -- Clear railings/pillars immediately with a hop + brief flight glide so Soul never re-merges in 2.5s
+                local clearGoal = Vector3.new(spot.idleRing.X, math.max(bInit.Y + 12, spot.idleRing.Y + 10), spot.idleRing.Z)
+                pcall(function() hmOut.Jump = true end)
+                local didFlyOut = false
+                if state.autoFlight and not isFlyingNow() then
+                    pcall(ensureFlight, true)
+                    didFlyOut = isFlyingNow()
+                end
+                local stepEnd = os.clock() + 2.2
                 while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() < stepEnd do
                     _, hmOut, rOut = getChar()
-                    if not hmOut or not rOut or (rOut.Position - bInit).Magnitude >= 24 then break end
-                    hmOut.WalkSpeed = math.max(hmOut.WalkSpeed, 44)
-                    hmOut:MoveTo(spot.idleRing)
+                    if not hmOut or not rOut then break end
+                    local dOut = (rOut.Position - bInit).Magnitude
+                    if dOut >= 30 then break end
+                    if isFlyingNow() then
+                        local dirOut = clearGoal - rOut.Position
+                        setCombatAirAim(dirOut.Magnitude > 0.3 and dirOut.Unit or nil)
+                        stepCombatAirSteer(rOut, hmOut, clearGoal, 4, nil, 95)
+                    else
+                        if dOut < 14 then pcall(function() hmOut.Jump = true end) end
+                        hmOut.WalkSpeed = math.max(hmOut.WalkSpeed, 46)
+                        hmOut:MoveTo(spot.idleRing)
+                    end
                     task.wait(0.08)
                 end
+                setCombatAirAim(nil)
+                if didFlyOut and isFlyingNow() then pcall(ensureFlight, false) end
+            end
+            if lp:GetAttribute("SoulProjected") ~= true then
+                return false, "unprojected_early", bInit
             end
             if spot.statCap == "Physique" and statObj then
-                task.wait(2.2)
-                local valAfter = tonumber(statObj.Value) or valBefore
-                if valAfter <= valBefore or lp:GetAttribute("SoulProjected") ~= true then
+                local chkEnd = os.clock() + 3.2
+                local gained = false
+                while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() < chkEnd do
+                    if (tonumber(statObj.Value) or valBefore) > valBefore then
+                        gained = true
+                        break
+                    end
+                    task.wait(0.2)
+                end
+                if lp:GetAttribute("SoulProjected") ~= true then
+                    return false, "unprojected_early", bInit
+                end
+                if not gained then
                     return false, "no_physique_gain", bInit
                 end
+                state._soulPhysNoGainStreak = 0
+                state._soulPhysProjBlockedUntil = 0
             end
             return true, "ok", bInit
         end
 
         local okSpot, failReason, bInit = tryProjectAtSpot(activeSpot)
         if not okSpot and activeSpot.statCap == "Physique" then
-            state._soulPhysProjBlocked = true
-            logEv("SOUL_DAY_PROJ_STAT_FALLBACK", {
-                fromStat = "Physique",
-                toStat = "Qi",
-                reason = tostring(failReason),
-                status = "Physique projection unavailable (" .. tostring(failReason) .. "); falling back to Qi @ Naihe Bridge (x250M)",
-            })
+            if failReason == "no_physique_gain" then
+                state._soulPhysNoGainStreak = (state._soulPhysNoGainStreak or 0) + 1
+                if state._soulPhysNoGainStreak >= 2 then
+                    state._soulPhysProjBlockedUntil = os.clock() + 300
+                end
+                logEv("SOUL_DAY_PROJ_STAT_FALLBACK", {
+                    fromStat = "Physique",
+                    toStat = "Qi",
+                    reason = tostring(failReason),
+                    streak = state._soulPhysNoGainStreak,
+                    status = string.format("Physique projection no gain (streak=%d); falling back to Qi @ Naihe Bridge (x250M)", state._soulPhysNoGainStreak),
+                })
+            end
             if lp:GetAttribute("SoulProjected") == true then
                 pcall(returnSoulToBody, bInit)
                 state._dayProjSpot = nil
@@ -22566,8 +22631,10 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                 if state.autoPausePills then pcall(syncAutoPausePills, true) end
                 return false
             end
-            activeSpot = resolveDayTrainSpot("Qi")
-            okSpot, failReason, bInit = tryProjectAtSpot(activeSpot)
+            if failReason == "no_physique_gain" then
+                activeSpot = resolveDayTrainSpot("Qi")
+                okSpot, failReason, bInit = tryProjectAtSpot(activeSpot)
+            end
         end
         if not okSpot or lp:GetAttribute("SoulProjected") ~= true then
             state._dayProjSpot = nil
@@ -22788,14 +22855,16 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             _, hm, hrp = getChar()
             if not hrp then break end
             local dNow = (hrp.Position - ec.pos).Magnitude
-            if not snapped and dNow > 9.5 then
+            local needClose = (ec._tries or 0) >= 1 and (dNow > 7.5 or math.abs(hrp.Position.Y - ec.pos.Y) > 4.5)
+            if (not snapped and dNow > 9.5) or needClose then
                 local tgtP = avoidBodyDetour(hrp.Position, ec.pos)
                 if state.autoFlight and (dNow > 16 or math.abs(tgtP.Y - hrp.Position.Y) > 4) then
                     if not isFlyingNow() then pcall(ensureFlight, true) end
                     if isFlyingNow() then
-                        local toE = (tgtP + Vector3.new(0, 2, 0)) - hrp.Position
+                        local yOff = needClose and 0.5 or 2
+                        local toE = (tgtP + Vector3.new(0, yOff, 0)) - hrp.Position
                         setCombatAirAim(toE.Magnitude > 0.3 and toE.Unit or nil)
-                        stepCombatAirSteer(hrp, hm, tgtP + Vector3.new(0, 2, 0), 3.5, nil, 95)
+                        stepCombatAirSteer(hrp, hm, tgtP + Vector3.new(0, yOff, 0), 3.0, nil, 95)
                     else
                         hm.WalkSpeed = math.max(hm.WalkSpeed, 46)
                         hm:MoveTo(tgtP)
@@ -23112,18 +23181,12 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
     end
     local essEnd = tonumber(lp:GetAttribute("SoulEssence")) or essStart
     local cycSec = math.floor((os.clock() - cycT0) * 10) / 10
-    if exitReason == "unprojected" and cycSec < 15 and activeSpot and activeSpot.statCap == "Physique" then
-        state._soulPhysProjBlocked = true
-        logEv("SOUL_DAY_PROJ_STAT_FALLBACK", {
-            fromStat = "Physique",
-            toStat = "Qi",
-            reason = "unprojected_under_15s",
-            sec = cycSec,
-            status = "Physique unprojected in " .. tostring(cycSec) .. "s; latching fallback to Qi @ Naihe Bridge (x250M)",
-        })
-    end
     local statEndDT = statObjDT and tonumber(statObjDT.Value) or statStartDT
     local statDeltaDT = math.max(0, statEndDT - statStartDT)
+    if activeSpot and activeSpot.statCap == "Physique" and statDeltaDT > 0 then
+        state._soulPhysNoGainStreak = 0
+        state._soulPhysProjBlockedUntil = 0
+    end
     local pWinsDelta = activePathFocus and math.max(0, (tonumber(lp:GetAttribute("PathWins_" .. activePathFocus)) or pathWins0) - pathWins0) or 0
     local pInsDelta = activePathFocus and math.max(0, (tonumber(lp:GetAttribute("PathInsight_" .. activePathFocus)) or pathIns0) - pathIns0) or 0
     local pillOkDT = (pillTotTicks == 0) or (pillRunTicks > 0)

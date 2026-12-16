@@ -15,8 +15,8 @@ except Exception:
     BUILD_VER = "dev"
 
 markers = [
-    "\nlocal function rescueIfUnderground(",
-    "\nlocal function closeShrinePanel(",
+    "\nlocal function pickClearApproachPos(",
+    "\nlocal function maybeAutoCaveFlightFloatingSword(",
     "\nlocal function tryShrineFastTravel(",
     "\nlocal function finishDialogue(",
     "\nlocal function checkMerchantForManuals(",
