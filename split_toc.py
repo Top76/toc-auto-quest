@@ -49,7 +49,7 @@ DYNAMIC_EXPORTS = {
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
     "diagRecordSkillCast", "diagRecordSkillReject", "diagRecordRouteLeg",
-    "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial",
+    "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial", "findMySoulBodyPos", "trySoulShortSnap",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
