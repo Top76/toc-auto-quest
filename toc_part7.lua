@@ -1,14 +1,88 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildNavExcludes,diagLog,ensureCaveState=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildNavExcludes,E.diagLog,E.ensureCaveState
-local finishDialogue,getChar,getDangerMobs,getMobPos,isCavePos,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos=E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos
-local rayCollidable,rayFloor,resolvePath,safeInvoke,state,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.rayCollidable,E.rayFloor,E.resolvePath,E.safeInvoke,E.state,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildNavExcludes,diagEnsureState,diagFlush=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildNavExcludes,E.diagEnsureState,E.diagFlush
+local diagGetPaths,diagLog,diagLoopPercentiles,ensureCaveState,finishDialogue,getChar,getDangerMobs,getMobPos,isCavePos,isInCaveNow=E.diagGetPaths,E.diagLog,E.diagLoopPercentiles,E.ensureCaveState,E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.isCavePos,E.isInCaveNow
+local isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,rayCollidable,rayFloor,resolvePath,safeInvoke,state,toVec3=E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.rayCollidable,E.rayFloor,E.resolvePath,E.safeInvoke,E.state,E.toVec3
+local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function isReqUnlocked(curR,curS,curV,reqR,reqS,reqV)reqR=tonumber(reqR)or 0
 if curR>reqR then return true end
 if curR<reqR then return false end
 reqS=tonumber(reqS)if reqS then return curS>=reqS end
 reqV=tonumber(reqV)or 0
 return reqV<=0 or curV>=reqV
+end
+local function diagFmtNum(n)n=tonumber(n)or 0
+if n<0 then n=0 end
+if n>=1e33 then return string.format("%.1fDc",n/1e33)end
+if n>=1e30 then return string.format("%.1fNo",n/1e30)end
+if n>=1e27 then return string.format("%.1fOc",n/1e27)end
+if n>=1e24 then return string.format("%.1fSp",n/1e24)end
+if n>=1e21 then return string.format("%.1fSx",n/1e21)end
+if n>=1e18 then return string.format("%.1fQi",n/1e18)end
+if n>=1e15 then return string.format("%.1fQa",n/1e15)end
+if n>=1e12 then return string.format("%.1fT",n/1e12)end
+if n>=1e9 then return string.format("%.1fB",n/1e9)end
+if n>=1e6 then return string.format("%.1fM",n/1e6)end
+if n>=1e3 then return string.format("%.1fK",n/1e3)end
+return tostring(math.floor(n))end
+local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local bVerS=tostring((getgenv and getgenv().__TocBuildVer)or "dev")local hrsS=math.max(0.01,up/3600)
+ local lp50S,lp95S=diagLoopPercentiles(d)local pTrS=d.pillTrainSec or 0 local pTotS=pTrS+(d.pillNoPillSec or 0)local pEffS=pTotS>0 and math.floor((100*pTrS)/pTotS)or 100 local lines={string.format("=== TOC Auto Quest Diagnostics Summary (Ver: %s | Uptime: %dm%02ds | File: %s [%s]) ===",bVerS,math.floor(up/60),up%60,pMain,szStr),
+string.format("KPI: Ess/hr=%.0f | Jade/hr=%.1f | Kills/hr=%.1f | PillEff=%d%% (waste=%ds) | LoopP50=%.1fms P95=%.1fms | Mem=%dKB",(c._soulEssGain or 0)/hrsS,(c._jadeGain or 0)/hrsS,(c.COMBAT_KILL or 0)/hrsS,pEffS,d.pillWasteSec or 0,lp50S,lp95S,math.floor(collectgarbage("count"))),string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",
+c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),
+string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | Rescue=%d | ReturnRemote=%d | EssGain=+%d",c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RESCUE or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",
+(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or 0,c._jadeGain or 0,c._jadeSpent or 0,c.SHOP_BUY or 0,c.SHOP_FAIL or 0,c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",c.WASTED_TRIP or 0,c._wastedTripSec or 0,c._manaGuardSec or 0,c.REMOTE_SLOW or 0,c.COMBAT_KILL or 0),
+string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
+for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
+if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
+totalPh+=dt
+end
+if totalPh>0 then local pList={}for k,v in pairs(phCopy)do table.insert(pList,{k =k,v =v})end
+table.sort(pList,function(a,b)return a.v>b.v end)
+ local pParts={}for _,it in ipairs(pList)do
+table.insert(pParts,string.format("%s %.0fs (%.0f%%)",it.k,it.v,100*it.v/totalPh))end
+table.insert(lines,"PHASES: "..table.concat(pParts," | "))end local sinkRows,sinkTotal={},0
+for sk,sv in pairs(d.statusSecs or{})do
+if sv>=2 then table.insert(sinkRows,{k=sk,v=sv});sinkTotal+=sv end
+end
+if #sinkRows>0 and sinkTotal>0 then
+table.sort(sinkRows,function(a,b)return a.v>b.v end)table.insert(lines,"[TOP TIME SINKS (status | sec | %)]")for i =1,math.min(#sinkRows,8)do
+table.insert(lines,string.format("  #%-2d %-46s %4.0fs (%2.0f%%)",i,sinkRows[i].k,sinkRows[i].v,100*sinkRows[i].v/sinkTotal))end
+end local kRows={}for mk,ks in pairs(d.killStats or{})do
+if ks.kills>0 then table.insert(kRows,{mk=mk,ks=ks})end
+end
+if #kRows>0 then
+table.sort(kRows,function(a,b)return a.ks.secSum>b.ks.secSum end)table.insert(lines,"[COMBAT TTK (mob | kills | avgSec | totalSec)]")for i =1,math.min(#kRows,6)do
+ local ks=kRows[i].ks
+table.insert(lines,string.format("  %-24s x%-3d avg=%4.1fs total=%.0fs",kRows[i].mk,ks.kills,ks.secSum/math.max(1,ks.kills),ks.secSum))end
+end
+if #(d.hotspots or{})>0 then local hsList={table.unpack(d.hotspots)}table.sort(hsList,function(a,b)return a.count>b.count end)table.insert(lines,"[TOP STUCK / FAIL HOTSPOTS]")for i =1,math.min(#hsList,10)do
+ local hsItem=hsList[i]table.insert(lines,string.format("  #%d x%d [%s] (%d,%d,%d) %s | blk=%s | %s",i,hsItem.count,hsItem.zone,math.floor(hsItem.v3.X),math.floor(hsItem.v3.Y),math.floor(hsItem.v3.Z),tostring(hsItem.lastKind),tostring(hsItem.blk or "none"),tostring(hsItem.lastStatus):sub(1,50)))end
+end local skRows={}for sk,stS in pairs(d.skillStats or{})do
+if stS.casts>0 or stS.rejects>0 then
+table.insert(skRows,{sk=sk,st=stS})end
+end
+if #skRows>0 then
+table.sort(skRows,function(a,b)return(a.st.casts+a.st.rejects)>(b.st.casts+b.st.rejects)end)table.insert(lines,"[SKILL SCORECARD (casts | rej% | avgQi | lowManaWaste | topRej)]")for i =1,math.min(#skRows,10)do
+ local it=skRows[i]local s=it.st local rejPct=math.floor((s.rejects/math.max(1,s.casts+s.rejects))*100)local avgQi=s.qiUsed/math.max(1,s.casts)local avgDmg=s.dmgSamples>0 and(s.dmgSum/s.dmgSamples)or 0 local topR,topRC="-",0
+for rk,rc in pairs(s.reasons or{})do if rc>topRC then topRC =rc;topR =rk end end
+table.insert(lines,string.format("  %-18s c=%d rej=%d(%d%%) qi=%s dmg=%s lowM=%d [%s]",it.sk,s.casts,s.rejects,rejPct,diagFmtNum(avgQi),diagFmtNum(avgDmg),s.manaWastes,topR))end
+end local rRows={}for rk,rs in pairs(d.routeStats or{})do
+if rs.legs>0 then table.insert(rRows,{rk=rk,rs=rs})end
+end
+if #rRows>0 then
+table.sort(rRows,function(a,b)return(a.rs.secSum/math.max(1,a.rs.legs))>(b.rs.secSum/math.max(1,b.rs.legs))end)table.insert(lines,"[MOVEMENT ROUTES (legs | avgSec | avgEff% | loops | fails)]")for i =1,math.min(#rRows,8)do
+ local it=rRows[i]local rs=it.rs
+table.insert(lines,string.format("  %-26s x%d avg=%.1fs eff=%d%% loops=%d fails=%d",it.rk,rs.legs,rs.secSum/rs.legs,math.floor((rs.effSum/rs.legs)*100),rs.loops,rs.fails))end
+end
+if #(d.recent or{})>0 then
+table.insert(lines,"[RECENT ANOMALIES]")local sIdx=math.max(1,#d.recent-11)for i =sIdx,#d.recent do
+table.insert(lines,"  "..d.recent[i])end
+end
+return table.concat(lines,"\n")end
+do local gEnvD2=getgenv and getgenv().__TocEnv
+if gEnvD2 then
+gEnvD2.diagBuildSummary=diagBuildSummary
+end
 end
 local function hasTrainingTool(toolName)local c=lp.Character
 return(lp.Backpack and lp.Backpack:FindFirstChild(toolName)~=nil)or(c and c:FindFirstChild(toolName)~=nil)end
@@ -714,6 +788,6 @@ end
 state.lastChestCheck=os.clock()state._chestSpawnDirty=false
 return openedAny
 end
-E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.farmStonesForManual,E.findQiAreaPart,E.getDropNeedSnapshot,E.getUnlockedStations,E.hasReadyMapChest=BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,farmStonesForManual,findQiAreaPart,getDropNeedSnapshot,getUnlockedStations,hasReadyMapChest
-E.hasReadyOpBossHunt,E.hasTrainingTool,E.isBossMob,E.isBossSelected,E.isChestAllowed,E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.pickFastestStatToFarm=hasReadyOpBossHunt,hasTrainingTool,isBossMob,isBossSelected,isChestAllowed,isCurrentlyInTargetZone,isOpenSkyStandable,pickFastestStatToFarm
-E.resolveZoneStandPos,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc=resolveZoneStandPos,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc
+E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.diagBuildSummary,E.farmStonesForManual,E.findQiAreaPart,E.getDropNeedSnapshot,E.getUnlockedStations=BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,diagBuildSummary,farmStonesForManual,findQiAreaPart,getDropNeedSnapshot,getUnlockedStations
+E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isBossMob,E.isBossSelected,E.isChestAllowed,E.isCurrentlyInTargetZone,E.isOpenSkyStandable=hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isBossMob,isBossSelected,isChestAllowed,isCurrentlyInTargetZone,isOpenSkyStandable
+E.pickFastestStatToFarm,E.resolveZoneStandPos,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc=pickFastestStatToFarm,resolveZoneStandPos,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc

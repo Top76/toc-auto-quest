@@ -1,12 +1,103 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,autoUpgradeMeridians,canEntryBreakthrough,castSkill,diagLog,ensureCaveState,ensureFlight,fightMobs,gatherHerbs,getBreakthroughInfoCached=E.R,E.autoUpgradeMeridians,E.canEntryBreakthrough,E.castSkill,E.diagLog,E.ensureCaveState,E.ensureFlight,E.fightMobs,E.gatherHerbs,E.getBreakthroughInfoCached
-local getChar,getMobPos,getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough=E.getChar,E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough
-local leaveStation,lp,resolvePath,safeInvoke,safeRequestStreamAround,setCombatBlock,state,talkToNpc,toVec3,touchLoopBeat=E.leaveStation,E.lp,E.resolvePath,E.safeInvoke,E.safeRequestStreamAround,E.setCombatBlock,E.state,E.talkToNpc,E.toVec3,E.touchLoopBeat
-local trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
+local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
+local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_BY_ID,R,autoUpgradeMeridians,canEntryBreakthrough,castSkill,diagLog,ensureCaveState,ensureFlight=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.autoUpgradeMeridians,E.canEntryBreakthrough,E.castSkill,E.diagLog,E.ensureCaveState,E.ensureFlight
+local fightMobs,gatherHerbs,getBreakthroughInfoCached,getChar,getMobPos,getQuestStateCached,getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,isCavePos=E.fightMobs,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos
+local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,resolvePath,safeInvoke,safeRequestStreamAround,setCombatBlock,state=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.resolvePath,E.safeInvoke,E.safeRequestStreamAround,E.setCombatBlock,E.state
+local talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
 local function isObjComplete(obj)if obj.complete==true then return true end local target=tonumber(obj.target)or 1
  local cur=tonumber(obj.current)or 0
 return cur>=target
+end
+local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
+"autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoForgeMinigame","autoBiSForge","autoJadeRefine","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoBuySupplies","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop",
+"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","soulNoclipSnap","soulDualTask","soulDualTaskPath","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
+local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
+if state.bossFilter[def.mob]==nil then
+state.bossFilter[def.mob]=(def.defaultOn==true)end
+end
+state.bisSetEnabled=type(state.bisSetEnabled)=="table"and state.bisSetEnabled or{}for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
+if state.bisSetEnabled[sk]==nil then
+state.bisSetEnabled[sk]=true
+end
+end
+end
+local function getSettingsFilePath()if isfolder and pcall(function()return isfolder("dex-explorer/bridge-files")end)and isfolder("dex-explorer/bridge-files")then
+return "dex-explorer/bridge-files/toc_settings.json"end
+if isfile and pcall(function()return isfile("dex-explorer/bridge-files/toc_auto_quest.lua")end)and isfile("dex-explorer/bridge-files/toc_auto_quest.lua")then
+return "dex-explorer/bridge-files/toc_settings.json"end
+return "toc_settings.json"end
+local function saveUserSettings()if not writefile then return end
+ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
+forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",ghostMarketBuyMode=state.ghostMarketBuyMode or "Essentials",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+payload[k]=state[k]==true
+end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
+pcall(writefile,getSettingsFilePath(),encoded)end
+end
+local function loadUserSettings()ensureBossFilterDefaults()if not(isfile and readfile)then return end local path=getSettingsFilePath()if not pcall(isfile,path)or not isfile(path)then return end local okR,raw=pcall(readfile,path)if not okR or type(raw)~="string"or #raw<2 then return end local okD,dec=pcall(function()return HttpService:JSONDecode(raw)end)if not okD or type(dec)~="table"then return end
+for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+if type(dec[k])=="boolean"then
+if k~="autoQuest"or getgenv().__TocStartPaused~=true then
+state[k]=dec[k]end
+end
+end local loadedChestVer=tonumber(dec.chestCfgVer)or 0
+if loadedChestVer<2 then
+state.skipLowChestsAtEndgame=false
+state.chestCfgVer=2
+else
+state.chestCfgVer=loadedChestVer
+end
+if dec.bossHuntMode=="Selected"or dec.bossHuntMode=="Missing"then
+state.bossHuntMode=dec.bossHuntMode
+end
+if dec.ghostMarketBuyMode=="All"or dec.ghostMarketBuyMode=="Essentials"or dec.ghostMarketBuyMode=="Safe"then
+state.ghostMarketBuyMode=dec.ghostMarketBuyMode
+else
+state.ghostMarketBuyMode=(state.ghostMarketAllowDemonic==false)and "Safe"or "Essentials"end
+if type(dec.bossFilter)=="table"then
+for _,def in ipairs(BOSS_DROP_DEFS)do
+if type(dec.bossFilter[def.mob])=="boolean"then
+state.bossFilter[def.mob]=dec.bossFilter[def.mob]end
+end
+end
+if type(dec.bisSetEnabled)=="table"then
+for _,sk in ipairs({"Combat","Fortune","Soul","Qi","Body"})do
+if type(dec.bisSetEnabled[sk])=="boolean"then
+state.bisSetEnabled[sk]=dec.bisSetEnabled[sk]end
+end
+end
+if dec.noclipMode=="Smart"or dec.noclipMode=="Always"or dec.noclipMode=="Off"then
+state.noclipMode=dec.noclipMode
+elseif type(dec.autoNoclip)=="boolean"then
+state.noclipMode=dec.autoNoclip and "Always"or "Smart"end
+state.autoNoclip=(state.noclipMode=="Always")if type(dec.qiPillChoice)=="string"then local qPd=PILL_BY_ID[dec.qiPillChoice]state.qiPillChoice=(dec.qiPillChoice=="Auto"or(qPd and(qPd.stat=="Qi"or qPd.stat=="Both")))and dec.qiPillChoice or "Auto"end
+if type(dec.bodyPillChoice)=="string"then local bPd=PILL_BY_ID[dec.bodyPillChoice]state.bodyPillChoice=(dec.bodyPillChoice=="Auto"or(bPd and(bPd.stat=="Physique"or bPd.stat=="Both")))and dec.bodyPillChoice or "Auto"end
+if dec.endgameStatMode=="Auto"or dec.endgameStatMode=="Qi"or dec.endgameStatMode=="Physique"then
+state.endgameStatMode=dec.endgameStatMode
+end
+if type(dec.endgameQiStation)=="string"and dec.endgameQiStation~=""then
+state.endgameQiStation=dec.endgameQiStation
+end
+if type(dec.endgameBodyStation)=="string"and dec.endgameBodyStation~=""then
+state.endgameBodyStation=dec.endgameBodyStation
+end
+if type(dec.chestFilter)=="table"then
+state.chestFilter=state.chestFilter or{}for _,def in ipairs(CHEST_TIER_DEFS)do
+if type(dec.chestFilter[def.key])=="boolean"then
+state.chestFilter[def.key]=dec.chestFilter[def.key]end
+end
+end
+if dec.forgeRunePreset=="Balanced"or dec.forgeRunePreset=="Cultivation"or dec.forgeRunePreset=="Combat"then
+state.forgeRunePreset=dec.forgeRunePreset
+end
+if dec.combatWeaponKind=="Sword"or dec.combatWeaponKind=="Dagger"or dec.combatWeaponKind=="Spear"or dec.combatWeaponKind=="Greatsword"then
+state.combatWeaponKind=dec.combatWeaponKind
+end
+if type(dec.replayDate)=="string"then state.replayDate=dec.replayDate end
+if type(dec.replayCounts)=="table"then state.replayCounts=dec.replayCounts end local todayStr=os.date("!%Y-%m-%d")if state.replayDate~=todayStr then
+state.replayDate=todayStr
+state.replayCounts={}state.replayCooldowns={}end
+if loadedChestVer<2 then
+saveUserSettings()end
 end
 local function getQuestById(qs,qid)for _,q in ipairs(qs.quests or{})do
 if q.id==qid then return q end
@@ -760,7 +851,7 @@ pcall(function()R.ForgeRequest:InvokeServer("RefineEnd")end)end
 return didRefine
 end
 E.BIS_CORE_SETS,E.BIS_GEAR_SETS,E.BIS_REFINE_SLOTS_COMBAT,E.BIS_SET_ORDER,E.BIS_SLOTS,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS=BIS_CORE_SETS,BIS_GEAR_SETS,BIS_REFINE_SLOTS_COMBAT,BIS_SET_ORDER,BIS_SLOTS,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS
-E.autoUpgradePathsAndLaws,E.buildProtectedGearSet,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt,E.getBiSProgressSummary=autoUpgradePathsAndLaws,buildProtectedGearSet,checkAndMendGear,ensureBestPickaxe,ensureSmithyState,equipBestGearSet,findSmithyPrompt,getBiSProgressSummary
-E.getForgeGradeMap,E.getQualityRank,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasSatisfiedBiSSlot,E.isInSmithyNow,E.isItemRelevantForSet=getForgeGradeMap,getQualityRank,getQuestById,getUpdate1Snapshot,grindPathAndLaw,hasSatisfiedBiSSlot,isInSmithyNow,isItemRelevantForSet
-E.isSetAlreadyAtCap,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refineBiSItem,E.refreshForgeSnap,E.runAutoMining,E.salvageRedundantGear=isSetAlreadyAtCap,pickForgeSnap,playForgeWorkSession,processQuest,refineBiSItem,refreshForgeSnap,runAutoMining,salvageRedundantGear
-E.scoreItemForSet,E.tryUseBossSummonTickets,E.unpackRemoteOk=scoreItemForSet,tryUseBossSummonTickets,unpackRemoteOk
+E.autoUpgradePathsAndLaws,E.buildProtectedGearSet,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureBossFilterDefaults,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt=autoUpgradePathsAndLaws,buildProtectedGearSet,checkAndMendGear,ensureBestPickaxe,ensureBossFilterDefaults,ensureSmithyState,equipBestGearSet,findSmithyPrompt
+E.getBiSProgressSummary,E.getForgeGradeMap,E.getQualityRank,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasSatisfiedBiSSlot,E.isInSmithyNow=getBiSProgressSummary,getForgeGradeMap,getQualityRank,getQuestById,getUpdate1Snapshot,grindPathAndLaw,hasSatisfiedBiSSlot,isInSmithyNow
+E.isItemRelevantForSet,E.isSetAlreadyAtCap,E.loadUserSettings,E.pickForgeSnap,E.playForgeWorkSession,E.processQuest,E.refineBiSItem,E.refreshForgeSnap=isItemRelevantForSet,isSetAlreadyAtCap,loadUserSettings,pickForgeSnap,playForgeWorkSession,processQuest,refineBiSItem,refreshForgeSnap
+E.runAutoMining,E.salvageRedundantGear,E.saveUserSettings,E.scoreItemForSet,E.tryUseBossSummonTickets,E.unpackRemoteOk=runAutoMining,salvageRedundantGear,saveUserSettings,scoreItemForSet,tryUseBossSummonTickets,unpackRemoteOk

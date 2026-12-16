@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="fa5d0ef"end
+if getgenv then getgenv().__TocBuildVer="88a1e30"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -74,7 +74,12 @@ getgenv().__TocAutoQuestState=state
 table.insert(state.conns,R.TalentRollResult.OnClientEvent:Connect(function(payload)state.lastAptRoll=payload
 if type(payload)=="table"and payload.rollId then
 R.AptitudeRevealFinished:FireServer(payload.rollId)end
-end))
+end))do local bchR=ReplicatedStorage:FindFirstChild("Remotes")and ReplicatedStorage.Remotes:FindFirstChild("BasicCombatHit")if bchR and bchR:IsA("RemoteEvent")then
+table.insert(state.conns,bchR.OnClientEvent:Connect(function(uid)if tonumber(uid)==lp.UserId then
+state._meleeHitCount=(state._meleeHitCount or 0)+1
+end
+end))end
+end
 local function bindCharHurtTracker(char)if state.hurtConn then
 pcall(function()state.hurtConn:Disconnect()end)state.hurtConn=nil
 end

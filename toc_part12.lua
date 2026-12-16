@@ -334,7 +334,9 @@ safeY=42
 end
 if safeY then local vel=hrpN.AssemblyLinearVelocity local rotN=hrpN.CFrame-hrpN.CFrame.Position
 hrpN.CFrame=CFrame.new(pN.X,safeY,pN.Z)*rotN
-hrpN.AssemblyLinearVelocity=Vector3.new(vel.X,math.max(0,vel.Y),vel.Z)end
+hrpN.AssemblyLinearVelocity=Vector3.new(vel.X,math.max(0,vel.Y),vel.Z)local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDR then pcall(gDR,"SOUL","SOUL_RESCUE",{mode="floor_rescue",fromY=math.floor(pN.Y),toY=safeY})end
+end
 end
 end))end
 local function trySoulShortSnap(targetPos,bodyPos,allowNearBody,snapMaxDist)if state.soulNoclipSnap~=true or lp:GetAttribute("SoulProjected")~=true or typeof(targetPos)~="Vector3"then return false end local nowS=os.clock()if nowS<(state._soulSnapBackoffUntil or 0)or nowS<(state._soulSnapNextAt or 0)then return false end local _,_,hrp=getChar()if not hrp then return false end local prevSnap=state._soulLastSnap
@@ -616,7 +618,8 @@ or Vector3.new(math.cos(angE),0,math.sin(angE))local outPt=avoidBodyTouch(hrp.Po
 hrp.AssemblyLinearVelocity=Vector3.zero local rotP=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(popPos)*rotP
 soulLastPos=popPos
-soulStillAt=nowS
+soulStillAt=nowS local gDR2=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDR2 then pcall(gDR2,"SOUL","SOUL_RESCUE",{mode="rock_hop",fromY=math.floor(hrp.Position.Y),toY=math.floor(popY)})end
 return trueDist
 end
 hum.WalkSpeed=math.max(hum.WalkSpeed,46)hum:MoveTo(outPt)hum.Jump=true

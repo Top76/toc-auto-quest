@@ -379,7 +379,7 @@ startEss=tonumber(lp:GetAttribute("SoulEssence"))or 0,loopRing={},loopRingIdx=0,
 d.skillStats=d.skillStats or{}d.routeStats=d.routeStats or{}d.flyTrail=d.flyTrail or{}d.flyToggles=d.flyToggles or{}d.loopRing=d.loopRing or{}d.lastScorecardAt=d.lastScorecardAt or os.clock()d.lastKpiSnapAt=d.lastKpiSnapAt or os.clock()diagInitRingBuffers(d)if not d.sessionLogged and not d._emittingSession and diagLog and state.autoDiagLog~=false then
 d.sessionLogged=true
 d._emittingSession=true local bVer=tostring((getgenv and getgenv().__TocBuildVer)or "dev")local jS0=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")diagLog("SYS","SESSION_START",{ver=bVer,soulStage=tonumber(lp:GetAttribute("SoulStage"))or 0,soulEss=tonumber(lp:GetAttribute("SoulEssence"))or 0,jade=jS0 and tonumber(jS0.Value)or 0,autoJadeRefine=state.autoJadeRefine==true,autoBuySupplies=state.autoBuySupplies==true,
-ghostMode=tostring(state.ghostMarketBuyMode or ""),autoBiSForge=state.autoBiSForge==true,})d._emittingSession=false
+ghostMode=tostring(state.ghostMarketBuyMode or ""),autoBiSForge=state.autoBiSForge==true,dualTask=state.soulDualTask==true,dualPath=state.soulDualTaskPath==true,soulNoclip=state.soulNoclipSnap==true,autoPills=state.autoPills==true,autoPause=state.autoPausePills==true,statMode=tostring(state.endgameStatMode or "Auto"),})d._emittingSession=false
 end
 return d
 end
@@ -405,7 +405,7 @@ end
 end)end
 diagLog=function(cat,kind,data)if state.autoDiagLog==false then return end local d=diagEnsureState()
  local now=os.clock()local dk=tostring(cat)..":"..tostring(kind)
- local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="SOUL_STUCK"and 3.0)or(kind=="TRAVEL_FAIL"and 8.0)or(kind=="TRAVEL_SLOW"and 10.0)or(kind=="IDLE_STALL"and 8.0)or(kind=="FLIGHT_LOOP"and 8.0)or(kind=="FLIGHT_FLAP"and 8.0)or(kind=="SKILL_REJECT"and 4.0)or(kind=="PROMPT_FAIL"and 4.0)or(kind=="MAINT_SLOW"and 10.0)or(kind=="SHOP_STATE"and 30.0)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
+ local minGap=(kind=="STUCK_POCKET"and 2.5)or(kind=="SOUL_STUCK"and 3.0)or(kind=="SOUL_RESCUE"and 4.0)or(kind=="PILL_WASTE"and 30.0)or(kind=="TRAVEL_FAIL"and 8.0)or(kind=="TRAVEL_SLOW"and 10.0)or(kind=="IDLE_STALL"and 8.0)or(kind=="FLIGHT_LOOP"and 8.0)or(kind=="FLIGHT_FLAP"and 8.0)or(kind=="SKILL_REJECT"and 4.0)or(kind=="PROMPT_FAIL"and 4.0)or(kind=="MAINT_SLOW"and 10.0)or(kind=="SHOP_STATE"and 30.0)or(kind=="REMOTE_ERR"and 4.0)or(kind=="HEAVY_HIT"and 2.0)or(kind=="LUA_ERR"and 3.0)or 0
 if minGap>0 and now-(d.dedupAt[dk]or 0)<minGap then return end
 d.dedupAt[dk]=now local _,_,hrp=getChar()local curPos=(type(data)=="table"and typeof(data.pos)=="Vector3")and data.pos or(hrp and hrp.Position or nil)local zone=diagDetectZone(curPos)local blocker=nil
 if kind=="STUCK_POCKET"or kind=="IDLE_STALL"or kind=="TRAVEL_FAIL"or kind=="SOUL_STUCK"or kind=="FLIGHT_LOOP"or kind=="FLIGHT_FLAP"then
@@ -444,7 +444,7 @@ d.counts._wastedTripSec=(d.counts._wastedTripSec or 0)+(tonumber(data.sec)or 0)e
 d.killStats=d.killStats or{}local ke=d.killStats[data.mob]if not ke then ke={kills=0,secSum=0};d.killStats[data.mob]=ke end
 ke.kills+=1
 ke.secSum+=(tonumber(data.sec)or 0)end local brief=string.format("[%s] %s (%s%s)",rec.ts,kind,zone,blocker and(" | "..blocker:sub(1,36))or "")d.lastEventText=brief
- local isRoutineOk=(kind=="SESSION_START"or kind=="KPI_SNAPSHOT"or kind=="ACTIVITY_PHASE"or kind=="WARP_OK"or kind=="SOUL_PROJECT"or kind=="SOUL_FERRY_START"or kind=="TRAVEL_LEG"or kind=="SKILL_SCORECARD"or kind=="SHOP_BUY"or kind=="FORGE_CRAFT"or kind=="FORGE_SALVAGE"or kind=="COMBAT_KILL"or kind=="TRAIN_END"or kind=="PATH_UPGRADE"or kind=="PATH_GRIND_END"or kind=="SOUL_DIVE_END"or kind=="SOUL_GAZE_END"or kind=="RIFT_EXIT"or kind=="TRIP_END")
+ local isRoutineOk=(kind=="SESSION_START"or kind=="KPI_SNAPSHOT"or kind=="ACTIVITY_PHASE"or kind=="WARP_OK"or kind=="SOUL_PROJECT"or kind=="SOUL_FERRY_START"or kind=="SOUL_DAY_PROJ_START"or kind=="SOUL_DAY_PROJ_END"or kind=="TRAVEL_LEG"or kind=="SKILL_SCORECARD"or kind=="SHOP_BUY"or kind=="FORGE_CRAFT"or kind=="FORGE_SALVAGE"or kind=="COMBAT_KILL"or kind=="TRAIN_END"or kind=="PATH_UPGRADE"or kind=="PATH_GRIND_END"or kind=="SOUL_DIVE_END"or kind=="SOUL_GAZE_END"or kind=="RIFT_EXIT"or kind=="TRIP_END")
 or((kind=="PORTAL_TRANSIT"or kind=="RESPAWN_WARP"or kind=="CHEST_RESULT"or kind=="BREAKTHROUGH"or kind=="SOUL_ECHO"or kind=="SOUL_TRIAL_END"or kind=="BOSS_REPLAY_END")and rec.ok==true)or(kind=="JADE_DELTA"and(tonumber(rec.delta)or 0)>=0)or(kind=="FORGE_REFINE"and(tonumber(rec.jadeUsed)or 0)<=0)if not isRoutineOk then
 table.insert(d.recent,brief..(rec.status and(" — "..tostring(rec.status):sub(1,56))or(rec.err and(" — "..tostring(rec.err):sub(1,56))or "")))if #d.recent>30 then table.remove(d.recent,1)end
 end
@@ -627,9 +627,31 @@ elseif curJ~=d.lastJade then local prevJ=d.lastJade
 d.lastJade=curJ local dj=curJ-prevJ
 diagLog("ECON","JADE_DELTA",{before=prevJ,after=curJ,delta=dj,status=string.format("%s%d Jade (%d->%d) | %s",dj>=0 and "+"or "",dj,prevJ,curJ,tostring(state.statusText or ""):sub(1,32)),})end
 end
+do local abP=lp:FindFirstChild("ActiveBuffs")local runPillName=nil
+if abP then
+for _,b in ipairs(abP:GetChildren())do
+if(tonumber(b:GetAttribute("RemainingTime"))or 0)>0 and b:GetAttribute("Paused")~=true then
+runPillName=b.Name
+break
+end
+end
+end local trNowP=isActivelyTraining()if trNowP then
+d.pillWasteStreak=0
+if runPillName then d.pillTrainSec=(d.pillTrainSec or 0)+1
+else d.pillNoPillSec=(d.pillNoPillSec or 0)+1 end
+elseif runPillName then
+d.pillWasteSec=(d.pillWasteSec or 0)+1
+d.pillWasteStreak=(d.pillWasteStreak or 0)+1
+if d.pillWasteStreak==15 then
+diagLog("ECON","PILL_WASTE",{pill=runPillName,sec=d.pillWasteStreak,status=runPillName.." running unpaused while not training ("..tostring(state.statusText or ""):sub(1,32)..")",})end
+else
+d.pillWasteStreak=0
+end
+end
 if state.autoDiagLog~=false and now-(d.lastKpiSnapAt or 0)>=300 then
-d.lastKpiSnapAt=now local upK=math.max(1,now-(d.startedAt or now))local hrsK=upK/3600 local curEssK=tonumber(lp:GetAttribute("SoulEssence"))or 0 local essDeltaK=math.max(0,(d.counts and d.counts._soulEssGain)or(curEssK-(d.startEss or curEssK)))local lp50,lp95=diagLoopPercentiles(d)local cK=d.counts or{}diagLog("PERF","KPI_SNAPSHOT",{ver=tostring((getgenv and getgenv().__TocBuildVer)or "dev"),ess=curEssK,
-essPerHr=math.floor(essDeltaK/math.max(0.01,hrsK)),jade=d.lastJade or 0,jadePerHr=math.floor(((cK._jadeGain or 0)/math.max(0.01,hrsK))*10)/10,killsPerHr=math.floor(((cK.COMBAT_KILL or 0)/math.max(0.01,hrsK))*10)/10,loopP50=lp50,loopP95=lp95,memKB=math.floor(collectgarbage("count")),manaGuardPct=math.floor((100*(cK._manaGuardSec or 0))/upK),})end
+d.lastKpiSnapAt=now local upK=math.max(1,now-(d.startedAt or now))local hrsK=upK/3600 local curEssK=tonumber(lp:GetAttribute("SoulEssence"))or 0 local essDeltaK=math.max(0,(d.counts and d.counts._soulEssGain)or(curEssK-(d.startEss or curEssK)))local lp50,lp95=diagLoopPercentiles(d)local cK=d.counts or{}local pTr=d.pillTrainSec or 0 local pTotTr=pTr+(d.pillNoPillSec or 0)local pEff=pTotTr>0 and math.floor((100*pTr)/pTotTr)or 100
+diagLog("PERF","KPI_SNAPSHOT",{ver=tostring((getgenv and getgenv().__TocBuildVer)or "dev"),ess=curEssK,essPerHr=math.floor(essDeltaK/math.max(0.01,hrsK)),jade=d.lastJade or 0,jadePerHr=math.floor(((cK._jadeGain or 0)/math.max(0.01,hrsK))*10)/10,killsPerHr=math.floor(((cK.COMBAT_KILL or 0)/math.max(0.01,hrsK))*10)/10,loopP50=lp50,loopP95=lp95,memKB=math.floor(collectgarbage("count")),manaGuardPct=math.floor((100*(cK._manaGuardSec or 0))/upK),
+pillEffPct=pEff,pillWasteSec=d.pillWasteSec or 0,})end
 diagFlush(false)end
 local function diagClear()local d=diagEnsureState()d.buf={}d.counts={}d.hotspots={}d.recent={}d.phases={}d.statusSecs={}d.killStats={}d.skillStats={}d.routeStats={}d.flyTrail={}d.flyToggles={}d.flyTrailCount=0
 d.flyToggleCount=0
@@ -642,79 +664,11 @@ pcall(writefile,pMain,"")end
 if delfile and isfile then
 pcall(function()if isfile(pPrev)then delfile(pPrev)end end)end
 end
-local function diagFmtNum(n)n=tonumber(n)or 0
-if n<0 then n=0 end
-if n>=1e33 then return string.format("%.1fDc",n/1e33)end
-if n>=1e30 then return string.format("%.1fNo",n/1e30)end
-if n>=1e27 then return string.format("%.1fOc",n/1e27)end
-if n>=1e24 then return string.format("%.1fSp",n/1e24)end
-if n>=1e21 then return string.format("%.1fSx",n/1e21)end
-if n>=1e18 then return string.format("%.1fQi",n/1e18)end
-if n>=1e15 then return string.format("%.1fQa",n/1e15)end
-if n>=1e12 then return string.format("%.1fT",n/1e12)end
-if n>=1e9 then return string.format("%.1fB",n/1e9)end
-if n>=1e6 then return string.format("%.1fM",n/1e6)end
-if n>=1e3 then return string.format("%.1fK",n/1e3)end
-return tostring(math.floor(n))end
-local function diagBuildSummary()diagFlush(true)local d=diagEnsureState()local now=os.clock()local up=math.max(1,math.floor(now-(d.startedAt or now)))local pMain=diagGetPaths()local szKB=math.floor(((d.fileBytes or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2f MB",szKB/1024)or string.format("%.1f KB",szKB)local c=d.counts or{}local bVerS=tostring((getgenv and getgenv().__TocBuildVer)or "dev")local hrsS=math.max(0.01,up/3600)
- local lp50S,lp95S=diagLoopPercentiles(d)local lines={string.format("=== TOC Auto Quest Diagnostics Summary (Ver: %s | Uptime: %dm%02ds | File: %s [%s]) ===",bVerS,math.floor(up/60),up%60,pMain,szStr),string.format("KPI: Ess/hr=%.0f | Jade/hr=%.1f | Kills/hr=%.1f | LoopP50=%.1fms P95=%.1fms | Mem=%dKB",(c._soulEssGain or 0)/hrsS,(c._jadeGain or 0)/hrsS,(c.COMBAT_KILL or 0)/hrsS,lp50S,lp95S,math.floor(collectgarbage("count"))),
-string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",c.STUCK_POCKET or 0,c.IDLE_STALL or 0,c.FLIGHT_LOOP or 0,c.FLIGHT_FLAP or 0,c.TRAVEL_FAIL or 0,c.TRAVEL_SLOW or 0,c.WARP_OK or 0,c.WARP_MISS or 0),string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",
-c.HEAVY_HIT or 0,c.BOSS_STALL or 0,c.BOSS_RETREAT or 0,c.BOSS_DEATH or 0,c.AERIAL_KITE_DROP or 0,c.RIFT_ENTER or 0,c.MANA_GUARD or 0,c.SKILL_REJECT or 0),string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",c.SOUL_PROJECT or 0,c.SOUL_FERRY_OK or 0,c.SOUL_FERRY_FAIL or 0,c.SOUL_STUCK or 0,c.SOUL_RETURN_REMOTE or 0,c._soulEssGain or 0),
-string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",(lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")and tonumber(lp.Stats.Jade.Value))or 0,c._jadeGain or 0,c._jadeSpent or 0,c.SHOP_BUY or 0,c.SHOP_FAIL or 0,c.FORGE_CRAFT or 0,c.FORGE_REFINE_OK or 0,c.FORGE_REFINE_FAIL or 0,c._salvageTotal or 0),
-string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",c.WASTED_TRIP or 0,c._wastedTripSec or 0,c._manaGuardSec or 0,c.REMOTE_SLOW or 0,c.COMBAT_KILL or 0),string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",c.WATCHDOG_RESTART or 0,c.REMOTE_TIMEOUT or 0,c.REMOTE_ERR or 0,c.LUA_ERR or 0),}local phCopy={}local totalPh=0
-for k,v in pairs(d.phases or{})do phCopy[k] =v;totalPh+=v end
-if d.curPhase then local dt=now-(d.curPhaseAt or now)phCopy[d.curPhase]=(phCopy[d.curPhase]or 0)+dt
-totalPh+=dt
-end
-if totalPh>0 then local pList={}for k,v in pairs(phCopy)do table.insert(pList,{k =k,v =v})end
-table.sort(pList,function(a,b)return a.v>b.v end)
- local pParts={}for _,it in ipairs(pList)do
-table.insert(pParts,string.format("%s %.0fs (%.0f%%)",it.k,it.v,100*it.v/totalPh))end
-table.insert(lines,"PHASES: "..table.concat(pParts," | "))end local sinkRows,sinkTotal={},0
-for sk,sv in pairs(d.statusSecs or{})do
-if sv>=2 then table.insert(sinkRows,{k=sk,v=sv});sinkTotal+=sv end
-end
-if #sinkRows>0 and sinkTotal>0 then
-table.sort(sinkRows,function(a,b)return a.v>b.v end)table.insert(lines,"[TOP TIME SINKS (status | sec | %)]")for i =1,math.min(#sinkRows,8)do
-table.insert(lines,string.format("  #%-2d %-46s %4.0fs (%2.0f%%)",i,sinkRows[i].k,sinkRows[i].v,100*sinkRows[i].v/sinkTotal))end
-end local kRows={}for mk,ks in pairs(d.killStats or{})do
-if ks.kills>0 then table.insert(kRows,{mk=mk,ks=ks})end
-end
-if #kRows>0 then
-table.sort(kRows,function(a,b)return a.ks.secSum>b.ks.secSum end)table.insert(lines,"[COMBAT TTK (mob | kills | avgSec | totalSec)]")for i =1,math.min(#kRows,6)do
- local ks=kRows[i].ks
-table.insert(lines,string.format("  %-24s x%-3d avg=%4.1fs total=%.0fs",kRows[i].mk,ks.kills,ks.secSum/math.max(1,ks.kills),ks.secSum))end
-end
-if #(d.hotspots or{})>0 then local hsList={table.unpack(d.hotspots)}table.sort(hsList,function(a,b)return a.count>b.count end)table.insert(lines,"[TOP STUCK / FAIL HOTSPOTS]")for i =1,math.min(#hsList,10)do
- local hsItem=hsList[i]table.insert(lines,string.format("  #%d x%d [%s] (%d,%d,%d) %s | blk=%s | %s",i,hsItem.count,hsItem.zone,math.floor(hsItem.v3.X),math.floor(hsItem.v3.Y),math.floor(hsItem.v3.Z),tostring(hsItem.lastKind),tostring(hsItem.blk or "none"),tostring(hsItem.lastStatus):sub(1,50)))end
-end local skRows={}for sk,stS in pairs(d.skillStats or{})do
-if stS.casts>0 or stS.rejects>0 then
-table.insert(skRows,{sk=sk,st=stS})end
-end
-if #skRows>0 then
-table.sort(skRows,function(a,b)return(a.st.casts+a.st.rejects)>(b.st.casts+b.st.rejects)end)table.insert(lines,"[SKILL SCORECARD (casts | rej% | avgQi | lowManaWaste | topRej)]")for i =1,math.min(#skRows,10)do
- local it=skRows[i]local s=it.st local rejPct=math.floor((s.rejects/math.max(1,s.casts+s.rejects))*100)local avgQi=s.qiUsed/math.max(1,s.casts)local avgDmg=s.dmgSamples>0 and(s.dmgSum/s.dmgSamples)or 0 local topR,topRC="-",0
-for rk,rc in pairs(s.reasons or{})do if rc>topRC then topRC =rc;topR =rk end end
-table.insert(lines,string.format("  %-18s c=%d rej=%d(%d%%) qi=%s dmg=%s lowM=%d [%s]",it.sk,s.casts,s.rejects,rejPct,diagFmtNum(avgQi),diagFmtNum(avgDmg),s.manaWastes,topR))end
-end local rRows={}for rk,rs in pairs(d.routeStats or{})do
-if rs.legs>0 then table.insert(rRows,{rk=rk,rs=rs})end
-end
-if #rRows>0 then
-table.sort(rRows,function(a,b)return(a.rs.secSum/math.max(1,a.rs.legs))>(b.rs.secSum/math.max(1,b.rs.legs))end)table.insert(lines,"[MOVEMENT ROUTES (legs | avgSec | avgEff% | loops | fails)]")for i =1,math.min(#rRows,8)do
- local it=rRows[i]local rs=it.rs
-table.insert(lines,string.format("  %-26s x%d avg=%.1fs eff=%d%% loops=%d fails=%d",it.rk,rs.legs,rs.secSum/rs.legs,math.floor((rs.effSum/rs.legs)*100),rs.loops,rs.fails))end
-end
-if #(d.recent or{})>0 then
-table.insert(lines,"[RECENT ANOMALIES]")local sIdx=math.max(1,#d.recent-11)for i =sIdx,#d.recent do
-table.insert(lines,"  "..d.recent[i])end
-end
-return table.concat(lines,"\n")end
 do local gEnvD=getgenv and getgenv().__TocEnv
 if gEnvD then
 gEnvD.diagLog=diagLog
 gEnvD.diagFlush=diagFlush
 gEnvD.diagClear=diagClear
-gEnvD.diagBuildSummary=diagBuildSummary
 gEnvD.diagSampleWatchdog=diagSampleWatchdog
 gEnvD.diagRecordSkillCast=diagRecordSkillCast
 gEnvD.diagRecordSkillReject=diagRecordSkillReject
@@ -897,6 +851,6 @@ bestPt=pos+Vector3.new(0,16,0)end
 end
 return bestPt
 end
-E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagBuildSummary,E.diagClear,E.diagFlush,E.diagLog,E.diagRecordMainLoopMs,E.diagRecordRouteLeg=adjustTargetAvoidSectGates,closeShrinePanel,diagBuildSummary,diagClear,diagFlush,diagLog,diagRecordMainLoopMs,diagRecordRouteLeg
-E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint,E.getPromptPos,E.getSectGateVeils=diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint,getPromptPos,getSectGateVeils
-E.getShrineCatalog,E.invokeShrineActionAt,E.isInsideSectGateVeil,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=getShrineCatalog,invokeShrineActionAt,isInsideSectGateVeil,trySmartRespawnReturn,tryVoidTearFastTravel
+E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagClear,E.diagEnsureState,E.diagFlush,E.diagGetPaths,E.diagLog,E.diagLoopPercentiles=adjustTargetAvoidSectGates,closeShrinePanel,diagClear,diagEnsureState,diagFlush,diagGetPaths,diagLog,diagLoopPercentiles
+E.diagRecordMainLoopMs,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit,E.findEscapePoint=diagRecordMainLoopMs,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit,findEscapePoint
+E.getPromptPos,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isInsideSectGateVeil,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=getPromptPos,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isInsideSectGateVeil,trySmartRespawnReturn,tryVoidTearFastTravel

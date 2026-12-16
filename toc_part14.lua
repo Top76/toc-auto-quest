@@ -6,10 +6,10 @@ local ensureCaveState,ensureFlight,ensurePillBuff,ensureSectBaseExit,ensureSmith
 local getBreakthroughInfoCached,getChar,getNextSoulUpgradeBuy,getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasReadyMapChest=E.getBreakthroughInfoCached,E.getChar,E.getNextSoulUpgradeBuy,E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasReadyMapChest
 local hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough=E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough
 local isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,needsMoreSoulEssence,pickFastestStatToFarm=E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsMoreSoulEssence,E.pickFastestStatToFarm
-local processQuest,recoverForBoss,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle=E.processQuest,E.recoverForBoss,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle
-local runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim,shouldFarmStonesForManual=E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim,E.shouldFarmStonesForManual
-local state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,trySoulShortSnap=E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.trySoulShortSnap
-local tryUseBossSummonTickets,unpackRemoteOk=E.tryUseBossSummonTickets,E.unpackRemoteOk
+local pillMatchesStat,processQuest,recoverForBoss,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runBossReplays,runFallenRiftCycle=E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runBossReplays,E.runFallenRiftCycle
+local runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim=E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim
+local shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing=E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing
+local trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
 local function runSoulBreakthroughStep(soulStage,cap,allowWhenPaused)local didStep=false local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if soulStage>=6 then
 for _ =1,8 do
@@ -260,8 +260,9 @@ end
 end
 if lp:GetAttribute("SoulProjected")==true and type(activeSpot)=="table"then
 state._dayProjSpot=activeSpot
-pcall(ensurePillBuff,activeSpot.statCap,true)pcall(syncAutoPausePills,false)end local cycT0=os.clock()local essStart=tonumber(lp:GetAttribute("SoulEssence"))or 0 local kills,echoes,mobBursts=0,0,0 local exitReason="done"local bodyPos=findMySoulBodyPos()or activeSpot.pos local idleRingPos=Vector3.new(-25480,526,540)local lastEchoInvoke=0 local lastBatchPreemptChk=0 local lastBtPreemptChk=0 local lastPillMaint=os.clock()
- local startRevDT=state.endgameConfigRev or 0 local function avoidBodyDetour(curP,goalP)if not bodyPos or not curP or not goalP then return goalP end local dGoalB=(goalP-bodyPos).Magnitude
+pcall(ensurePillBuff,activeSpot.statCap,true)pcall(syncAutoPausePills,false)end local cycT0=os.clock()local essStart=tonumber(lp:GetAttribute("SoulEssence"))or 0 local statObjDT=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(activeSpot.statCap)local statStartDT=statObjDT and tonumber(statObjDT.Value)or 0 local pathWins0=activePathFocus and(tonumber(lp:GetAttribute("PathWins_"..activePathFocus))or 0)or 0
+ local pathIns0=activePathFocus and(tonumber(lp:GetAttribute("PathInsight_"..activePathFocus))or 0)or 0 local pillRunTicks,pillTotTicks=0,0 local kills,echoes,mobBursts=0,0,0 local exitReason="done"local bodyPos=findMySoulBodyPos()or activeSpot.pos local idleRingPos=Vector3.new(-25480,526,540)local lastEchoInvoke=0 local lastBatchPreemptChk=0 local lastBtPreemptChk=0 local lastPillMaint=os.clock()local startRevDT=state.endgameConfigRev or 0
+ local function avoidBodyDetour(curP,goalP)if not bodyPos or not curP or not goalP then return goalP end local dGoalB=(goalP-bodyPos).Magnitude
 if dGoalB<22 then local outV=Vector3.new(goalP.X-bodyPos.X,0,goalP.Z-bodyPos.Z)if outV.Magnitude<0.2 then outV=Vector3.new(1,0,0)end
 return Vector3.new(bodyPos.X+outV.Unit.X*26,goalP.Y,bodyPos.Z+outV.Unit.Z*26)end local seg=goalP-curP
  local sLen=seg.Magnitude
@@ -384,7 +385,14 @@ while state.running do
 touchLoopBeat()local ex,exR=shouldExitDayCycle()if ex then exitReason=exR;break end
 bodyPos=findMySoulBodyPos()or bodyPos
 if os.clock()-lastPillMaint>=30 then
-lastPillMaint=os.clock()pcall(ensurePillBuff,activeSpot.statCap,false)pcall(syncAutoPausePills,false)if allInOne and state.autoPathLaw then
+lastPillMaint=os.clock()pcall(ensurePillBuff,activeSpot.statCap,false)pcall(syncAutoPausePills,false)pillTotTicks+=1 local abDT=lp:FindFirstChild("ActiveBuffs")if abDT then
+for _,b in ipairs(abDT:GetChildren())do
+if(tonumber(b:GetAttribute("RemainingTime"))or 0)>0 and b:GetAttribute("Paused")~=true and pillMatchesStat(b,activeSpot.statCap)then
+pillRunTicks+=1;break
+end
+end
+end
+if allInOne and state.autoPathLaw then
 pcall(autoUpgradePathsAndLaws,false)end
 end local _,stoppedInEcho=claimLiveEchoesNow(16)if stoppedInEcho then break end local stNow=tonumber(lp:GetAttribute("SoulStage"))or soulStage local essNow=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if stNow>=6 and gEnv.getNextSoulUpgradeBuy then local nxtU=gEnv.getNextSoulUpgradeBuy(essNow)if nxtU and R.SoulCultRequest then local uOk,uRes=safeInvoke(R.SoulCultRequest,4.5,"BuyUpgrade",nxtU)if uOk and(uRes==true or(type(uRes)=="table"and uRes.ok~=false))then
@@ -480,8 +488,9 @@ if allInOne and state.soulDualTaskPath and lp:GetAttribute("SoulProjected")~=tru
 pcall(autoUpgradePathsAndLaws,false)end local essEnd=tonumber(lp:GetAttribute("SoulEssence"))or essStart local cycSec=math.floor((os.clock()-cycT0)*10)/10
 if exitReason=="unprojected"and cycSec<15 and activeSpot and activeSpot.statCap=="Physique"then
 state._soulPhysProjBlocked=true
-logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason="unprojected_under_15s",sec=cycSec,status="Physique unprojected in "..tostring(cycSec).."s; latching fallback to Qi @ Naihe Bridge (x250M)",})end
-logEv("SOUL_DAY_PROJ_END",{sec=cycSec,kills=kills,echoes=echoes,essDelta=math.max(0,essEnd-essStart),reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart)),})return true
+logEv("SOUL_DAY_PROJ_STAT_FALLBACK",{fromStat="Physique",toStat="Qi",reason="unprojected_under_15s",sec=cycSec,status="Physique unprojected in "..tostring(cycSec).."s; latching fallback to Qi @ Naihe Bridge (x250M)",})end local statEndDT=statObjDT and tonumber(statObjDT.Value)or statStartDT local statDeltaDT=math.max(0,statEndDT-statStartDT)
+ local pWinsDelta=activePathFocus and math.max(0,(tonumber(lp:GetAttribute("PathWins_"..activePathFocus))or pathWins0)-pathWins0)or 0 local pInsDelta=activePathFocus and math.max(0,(tonumber(lp:GetAttribute("PathInsight_"..activePathFocus))or pathIns0)-pathIns0)or 0 local pillOkDT=(pillTotTicks==0)or(pillRunTicks>0)logEv("SOUL_DAY_PROJ_END",{sec=cycSec,kills=kills,echoes=echoes,mobBursts=mobBursts,essDelta=math.max(0,essEnd-essStart),
+stat=activeSpot and activeSpot.statCap or "",statDelta=statDeltaDT,path=activePathFocus or "",pathWins=pWinsDelta,pathIns=pInsDelta,pillOk=pillOkDT,reason=tostring(exitReason),status=string.format("Ended (%s): %d kills, %d echoes, +%d Ess | %s +%dW/+%dI",tostring(exitReason),kills,echoes,math.max(0,essEnd-essStart),activePathFocus or "Free",pWinsDelta,pInsDelta),})return true
 end
 do local gEnv=getgenv and getgenv().__TocEnv
 if gEnv then
