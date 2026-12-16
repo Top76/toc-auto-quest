@@ -830,9 +830,15 @@ if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
 return false
 end local t0=os.clock()local jumped=false local oscStep=0 local lastFlatD=999
-while state.running and state.autoQuest and os.clock()-t0<3.8 do
+while state.running and state.autoQuest do local elV=os.clock()-t0 local maxV=((portalPos~=nil and lastFlatD<=6.5)or not ProximityPromptService.Enabled)and 5.4 or 3.8
+if elV>=maxV then break end
 if stopCond and stopCond()then break end
-touchLoopBeat()local _,hmN,hrpN=getChar()if not hrpN or not hmN then break end
+touchLoopBeat()local _,hmN,hrpN=getChar()if not hrpN or not hmN then
+if not ProximityPromptService.Enabled and elV<5.4 then
+task.wait(0.08)continue
+end
+break
+end
 if(hrpN.Position-startPos).Magnitude>=200 or(destInYS and isYellowSpringsPos(hrpN.Position))then
 jumped=true
 break

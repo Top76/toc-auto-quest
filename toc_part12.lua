@@ -608,7 +608,7 @@ lastStuckLogAt=nowS local gD=getgenv and getgenv().__TocEnv and getgenv().__TocE
 if gD then
 pcall(gD,"SOUL","SOUL_STUCK",{phase=tostring(phaseTag or "move"),dist=math.floor(dist3D),target=safeGoal,blocked=blocked,status=tostring(state.statusText or "Soul stuck"),})end
 end
-if stuckSec>=3.2 then
+if stuckSec>=2.4 then
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false);state._soulDismountAt=nowS end
 soulEscCycle+=1 local angE=(soulEscCycle*1.15)local backD=(blocked and typeof(blocked.Normal)=="Vector3"and Vector3.new(blocked.Normal.X,0,blocked.Normal.Z).Magnitude>0.2)and Vector3.new(blocked.Normal.X,0,blocked.Normal.Z).Unit
 or Vector3.new(math.cos(angE),0,math.sin(angE))local outPt=avoidBodyTouch(hrp.Position,clampToTether(hrp.Position+backD*22))if ncDirect and(not bodyPos or(outPt-bodyPos).Magnitude>=24)and not isInsideSectGateVeil(outPt)then local flPop=rayFloor(outPt+Vector3.new(0,28,0),-54,soulNavEx)local popY=flPop and(flPop.Position.Y+3.6)or(hrp.Position.Y+12)if isYellowSpringsPos(outPt)and popY<525 then popY=528 end
