@@ -496,7 +496,7 @@ state.skillMeta={at=now,raw=sState,byId=byId,owned=sState.ownedSkills or{}}state
 state.dashSkillId=state.skillMeta.owned.VoidStep and "VoidStep"or "QiDash"end
 return state.skillMeta
 end
-local function isSkillBusyAttr()return lp:GetAttribute("HitStunned")==true
+local function isSkillBusyAttr()local isProjSoul=(lp:GetAttribute("SoulProjected")==true)return lp:GetAttribute("HitStunned")==true
 or lp:GetAttribute("IsFlightBoosting")==true
 or lp:GetAttribute("IsCallingThunder")==true
 or lp:GetAttribute("IsChargingQiBlast")==true
@@ -504,8 +504,8 @@ or lp:GetAttribute("IsDharmaCharging")==true
 or lp:GetAttribute("IsGoldenBell")==true
 or lp:GetAttribute("IsSoulReaping")==true
 or lp:GetAttribute("Skill_QiankunSack_Active")==true
-or lp:GetAttribute("CurrentTrainingStation")~=nil
-or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or lp:GetAttribute("TrainingType")=="RootAwakening"or isActivelyTraining()or os.clock()<(state._channelBusyUntil or 0)end
+or(not isProjSoul and(lp:GetAttribute("CurrentTrainingStation")~=nil
+or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or lp:GetAttribute("TrainingType")=="RootAwakening"or isActivelyTraining()))or os.clock()<(state._channelBusyUntil or 0)end
 local function fireSkillRemote(...)if isInSectBaseNow()then return false end local args=table.pack(...)return pcall(function()R.RequestSkill:FireServer(table.unpack(args,1,args.n))end)end
 local function isCharSkillReady(hm,hrp)return hm and hrp and hrp.Parent and hm.Health>0
 and hm:GetState()~=Enum.HumanoidStateType.Dead
@@ -598,8 +598,8 @@ return true
 end
 return false
 end
-local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword)local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()or isActivelyTraining()or lp:GetAttribute("CurrentTrainingStation")~=nil
-or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"then
+local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword)local _,hm,hrp=getChar()local isProjSoul=(lp:GetAttribute("SoulProjected")==true)if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()or(not isProjSoul and(isActivelyTraining()or lp:GetAttribute("CurrentTrainingStation")~=nil
+or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"))then
 return
 end local flying=isFlyingNow()local groundedOk=(not flying)and(not hrp.Anchored)and(not isLegitAnchor())local myHp=hm.MaxHealth local isPathGrind=(pathFocus~=nil)local swordFocus=(pathFocus=="Sword")local targetRatio=(targetHum and targetHum.MaxHealth or 0)/math.max(1,myHp)local throttleDmg=isPathGrind and(not targetHum or targetRatio<0.05)if isPathGrind and not swordFocus and lp:GetAttribute("Skill_FloatingSword_Active")==true then
  local posStop=hrp.Position local dirStop=hrp.CFrame.LookVector

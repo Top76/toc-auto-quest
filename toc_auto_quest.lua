@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="5c83f59"end
+if getgenv then getgenv().__TocBuildVer="0fb6b85"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -623,8 +623,8 @@ local function rayCeiling(pos,maxH,baseExclude)return rayCollidable(pos+Vector3.
 local function hasFlightClearance(pos,excludeList,inCave,groundEx)if not inCave then local gEx=groundEx or select(2,buildNavExcludes())return rayCeiling(pos,34,gEx)==nil
 end local ex=excludeList or select(1,buildNavExcludes())return rayCeiling(pos,7.2,ex)==nil
 end
-local function ensureFlight(wantActive)
-if wantActive and(isInSectBaseNow()or os.clock()<(state._flightCdUntil or 0)or os.clock()<((state._skillCdUntil and state._skillCdUntil["Flight"])or 0)or os.clock()<(state._actionBusyUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("IsCallingThunder")==true or lp:GetAttribute("IsChargingQiBlast")==true or lp:GetAttribute("IsDharmaCharging")==true or lp:GetAttribute("IsGoldenBell")==true or lp:GetAttribute("IsSoulReaping")==true or lp:GetAttribute("Skill_QiankunSack_Active")==true or lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or isActivelyTraining()or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
+local function ensureFlight(wantActive)local isProjSoul=(lp:GetAttribute("SoulProjected")==true)
+if wantActive and(isInSectBaseNow()or os.clock()<(state._flightCdUntil or 0)or os.clock()<((state._skillCdUntil and state._skillCdUntil["Flight"])or 0)or os.clock()<(state._actionBusyUntil or 0)or lp:GetAttribute("HitStunned")==true or lp:GetAttribute("IsCallingThunder")==true or lp:GetAttribute("IsChargingQiBlast")==true or lp:GetAttribute("IsDharmaCharging")==true or lp:GetAttribute("IsGoldenBell")==true or lp:GetAttribute("IsSoulReaping")==true or lp:GetAttribute("Skill_QiankunSack_Active")==true or(not isProjSoul and(lp:GetAttribute("CurrentTrainingStation")~=nil or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"or isActivelyTraining()))or os.clock()<(state._channelBusyUntil or 0)or lp:GetAttribute("IsAbsoluteZeroDomainGrowing")==true or lp:GetAttribute("IsSoulflameDomainGrowing")==true or os.clock()-(state.lastDomainToggleAt or 0)<1.35)then
 return false
 end local function dismountAll()if state._dismountActive then local wt=os.clock()while state._dismountActive and os.clock()-wt<1.9 do
 task.wait(0.04)end local _,humW,hrpW=getChar()if not isFlightBusyOrResidual(humW,hrpW)then

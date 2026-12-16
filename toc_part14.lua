@@ -148,7 +148,8 @@ for _,stC in ipairs(cands)do
 if stC and stC.pos and isYellowSpringsPos(stC.pos)and(stC.mult or 1)>=1000000 then
 spot.pos=stC.pos
 spot.areaName=tostring(stC.areaName or stC.stationType or spot.areaName)if spot.areaName=="Hall of the Ten Courts"and(spot.pos.Y>534 or spot.pos.Y<=525)then
-spot.pos=Vector3.new(-25360,530,675)end
+spot.pos=Vector3.new(-25360,530,675)elseif spot.areaName=="Naihe Bridge"then
+spot.pos=Vector3.new(-25600,531,600)end
 spot.toolName=tostring(stC.toolName or spot.toolName)spot.expectedMult=tonumber(stC.mult)or spot.expectedMult
 spot.idleRing=YS_PLAZA_IDLE
 break
@@ -191,8 +192,9 @@ if isInSmithyNow()then pcall(ensureSmithyState,false)end local _,_,h0=getChar()i
 state.statusText=tagLabel..": Entering Yellow Springs (x250M)..."if not ensureYellowSpringsState(true,function()return not isModeActiveNow()end)then
 return false
 end
-end local function tryProjectAtSpot(spot)local _,_,hS=getChar()local curM0=tonumber(lp:GetAttribute(spot.multAttr))or 1 local lowEdge=(spot.areaName=="Hall of the Ten Courts"and hS and hS.Position.Y<=525.2)if(curM0<(spot.expectedMult or 1)or lowEdge)and hS and(hS.Position-spot.pos).Magnitude>10 then
-state.statusText=string.format("%s: Moving to %s (%s x%dM)...",tagLabel,spot.areaName,spot.statCap,math.floor((spot.expectedMult or 1)/1000000))travelTo(spot.pos,function()local cN=getClk and getClk()or 12 local _,_,hChk=getChar()local ySafe=(spot.areaName~="Hall of the Ten Courts")or(hChk and hChk.Position.Y>=526)if ySafe and(tonumber(lp:GetAttribute(spot.multAttr))or 1)>=(spot.expectedMult or 1)and not isFlyingNow()then return true end
+end local function tryProjectAtSpot(spot)local _,_,hS=getChar()local curM0=tonumber(lp:GetAttribute(spot.multAttr))or 1 local lowEdge=(spot.areaName=="Hall of the Ten Courts"and hS and hS.Position.Y<=525.2)or(spot.areaName=="Naihe Bridge"and hS and hS.Position.X>-25595.5)if(curM0<(spot.expectedMult or 1)or lowEdge)and hS and(hS.Position-spot.pos).Magnitude>6 then
+state.statusText=string.format("%s: Moving to %s (%s x%dM)...",tagLabel,spot.areaName,spot.statCap,math.floor((spot.expectedMult or 1)/1000000))travelTo(spot.pos,function()local cN=getClk and getClk()or 12 local _,_,hChk=getChar()local ySafe=(spot.areaName~="Hall of the Ten Courts")or(hChk and hChk.Position.Y>=526)local xSafe=(spot.areaName~="Naihe Bridge")or(hChk and hChk.Position.X<=-25596)
+if ySafe and xSafe and(tonumber(lp:GetAttribute(spot.multAttr))or 1)>=(spot.expectedMult or 1)and not isFlyingNow()then return true end
 return(not isModeActiveNow())or((not allInOne)and(cN>=18.2 or cN<5.0))end)end local multNow=tonumber(lp:GetAttribute(spot.multAttr))or 1
 if multNow<(spot.expectedMult or 1)then local _,hmN,rN=getChar()if hmN and rN then
 if isFlyingNow()then pcall(ensureFlight,false)end local nEnd=os.clock()+2.5
@@ -219,7 +221,8 @@ state.statusText=string.format("%s: Projecting %s @ %s (%s gear)...",tagLabel,sp
 task.wait(0.08)end
 if lp:GetAttribute("SoulProjected")~=true then
 return false,"project_rejected"end
-task.wait(1.35)local bInit=findMySoulBodyPos()or rP.Position local _,hmOut,rOut=getChar()if hmOut and rOut and bInit and(rOut.Position-bInit).Magnitude<28 then local clearGoal=Vector3.new(spot.idleRing.X,math.max(bInit.Y+12,spot.idleRing.Y+10),spot.idleRing.Z)pcall(function()hmOut.Jump=true end)local didFlyOut=false
+task.wait(1.35)local bInit=findMySoulBodyPos()or rP.Position local _,hmOut,rOut=getChar()if hmOut and rOut and bInit and(rOut.Position-bInit).Magnitude<28 then local clearGoal=Vector3.new(spot.idleRing.X,math.max(bInit.Y+12,spot.idleRing.Y+10),spot.idleRing.Z)local walkClearGoal=(spot.areaName=="Naihe Bridge")and Vector3.new(bInit.X,bInit.Y,bInit.Z-36)or spot.idleRing
+pcall(function()hmOut.Jump=true end)local didFlyOut=false
 if state.autoFlight and not isFlyingNow()then
 pcall(ensureFlight,true)didFlyOut=isFlyingNow()end local stepEnd=os.clock()+2.2
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()<stepEnd do
@@ -228,7 +231,7 @@ if dOut>=30 then break end
 if isFlyingNow()then local dirOut=clearGoal-rOut.Position
 setCombatAirAim(dirOut.Magnitude>0.3 and dirOut.Unit or nil)stepCombatAirSteer(rOut,hmOut,clearGoal,4,nil,95)else
 if dOut<14 then pcall(function()hmOut.Jump=true end)end
-hmOut.WalkSpeed=math.max(hmOut.WalkSpeed,46)hmOut:MoveTo(spot.idleRing)end
+hmOut.WalkSpeed=math.max(hmOut.WalkSpeed,46)hmOut:MoveTo(walkClearGoal)end
 task.wait(0.08)end
 setCombatAirAim(nil)if didFlyOut and isFlyingNow()then pcall(ensureFlight,false)end
 end
