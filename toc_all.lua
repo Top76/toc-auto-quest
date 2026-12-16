@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="0fb6b85"end
+if getgenv then getgenv().__TocBuildVer="f229b73"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -151,7 +151,7 @@ end))end
 local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillResEv:IsA("RemoteEvent")then
 table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
 if ok==false and type(msg)=="string"then local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillReject
-if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 10.2)or(sk=="QiBlast"and 12.0)or 1.8
+if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 10.2)or(sk=="QiBlast"and 15.0)or 1.8
 state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+extraCd)if sk=="Flight"or sk=="SwordFlight"then
 state._flightCdUntil=math.max(state._flightCdUntil or 0,nowR+3.5)end
 elseif sk=="AirJump"then
@@ -2132,7 +2132,7 @@ rs.pathSum+=pLen
 if hadLoop then rs.loops+=1 end
 if not okT then rs.fails+=1 end
 if(tonumber(sec)or 0)>=6.0 or eff<0.55 then
-diagLog("MOVE","TRAVEL_LEG",{route=rKey,sec=math.floor((tonumber(sec)or 0)*10)/10,direct=math.floor(direct),path=math.floor(pLen),effPct=math.floor(eff*100),ok=okT==true,loop=hadLoop==true,})end
+diagLog("MOVE","TRAVEL_LEG",{route=rKey,soul=lp:GetAttribute("SoulProjected")==true,sec=math.floor((tonumber(sec)or 0)*10)/10,direct=math.floor(direct),path=math.floor(pLen),effPct=math.floor(eff*100),ok=okT==true,loop=hadLoop==true,})end
 end
 local function diagLoopPercentiles(d)local n=d and d.loopRingN or 0
 if n<=0 then return 0,0 end local tmp={}for i =1,n do tmp[i] =d.loopRing[i]or 0 end
@@ -6681,7 +6681,7 @@ or state.combatBlocking or lp:GetAttribute("IsBlocking")==true)then
 return false
 end local meta=isAsync and refreshSkillMeta(false)or refreshSkillMeta(state.skillMeta==nil)local info=meta and meta.byId and meta.byId[skillId]if not info or not info.owned or info.replaced==true then return false end local baseCd=tonumber(info.cooldown)or 0
 if skillId=="QiBlast"then
-baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 20.5 or 5.65)elseif skillId=="FloatingSword"then
+baseCd=math.max(baseCd+0.85,lp:GetAttribute("Awakened_QiBlast")==true and 25.5 or 5.65)elseif skillId=="FloatingSword"then
 baseCd=math.max(baseCd+0.9,11.9)elseif baseCd>0 then
 baseCd=baseCd+0.3
 end local nowSk=os.clock()if state._skillCdUntil and nowSk<(state._skillCdUntil[skillId]or 0)then
@@ -7447,13 +7447,13 @@ stopCombatBuffs()task.wait(0.8)return
 end
 end local fallbackPos=resolveMobFallback(obj,wantCave)if not wantCave and lp:GetAttribute("InFallenRift")~=true then
 autoSaveNearestShrine(fallbackPos,850)end local COMBAT_SKILLS={{id="RiftSlash",cd=10.2},{id="BonePatriarchPalm",cd=16.2},{id="AzureSword",cd=9.2},{id="QiankunSack",cd=18.2},{id="HeartDemonHarvest",cd=16.2},{id="RedPlumSnow",cd=9.2},{id="WhiteDeerTreadsSnow",cd=12.2},{id="HeavenlyThunder",cd=5.0},{id="PineFellingFist",cd=6.2},{id="DragonVeinRush",cd=5.2},{id="QiBallBarrage",cd=8.2},
-{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 20.5 or 8.2},}if pathFocus=="Fist"then
+{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 25.5 or 8.2},}if pathFocus=="Fist"then
 COMBAT_SKILLS={{id="DragonVeinRush",cd=5.2},{id="PineFellingFist",cd=6.2},{id="QiBallBarrage",cd=8.2},}if state._needLawThunder then
 table.insert(COMBAT_SKILLS,1,{id="HeavenlyThunder",cd=8.2})end
 elseif pathFocus=="Sword"then
 COMBAT_SKILLS={{id="HeavenlyThunder",cd=8.2},{id="AzureSword",cd=9.2},{id="RiftSlash",cd=10.2},}elseif pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber"then local lawNow=tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0
 COMBAT_SKILLS=(lawNow<9)and{{id="HeavenlyThunder",cd=8.2}}or{}elseif state._needLawThunder or state.autoPathTurbo then
-COMBAT_SKILLS={{id="HeavenlyThunder",cd=5.0},{id="DragonVeinRush",cd=5.2},{id="PineFellingFist",cd=6.2},{id="QiBallBarrage",cd=8.2},{id="AzureSword",cd=9.2},{id="RiftSlash",cd=10.2},{id="BonePatriarchPalm",cd=16.2},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 20.5 or 8.2},}end
+COMBAT_SKILLS={{id="HeavenlyThunder",cd=5.0},{id="DragonVeinRush",cd=5.2},{id="PineFellingFist",cd=6.2},{id="QiBallBarrage",cd=8.2},{id="AzureSword",cd=9.2},{id="RiftSlash",cd=10.2},{id="BonePatriarchPalm",cd=16.2},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 25.5 or 8.2},}end
 while state.running and state.autoQuest and not stopCond()do
 touchLoopBeat()if not getChar()then break end local mob=findMatchingMob(mobSet,wantCave,obj.matchFn,obj.ignoreGuardDanger,obj.scoreFn)if not mob then
 fallbackPos=resolveMobFallback(obj,wantCave)or fallbackPos
@@ -7547,7 +7547,7 @@ ensureFlight(true)end
 ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local mobFightT0=os.clock()local mobSw0=state.swingId or 0 local mobHit0=state._meleeHitCount or 0
  local atkSt={lastAttack=state._meleeLastAttack or 0,lastLauncher=state._meleeLastLauncher or 0,lastHeavy=state._meleeLastHeavy or 0,lastSkill=0,mobT0=mobFightT0,lastHitCnt=mobHit0,lastHitSw=mobSw0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")
 and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{
-{id="RiftSlash",cd=10.2,range=260},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 20.5 or 8.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)
+{id="RiftSlash",cd=10.2,range=260},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 25.5 or 8.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)
  local posture=tonumber(lp:GetAttribute("Posture"))or 0 local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
 and nowT-(state.lastSkillUse["GoldenBell"]or 0)>12.4 then
 setCombatBlock(false)state.lastSkillUse["GoldenBell"]=nowT
@@ -7759,7 +7759,7 @@ fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.35,true,not 
 elseif distToBoss>meleeDist+(pathFocus~=nil and 3.5 or 6.0)or vertGap>10 or distToBoss<mobRad*0.85 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
 if distToPos>14 and now-(state.lastSkillUse["CombatGap"]or 0)>=1.7
-and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true then local ow=state.skillMeta and state.skillMeta.owned or{}local gapId=(ow.RiftTear and(now-(state.lastSkillUse["RiftTear"]or 0)>6.2))and "RiftTear"or(not pathFocus and ow.WhiteDeerTreadsSnow and distToPos>=16 and distToPos<=54 and(now-(state.lastSkillUse["WhiteDeerTreadsSnow"]or 0)>12.2))and "WhiteDeerTreadsSnow"or(state.dashSkillId or "QiDash")
+and not state.combatBlocking and lp:GetAttribute("IsBlocking")~=true then local ow=state.skillMeta and state.skillMeta.owned or{}local gapId=(ow.RiftTear and distToPos>=24 and(now-(state.lastSkillUse["RiftTear"]or 0)>6.2))and "RiftTear"or(not pathFocus and ow.WhiteDeerTreadsSnow and distToPos>=16 and distToPos<=54 and(now-(state.lastSkillUse["WhiteDeerTreadsSnow"]or 0)>12.2))and "WhiteDeerTreadsSnow"or(state.dashSkillId or "QiDash")
 if gapId~="QiDash"or not isInWaterForDash(hum,hrp,gEx)then
 state.lastSkillUse["CombatGap"]=now
 castSkillFast(gapId,gapId=="WhiteDeerTreadsSnow"and mHrp.Position or pos)end
@@ -10803,12 +10803,13 @@ end
 loadUserSettings()
 local function returnSoulToBodyImpl(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
 if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
- local bPos=findMySoulBodyPos()or bodyPos
+ local bPos=findMySoulBodyPos()or bodyPos local gDiag=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local retStartDist,retHops=-1,0
 if bPos then local _,hum,hrp=getChar()if hum and hrp then
 if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpringsState then
 pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
 end
-if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
+if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude
+retStartDist=math.floor(initD3)local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince=hrp.Position,t0,0,nil
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
@@ -10834,14 +10835,13 @@ if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end local hopPos=Vector3.
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
-stillAt=os.clock()local gDRH=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDRH then pcall(gDRH,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=math.floor(hrp.Position.Y),toY=math.floor(hopY)})end
+stillAt=os.clock()retHops+=1
+if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=math.floor(hrp.Position.Y),toY=math.floor(hopY)})end
 task.wait(0.1)continue
 end
 if stuck and os.clock()-lastRetStuckAt>=2.5 then
-lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
+lastRetStuckAt=os.clock()if gDiag then
+pcall(gDiag,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
 end
 if d3<=10.5 and not blocked and vGap<=4.5 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
@@ -10867,9 +10867,9 @@ end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,_,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
 if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
 usedRemote=true
-pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,distLeft=remDist,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
+pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end
+if gDiag then
+pcall(gDiag,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,startDist=retStartDist,distLeft=remDist,hops=retHops,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
 return lp:GetAttribute("SoulProjected")~=true
 end
 if getgenv and getgenv().__TocEnv then

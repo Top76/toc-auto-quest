@@ -560,7 +560,7 @@ rs.pathSum+=pLen
 if hadLoop then rs.loops+=1 end
 if not okT then rs.fails+=1 end
 if(tonumber(sec)or 0)>=6.0 or eff<0.55 then
-diagLog("MOVE","TRAVEL_LEG",{route=rKey,sec=math.floor((tonumber(sec)or 0)*10)/10,direct=math.floor(direct),path=math.floor(pLen),effPct=math.floor(eff*100),ok=okT==true,loop=hadLoop==true,})end
+diagLog("MOVE","TRAVEL_LEG",{route=rKey,soul=lp:GetAttribute("SoulProjected")==true,sec=math.floor((tonumber(sec)or 0)*10)/10,direct=math.floor(direct),path=math.floor(pLen),effPct=math.floor(eff*100),ok=okT==true,loop=hadLoop==true,})end
 end
 local function diagLoopPercentiles(d)local n=d and d.loopRingN or 0
 if n<=0 then return 0,0 end local tmp={}for i =1,n do tmp[i] =d.loopRing[i]or 0 end

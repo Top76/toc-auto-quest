@@ -450,12 +450,13 @@ end
 loadUserSettings()
 local function returnSoulToBodyImpl(bodyPos)setCombatAirAim(nil)if lp:GetAttribute("SoulTrial")~=nil then return false end
 if lp:GetAttribute("SoulProjected")~=true then return true end local retStart=os.clock()
- local bPos=findMySoulBodyPos()or bodyPos
+ local bPos=findMySoulBodyPos()or bodyPos local gDiag=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local retStartDist,retHops=-1,0
 if bPos then local _,hum,hrp=getChar()if hum and hrp then
 if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpringsState then
 pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
 end
-if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
+if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude
+retStartDist=math.floor(initD3)local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince=hrp.Position,t0,0,nil
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
@@ -481,14 +482,13 @@ if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end local hopPos=Vector3.
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
-stillAt=os.clock()local gDRH=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDRH then pcall(gDRH,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=math.floor(hrp.Position.Y),toY=math.floor(hopY)})end
+stillAt=os.clock()retHops+=1
+if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=math.floor(hrp.Position.Y),toY=math.floor(hopY)})end
 task.wait(0.1)continue
 end
 if stuck and os.clock()-lastRetStuckAt>=2.5 then
-lastRetStuckAt=os.clock()local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
+lastRetStuckAt=os.clock()if gDiag then
+pcall(gDiag,"SOUL","SOUL_STUCK",{phase="return",dist=math.floor(d3),target=bPos,status="Soul Return stuck",})end
 end
 if d3<=10.5 and not blocked and vGap<=4.5 then
 setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end
@@ -514,9 +514,9 @@ end
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,_,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
 if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
 usedRemote=true
-pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,distLeft=remDist,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
+pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end
+if gDiag then
+pcall(gDiag,"SOUL","SOUL_RETURN",{method=usedRemote and "remote_fallback"or "body_merge",sec=math.floor((os.clock()-retStart)*10)/10,startDist=retStartDist,distLeft=remDist,hops=retHops,status=usedRemote and("Remote Return (dist="..tostring(remDist)..")")or "Body Merge OK",})end
 return lp:GetAttribute("SoulProjected")~=true
 end
 if getgenv and getgenv().__TocEnv then
