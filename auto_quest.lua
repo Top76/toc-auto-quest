@@ -352,6 +352,16 @@ table.insert(state.conns, R.TalentRollResult.OnClientEvent:Connect(function(payl
         R.AptitudeRevealFinished:FireServer(payload.rollId)
     end
 end))
+do
+    local bchR = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("BasicCombatHit")
+    if bchR and bchR:IsA("RemoteEvent") then
+        table.insert(state.conns, bchR.OnClientEvent:Connect(function(uid)
+            if tonumber(uid) == lp.UserId then
+                state._meleeHitCount = (state._meleeHitCount or 0) + 1
+            end
+        end))
+    end
+end
 local function bindCharHurtTracker(char)
     if state.hurtConn then
         pcall(function() state.hurtConn:Disconnect() end)
@@ -4219,6 +4229,12 @@ local function diagEnsureState()
             autoBuySupplies = state.autoBuySupplies == true,
             ghostMode = tostring(state.ghostMarketBuyMode or ""),
             autoBiSForge = state.autoBiSForge == true,
+            dualTask = state.soulDualTask == true,
+            dualPath = state.soulDualTaskPath == true,
+            soulNoclip = state.soulNoclipSnap == true,
+            autoPills = state.autoPills == true,
+            autoPause = state.autoPausePills == true,
+            statMode = tostring(state.endgameStatMode or "Auto"),
         })
         d._emittingSession = false
     end
@@ -4273,7 +4289,7 @@ diagLog = function(cat, kind, data)
     local d = diagEnsureState()
     local now = os.clock()
     local dk = tostring(cat) .. ":" .. tostring(kind)
-    local minGap = (kind == "STUCK_POCKET" and 2.5) or (kind == "SOUL_STUCK" and 3.0) or (kind == "TRAVEL_FAIL" and 8.0) or (kind == "TRAVEL_SLOW" and 10.0) or (kind == "IDLE_STALL" and 8.0) or (kind == "FLIGHT_LOOP" and 8.0) or (kind == "FLIGHT_FLAP" and 8.0) or (kind == "SKILL_REJECT" and 4.0) or (kind == "PROMPT_FAIL" and 4.0) or (kind == "MAINT_SLOW" and 10.0) or (kind == "SHOP_STATE" and 30.0) or (kind == "REMOTE_ERR" and 4.0) or (kind == "HEAVY_HIT" and 2.0) or (kind == "LUA_ERR" and 3.0) or 0
+    local minGap = (kind == "STUCK_POCKET" and 2.5) or (kind == "SOUL_STUCK" and 3.0) or (kind == "SOUL_RESCUE" and 4.0) or (kind == "PILL_WASTE" and 30.0) or (kind == "TRAVEL_FAIL" and 8.0) or (kind == "TRAVEL_SLOW" and 10.0) or (kind == "IDLE_STALL" and 8.0) or (kind == "FLIGHT_LOOP" and 8.0) or (kind == "FLIGHT_FLAP" and 8.0) or (kind == "SKILL_REJECT" and 4.0) or (kind == "PROMPT_FAIL" and 4.0) or (kind == "MAINT_SLOW" and 10.0) or (kind == "SHOP_STATE" and 30.0) or (kind == "REMOTE_ERR" and 4.0) or (kind == "HEAVY_HIT" and 2.0) or (kind == "LUA_ERR" and 3.0) or 0
     if minGap > 0 and now - (d.dedupAt[dk] or 0) < minGap then return end
     d.dedupAt[dk] = now
 
@@ -4343,7 +4359,7 @@ diagLog = function(cat, kind, data)
     end
     local brief = string.format("[%s] %s (%s%s)", rec.ts, kind, zone, blocker and (" | " .. blocker:sub(1, 36)) or "")
     d.lastEventText = brief
-    local isRoutineOk = (kind == "SESSION_START" or kind == "KPI_SNAPSHOT" or kind == "ACTIVITY_PHASE" or kind == "WARP_OK" or kind == "SOUL_PROJECT" or kind == "SOUL_FERRY_START" or kind == "TRAVEL_LEG" or kind == "SKILL_SCORECARD" or kind == "SHOP_BUY" or kind == "FORGE_CRAFT" or kind == "FORGE_SALVAGE" or kind == "COMBAT_KILL" or kind == "TRAIN_END" or kind == "PATH_UPGRADE" or kind == "PATH_GRIND_END" or kind == "SOUL_DIVE_END" or kind == "SOUL_GAZE_END" or kind == "RIFT_EXIT" or kind == "TRIP_END")
+    local isRoutineOk = (kind == "SESSION_START" or kind == "KPI_SNAPSHOT" or kind == "ACTIVITY_PHASE" or kind == "WARP_OK" or kind == "SOUL_PROJECT" or kind == "SOUL_FERRY_START" or kind == "SOUL_DAY_PROJ_START" or kind == "SOUL_DAY_PROJ_END" or kind == "TRAVEL_LEG" or kind == "SKILL_SCORECARD" or kind == "SHOP_BUY" or kind == "FORGE_CRAFT" or kind == "FORGE_SALVAGE" or kind == "COMBAT_KILL" or kind == "TRAIN_END" or kind == "PATH_UPGRADE" or kind == "PATH_GRIND_END" or kind == "SOUL_DIVE_END" or kind == "SOUL_GAZE_END" or kind == "RIFT_EXIT" or kind == "TRIP_END")
         or ((kind == "PORTAL_TRANSIT" or kind == "RESPAWN_WARP" or kind == "CHEST_RESULT" or kind == "BREAKTHROUGH" or kind == "SOUL_ECHO" or kind == "SOUL_TRIAL_END" or kind == "BOSS_REPLAY_END") and rec.ok == true)
         or (kind == "JADE_DELTA" and (tonumber(rec.delta) or 0) >= 0)
         or (kind == "FORGE_REFINE" and (tonumber(rec.jadeUsed) or 0) <= 0)
@@ -4737,7 +4753,39 @@ local function diagSampleWatchdog(tickMs)
         end
     end
 
-    -- Periodic 5-minute KPI Snapshot (Essence/hr, Jade/hr, Kills/hr, HotLoop p95, MemKB)
+    -- Zero-alloc 1s Pill / Auto-Pause efficiency sampler
+    do
+        local abP = lp:FindFirstChild("ActiveBuffs")
+        local runPillName = nil
+        if abP then
+            for _, b in ipairs(abP:GetChildren()) do
+                if (tonumber(b:GetAttribute("RemainingTime")) or 0) > 0 and b:GetAttribute("Paused") ~= true then
+                    runPillName = b.Name
+                    break
+                end
+            end
+        end
+        local trNowP = isActivelyTraining()
+        if trNowP then
+            d.pillWasteStreak = 0
+            if runPillName then d.pillTrainSec = (d.pillTrainSec or 0) + 1
+            else d.pillNoPillSec = (d.pillNoPillSec or 0) + 1 end
+        elseif runPillName then
+            d.pillWasteSec = (d.pillWasteSec or 0) + 1
+            d.pillWasteStreak = (d.pillWasteStreak or 0) + 1
+            if d.pillWasteStreak == 15 then
+                diagLog("ECON", "PILL_WASTE", {
+                    pill = runPillName,
+                    sec = d.pillWasteStreak,
+                    status = runPillName .. " running unpaused while not training (" .. tostring(state.statusText or ""):sub(1, 32) .. ")",
+                })
+            end
+        else
+            d.pillWasteStreak = 0
+        end
+    end
+
+    -- Periodic 5-minute KPI Snapshot (Essence/hr, Jade/hr, Kills/hr, Pill Eff%, HotLoop p95, MemKB)
     if state.autoDiagLog ~= false and now - (d.lastKpiSnapAt or 0) >= 300 then
         d.lastKpiSnapAt = now
         local upK = math.max(1, now - (d.startedAt or now))
@@ -4746,6 +4794,9 @@ local function diagSampleWatchdog(tickMs)
         local essDeltaK = math.max(0, (d.counts and d.counts._soulEssGain) or (curEssK - (d.startEss or curEssK)))
         local lp50, lp95 = diagLoopPercentiles(d)
         local cK = d.counts or {}
+        local pTr = d.pillTrainSec or 0
+        local pTotTr = pTr + (d.pillNoPillSec or 0)
+        local pEff = pTotTr > 0 and math.floor((100 * pTr) / pTotTr) or 100
         diagLog("PERF", "KPI_SNAPSHOT", {
             ver = tostring((getgenv and getgenv().__TocBuildVer) or "dev"),
             ess = curEssK,
@@ -4757,6 +4808,8 @@ local function diagSampleWatchdog(tickMs)
             loopP95 = lp95,
             memKB = math.floor(collectgarbage("count")),
             manaGuardPct = math.floor((100 * (cK._manaGuardSec or 0)) / upK),
+            pillEffPct = pEff,
+            pillWasteSec = d.pillWasteSec or 0,
         })
     end
 
@@ -4794,159 +4847,12 @@ local function diagClear()
     end
 end
 
-local function diagFmtNum(n)
-    n = tonumber(n) or 0
-    if n < 0 then n = 0 end
-    if n >= 1e33 then return string.format("%.1fDc", n / 1e33) end
-    if n >= 1e30 then return string.format("%.1fNo", n / 1e30) end
-    if n >= 1e27 then return string.format("%.1fOc", n / 1e27) end
-    if n >= 1e24 then return string.format("%.1fSp", n / 1e24) end
-    if n >= 1e21 then return string.format("%.1fSx", n / 1e21) end
-    if n >= 1e18 then return string.format("%.1fQi", n / 1e18) end
-    if n >= 1e15 then return string.format("%.1fQa", n / 1e15) end
-    if n >= 1e12 then return string.format("%.1fT", n / 1e12) end
-    if n >= 1e9 then return string.format("%.1fB", n / 1e9) end
-    if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
-    if n >= 1e3 then return string.format("%.1fK", n / 1e3) end
-    return tostring(math.floor(n))
-end
-
-local function diagBuildSummary()
-    diagFlush(true)
-    local d = diagEnsureState()
-    local now = os.clock()
-    local up = math.max(1, math.floor(now - (d.startedAt or now)))
-    local pMain = diagGetPaths()
-    local szKB = math.floor(((d.fileBytes or 0) / 1024) * 10) / 10
-    local szStr = szKB >= 1024 and string.format("%.2f MB", szKB / 1024) or string.format("%.1f KB", szKB)
-    local c = d.counts or {}
-    local bVerS = tostring((getgenv and getgenv().__TocBuildVer) or "dev")
-    local hrsS = math.max(0.01, up / 3600)
-    local lp50S, lp95S = diagLoopPercentiles(d)
-    local lines = {
-        string.format("=== TOC Auto Quest Diagnostics Summary (Ver: %s | Uptime: %dm%02ds | File: %s [%s]) ===",
-            bVerS, math.floor(up / 60), up % 60, pMain, szStr),
-        string.format("KPI: Ess/hr=%.0f | Jade/hr=%.1f | Kills/hr=%.1f | LoopP50=%.1fms P95=%.1fms | Mem=%dKB",
-            (c._soulEssGain or 0) / hrsS, (c._jadeGain or 0) / hrsS, (c.COMBAT_KILL or 0) / hrsS, lp50S, lp95S, math.floor(collectgarbage("count"))),
-        string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",
-            c.STUCK_POCKET or 0, c.IDLE_STALL or 0, c.FLIGHT_LOOP or 0, c.FLIGHT_FLAP or 0, c.TRAVEL_FAIL or 0, c.TRAVEL_SLOW or 0, c.WARP_OK or 0, c.WARP_MISS or 0),
-        string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",
-            c.HEAVY_HIT or 0, c.BOSS_STALL or 0, c.BOSS_RETREAT or 0, c.BOSS_DEATH or 0, c.AERIAL_KITE_DROP or 0, c.RIFT_ENTER or 0, c.MANA_GUARD or 0, c.SKILL_REJECT or 0),
-        string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | ReturnRemote=%d | EssGain=+%d",
-            c.SOUL_PROJECT or 0, c.SOUL_FERRY_OK or 0, c.SOUL_FERRY_FAIL or 0, c.SOUL_STUCK or 0, c.SOUL_RETURN_REMOTE or 0, c._soulEssGain or 0),
-        string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",
-            (lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade") and tonumber(lp.Stats.Jade.Value)) or 0,
-            c._jadeGain or 0, c._jadeSpent or 0, c.SHOP_BUY or 0, c.SHOP_FAIL or 0,
-            c.FORGE_CRAFT or 0, c.FORGE_REFINE_OK or 0, c.FORGE_REFINE_FAIL or 0, c._salvageTotal or 0),
-        string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",
-            c.WASTED_TRIP or 0, c._wastedTripSec or 0, c._manaGuardSec or 0, c.REMOTE_SLOW or 0, c.COMBAT_KILL or 0),
-        string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",
-            c.WATCHDOG_RESTART or 0, c.REMOTE_TIMEOUT or 0, c.REMOTE_ERR or 0, c.LUA_ERR or 0),
-    }
-    local phCopy = {}
-    local totalPh = 0
-    for k, v in pairs(d.phases or {}) do phCopy[k] = v; totalPh += v end
-    if d.curPhase then
-        local dt = now - (d.curPhaseAt or now)
-        phCopy[d.curPhase] = (phCopy[d.curPhase] or 0) + dt
-        totalPh += dt
-    end
-    if totalPh > 0 then
-        local pList = {}
-        for k, v in pairs(phCopy) do table.insert(pList, { k = k, v = v }) end
-        table.sort(pList, function(a, b) return a.v > b.v end)
-        local pParts = {}
-        for _, it in ipairs(pList) do
-            table.insert(pParts, string.format("%s %.0fs (%.0f%%)", it.k, it.v, 100 * it.v / totalPh))
-        end
-        table.insert(lines, "PHASES: " .. table.concat(pParts, " | "))
-    end
-    local sinkRows, sinkTotal = {}, 0
-    for sk, sv in pairs(d.statusSecs or {}) do
-        if sv >= 2 then table.insert(sinkRows, { k = sk, v = sv }); sinkTotal += sv end
-    end
-    if #sinkRows > 0 and sinkTotal > 0 then
-        table.sort(sinkRows, function(a, b) return a.v > b.v end)
-        table.insert(lines, "[TOP TIME SINKS (status | sec | %)]")
-        for i = 1, math.min(#sinkRows, 8) do
-            table.insert(lines, string.format("  #%-2d %-46s %4.0fs (%2.0f%%)", i, sinkRows[i].k, sinkRows[i].v, 100 * sinkRows[i].v / sinkTotal))
-        end
-    end
-    local kRows = {}
-    for mk, ks in pairs(d.killStats or {}) do
-        if ks.kills > 0 then table.insert(kRows, { mk = mk, ks = ks }) end
-    end
-    if #kRows > 0 then
-        table.sort(kRows, function(a, b) return a.ks.secSum > b.ks.secSum end)
-        table.insert(lines, "[COMBAT TTK (mob | kills | avgSec | totalSec)]")
-        for i = 1, math.min(#kRows, 6) do
-            local ks = kRows[i].ks
-            table.insert(lines, string.format("  %-24s x%-3d avg=%4.1fs total=%.0fs", kRows[i].mk, ks.kills, ks.secSum / math.max(1, ks.kills), ks.secSum))
-        end
-    end
-    if #(d.hotspots or {}) > 0 then
-        local hsList = { table.unpack(d.hotspots) }
-        table.sort(hsList, function(a, b) return a.count > b.count end)
-        table.insert(lines, "[TOP STUCK / FAIL HOTSPOTS]")
-        for i = 1, math.min(#hsList, 10) do
-            local hsItem = hsList[i]
-            table.insert(lines, string.format("  #%d x%d [%s] (%d,%d,%d) %s | blk=%s | %s",
-                i, hsItem.count, hsItem.zone, math.floor(hsItem.v3.X), math.floor(hsItem.v3.Y), math.floor(hsItem.v3.Z),
-                tostring(hsItem.lastKind), tostring(hsItem.blk or "none"), tostring(hsItem.lastStatus):sub(1, 50)))
-        end
-    end
-    local skRows = {}
-    for sk, stS in pairs(d.skillStats or {}) do
-        if stS.casts > 0 or stS.rejects > 0 then
-            table.insert(skRows, { sk = sk, st = stS })
-        end
-    end
-    if #skRows > 0 then
-        table.sort(skRows, function(a, b) return (a.st.casts + a.st.rejects) > (b.st.casts + b.st.rejects) end)
-        table.insert(lines, "[SKILL SCORECARD (casts | rej% | avgQi | lowManaWaste | topRej)]")
-        for i = 1, math.min(#skRows, 10) do
-            local it = skRows[i]
-            local s = it.st
-            local rejPct = math.floor((s.rejects / math.max(1, s.casts + s.rejects)) * 100)
-            local avgQi = s.qiUsed / math.max(1, s.casts)
-            local avgDmg = s.dmgSamples > 0 and (s.dmgSum / s.dmgSamples) or 0
-            local topR, topRC = "-", 0
-            for rk, rc in pairs(s.reasons or {}) do if rc > topRC then topRC = rc; topR = rk end end
-            table.insert(lines, string.format("  %-18s c=%d rej=%d(%d%%) qi=%s dmg=%s lowM=%d [%s]",
-                it.sk, s.casts, s.rejects, rejPct, diagFmtNum(avgQi), diagFmtNum(avgDmg), s.manaWastes, topR))
-        end
-    end
-    local rRows = {}
-    for rk, rs in pairs(d.routeStats or {}) do
-        if rs.legs > 0 then table.insert(rRows, { rk = rk, rs = rs }) end
-    end
-    if #rRows > 0 then
-        table.sort(rRows, function(a, b) return (a.rs.secSum / math.max(1, a.rs.legs)) > (b.rs.secSum / math.max(1, b.rs.legs)) end)
-        table.insert(lines, "[MOVEMENT ROUTES (legs | avgSec | avgEff% | loops | fails)]")
-        for i = 1, math.min(#rRows, 8) do
-            local it = rRows[i]
-            local rs = it.rs
-            table.insert(lines, string.format("  %-26s x%d avg=%.1fs eff=%d%% loops=%d fails=%d",
-                it.rk, rs.legs, rs.secSum / rs.legs, math.floor((rs.effSum / rs.legs) * 100), rs.loops, rs.fails))
-        end
-    end
-    if #(d.recent or {}) > 0 then
-        table.insert(lines, "[RECENT ANOMALIES]")
-        local sIdx = math.max(1, #d.recent - 11)
-        for i = sIdx, #d.recent do
-            table.insert(lines, "  " .. d.recent[i])
-        end
-    end
-    return table.concat(lines, "\n")
-end
-
 do
     local gEnvD = getgenv and getgenv().__TocEnv
     if gEnvD then
         gEnvD.diagLog = diagLog
         gEnvD.diagFlush = diagFlush
         gEnvD.diagClear = diagClear
-        gEnvD.diagBuildSummary = diagBuildSummary
         gEnvD.diagSampleWatchdog = diagSampleWatchdog
         gEnvD.diagRecordSkillCast = diagRecordSkillCast
         gEnvD.diagRecordSkillReject = diagRecordSkillReject
@@ -10621,6 +10527,162 @@ local function isReqUnlocked(curR, curS, curV, reqR, reqS, reqV)
     return reqV <= 0 or curV >= reqV
 end
 
+local function diagFmtNum(n)
+    n = tonumber(n) or 0
+    if n < 0 then n = 0 end
+    if n >= 1e33 then return string.format("%.1fDc", n / 1e33) end
+    if n >= 1e30 then return string.format("%.1fNo", n / 1e30) end
+    if n >= 1e27 then return string.format("%.1fOc", n / 1e27) end
+    if n >= 1e24 then return string.format("%.1fSp", n / 1e24) end
+    if n >= 1e21 then return string.format("%.1fSx", n / 1e21) end
+    if n >= 1e18 then return string.format("%.1fQi", n / 1e18) end
+    if n >= 1e15 then return string.format("%.1fQa", n / 1e15) end
+    if n >= 1e12 then return string.format("%.1fT", n / 1e12) end
+    if n >= 1e9 then return string.format("%.1fB", n / 1e9) end
+    if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
+    if n >= 1e3 then return string.format("%.1fK", n / 1e3) end
+    return tostring(math.floor(n))
+end
+
+local function diagBuildSummary()
+    diagFlush(true)
+    local d = diagEnsureState()
+    local now = os.clock()
+    local up = math.max(1, math.floor(now - (d.startedAt or now)))
+    local pMain = diagGetPaths()
+    local szKB = math.floor(((d.fileBytes or 0) / 1024) * 10) / 10
+    local szStr = szKB >= 1024 and string.format("%.2f MB", szKB / 1024) or string.format("%.1f KB", szKB)
+    local c = d.counts or {}
+    local bVerS = tostring((getgenv and getgenv().__TocBuildVer) or "dev")
+    local hrsS = math.max(0.01, up / 3600)
+    local lp50S, lp95S = diagLoopPercentiles(d)
+    local pTrS = d.pillTrainSec or 0
+    local pTotS = pTrS + (d.pillNoPillSec or 0)
+    local pEffS = pTotS > 0 and math.floor((100 * pTrS) / pTotS) or 100
+    local lines = {
+        string.format("=== TOC Auto Quest Diagnostics Summary (Ver: %s | Uptime: %dm%02ds | File: %s [%s]) ===",
+            bVerS, math.floor(up / 60), up % 60, pMain, szStr),
+        string.format("KPI: Ess/hr=%.0f | Jade/hr=%.1f | Kills/hr=%.1f | PillEff=%d%% (waste=%ds) | LoopP50=%.1fms P95=%.1fms | Mem=%dKB",
+            (c._soulEssGain or 0) / hrsS, (c._jadeGain or 0) / hrsS, (c.COMBAT_KILL or 0) / hrsS, pEffS, d.pillWasteSec or 0, lp50S, lp95S, math.floor(collectgarbage("count"))),
+        string.format("MOVE: Stuck=%d | IdleStall=%d | FlyLoop=%d | FlyFlap=%d | TravelFail=%d | TravelSlow=%d | WarpOK=%d | WarpMiss=%d",
+            c.STUCK_POCKET or 0, c.IDLE_STALL or 0, c.FLIGHT_LOOP or 0, c.FLIGHT_FLAP or 0, c.TRAVEL_FAIL or 0, c.TRAVEL_SLOW or 0, c.WARP_OK or 0, c.WARP_MISS or 0),
+        string.format("COMBAT: HeavyHit=%d | BossStall=%d | BossRetreat=%d | BossDeath=%d | KiteDrop=%d | RiftEnter=%d | ManaGuard=%d | SkReject=%d",
+            c.HEAVY_HIT or 0, c.BOSS_STALL or 0, c.BOSS_RETREAT or 0, c.BOSS_DEATH or 0, c.AERIAL_KITE_DROP or 0, c.RIFT_ENTER or 0, c.MANA_GUARD or 0, c.SKILL_REJECT or 0),
+        string.format("SOUL: Proj=%d | Guided=%d | Failed=%d | SoulStuck=%d | Rescue=%d | ReturnRemote=%d | EssGain=+%d",
+            c.SOUL_PROJECT or 0, c.SOUL_FERRY_OK or 0, c.SOUL_FERRY_FAIL or 0, c.SOUL_STUCK or 0, c.SOUL_RESCUE or 0, c.SOUL_RETURN_REMOTE or 0, c._soulEssGain or 0),
+        string.format("ECON: Jade=%d (+%d/-%d) | ShopOK=%d | ShopFail=%d | Craft=%d | Refine=%dok/%dfail | Salvage=%d",
+            (lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("Jade") and tonumber(lp.Stats.Jade.Value)) or 0,
+            c._jadeGain or 0, c._jadeSpent or 0, c.SHOP_BUY or 0, c.SHOP_FAIL or 0,
+            c.FORGE_CRAFT or 0, c.FORGE_REFINE_OK or 0, c.FORGE_REFINE_FAIL or 0, c._salvageTotal or 0),
+        string.format("PERF: WastedTrips=%d (%.0fs) | ManaGuard=%.0fs | RemoteSlow=%d | Kills=%d",
+            c.WASTED_TRIP or 0, c._wastedTripSec or 0, c._manaGuardSec or 0, c.REMOTE_SLOW or 0, c.COMBAT_KILL or 0),
+        string.format("SYS: Watchdog=%d | RemoteTimeout=%d | RemoteErr=%d | LuaErr=%d",
+            c.WATCHDOG_RESTART or 0, c.REMOTE_TIMEOUT or 0, c.REMOTE_ERR or 0, c.LUA_ERR or 0),
+    }
+    local phCopy = {}
+    local totalPh = 0
+    for k, v in pairs(d.phases or {}) do phCopy[k] = v; totalPh += v end
+    if d.curPhase then
+        local dt = now - (d.curPhaseAt or now)
+        phCopy[d.curPhase] = (phCopy[d.curPhase] or 0) + dt
+        totalPh += dt
+    end
+    if totalPh > 0 then
+        local pList = {}
+        for k, v in pairs(phCopy) do table.insert(pList, { k = k, v = v }) end
+        table.sort(pList, function(a, b) return a.v > b.v end)
+        local pParts = {}
+        for _, it in ipairs(pList) do
+            table.insert(pParts, string.format("%s %.0fs (%.0f%%)", it.k, it.v, 100 * it.v / totalPh))
+        end
+        table.insert(lines, "PHASES: " .. table.concat(pParts, " | "))
+    end
+    local sinkRows, sinkTotal = {}, 0
+    for sk, sv in pairs(d.statusSecs or {}) do
+        if sv >= 2 then table.insert(sinkRows, { k = sk, v = sv }); sinkTotal += sv end
+    end
+    if #sinkRows > 0 and sinkTotal > 0 then
+        table.sort(sinkRows, function(a, b) return a.v > b.v end)
+        table.insert(lines, "[TOP TIME SINKS (status | sec | %)]")
+        for i = 1, math.min(#sinkRows, 8) do
+            table.insert(lines, string.format("  #%-2d %-46s %4.0fs (%2.0f%%)", i, sinkRows[i].k, sinkRows[i].v, 100 * sinkRows[i].v / sinkTotal))
+        end
+    end
+    local kRows = {}
+    for mk, ks in pairs(d.killStats or {}) do
+        if ks.kills > 0 then table.insert(kRows, { mk = mk, ks = ks }) end
+    end
+    if #kRows > 0 then
+        table.sort(kRows, function(a, b) return a.ks.secSum > b.ks.secSum end)
+        table.insert(lines, "[COMBAT TTK (mob | kills | avgSec | totalSec)]")
+        for i = 1, math.min(#kRows, 6) do
+            local ks = kRows[i].ks
+            table.insert(lines, string.format("  %-24s x%-3d avg=%4.1fs total=%.0fs", kRows[i].mk, ks.kills, ks.secSum / math.max(1, ks.kills), ks.secSum))
+        end
+    end
+    if #(d.hotspots or {}) > 0 then
+        local hsList = { table.unpack(d.hotspots) }
+        table.sort(hsList, function(a, b) return a.count > b.count end)
+        table.insert(lines, "[TOP STUCK / FAIL HOTSPOTS]")
+        for i = 1, math.min(#hsList, 10) do
+            local hsItem = hsList[i]
+            table.insert(lines, string.format("  #%d x%d [%s] (%d,%d,%d) %s | blk=%s | %s",
+                i, hsItem.count, hsItem.zone, math.floor(hsItem.v3.X), math.floor(hsItem.v3.Y), math.floor(hsItem.v3.Z),
+                tostring(hsItem.lastKind), tostring(hsItem.blk or "none"), tostring(hsItem.lastStatus):sub(1, 50)))
+        end
+    end
+    local skRows = {}
+    for sk, stS in pairs(d.skillStats or {}) do
+        if stS.casts > 0 or stS.rejects > 0 then
+            table.insert(skRows, { sk = sk, st = stS })
+        end
+    end
+    if #skRows > 0 then
+        table.sort(skRows, function(a, b) return (a.st.casts + a.st.rejects) > (b.st.casts + b.st.rejects) end)
+        table.insert(lines, "[SKILL SCORECARD (casts | rej% | avgQi | lowManaWaste | topRej)]")
+        for i = 1, math.min(#skRows, 10) do
+            local it = skRows[i]
+            local s = it.st
+            local rejPct = math.floor((s.rejects / math.max(1, s.casts + s.rejects)) * 100)
+            local avgQi = s.qiUsed / math.max(1, s.casts)
+            local avgDmg = s.dmgSamples > 0 and (s.dmgSum / s.dmgSamples) or 0
+            local topR, topRC = "-", 0
+            for rk, rc in pairs(s.reasons or {}) do if rc > topRC then topRC = rc; topR = rk end end
+            table.insert(lines, string.format("  %-18s c=%d rej=%d(%d%%) qi=%s dmg=%s lowM=%d [%s]",
+                it.sk, s.casts, s.rejects, rejPct, diagFmtNum(avgQi), diagFmtNum(avgDmg), s.manaWastes, topR))
+        end
+    end
+    local rRows = {}
+    for rk, rs in pairs(d.routeStats or {}) do
+        if rs.legs > 0 then table.insert(rRows, { rk = rk, rs = rs }) end
+    end
+    if #rRows > 0 then
+        table.sort(rRows, function(a, b) return (a.rs.secSum / math.max(1, a.rs.legs)) > (b.rs.secSum / math.max(1, b.rs.legs)) end)
+        table.insert(lines, "[MOVEMENT ROUTES (legs | avgSec | avgEff% | loops | fails)]")
+        for i = 1, math.min(#rRows, 8) do
+            local it = rRows[i]
+            local rs = it.rs
+            table.insert(lines, string.format("  %-26s x%d avg=%.1fs eff=%d%% loops=%d fails=%d",
+                it.rk, rs.legs, rs.secSum / rs.legs, math.floor((rs.effSum / rs.legs) * 100), rs.loops, rs.fails))
+        end
+    end
+    if #(d.recent or {}) > 0 then
+        table.insert(lines, "[RECENT ANOMALIES]")
+        local sIdx = math.max(1, #d.recent - 11)
+        for i = sIdx, #d.recent do
+            table.insert(lines, "  " .. d.recent[i])
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
+do
+    local gEnvD2 = getgenv and getgenv().__TocEnv
+    if gEnvD2 then
+        gEnvD2.diagBuildSummary = diagBuildSummary
+    end
+end
+
 local function hasTrainingTool(toolName)
     local c = lp.Character
     return (lp.Backpack and lp.Backpack:FindFirstChild(toolName) ~= nil)
@@ -14316,170 +14378,6 @@ local function recoverForBoss(plan)
     if not trained then task.wait(2) end
 end
 
-local SETTINGS_BOOL_KEYS = {
-    "autoQuest", "autoPills", "autoPausePills", "autoBreakthrough", "autoManuals", "autoUpgrade",
-    "autoSaveShrine", "autoRespawnReturn", "autoFastTravel", "autoFlight", "autoScanAvoid",
-    "autoJumpTravel", "autoNoclip", "autoBossHunt", "bossIncludeCave", "autoChests", "autoBlockParry",
-    "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
-    "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
-    "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
-    "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats", "autoBuySupplies",
-    "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
-    "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
-}
-
-local function ensureBossFilterDefaults()
-    state.bossFilter = type(state.bossFilter) == "table" and state.bossFilter or {}
-    for _, def in ipairs(BOSS_DROP_DEFS) do
-        if state.bossFilter[def.mob] == nil then
-            state.bossFilter[def.mob] = (def.defaultOn == true)
-        end
-    end
-    state.bisSetEnabled = type(state.bisSetEnabled) == "table" and state.bisSetEnabled or {}
-    for _, sk in ipairs({"Combat", "Fortune", "Soul", "Qi", "Body"}) do
-        if state.bisSetEnabled[sk] == nil then
-            state.bisSetEnabled[sk] = true
-        end
-    end
-end
-
-local function getSettingsFilePath()
-    if isfolder and pcall(function() return isfolder("dex-explorer/bridge-files") end) and isfolder("dex-explorer/bridge-files") then
-        return "dex-explorer/bridge-files/toc_settings.json"
-    end
-    if isfile and pcall(function() return isfile("dex-explorer/bridge-files/toc_auto_quest.lua") end) and isfile("dex-explorer/bridge-files/toc_auto_quest.lua") then
-        return "dex-explorer/bridge-files/toc_settings.json"
-    end
-    return "toc_settings.json"
-end
-
-local function saveUserSettings()
-    if not writefile then return end
-    ensureBossFilterDefaults()
-    state.autoNoclip = (state.noclipMode == "Always")
-    local payload = {
-        noclipMode = state.noclipMode,
-        qiPillChoice = state.qiPillChoice,
-        bodyPillChoice = state.bodyPillChoice,
-        endgameStatMode = state.endgameStatMode,
-        endgameQiStation = state.endgameQiStation,
-        endgameBodyStation = state.endgameBodyStation,
-        chestFilter = state.chestFilter,
-        chestCfgVer = state.chestCfgVer or 2,
-        bossHuntMode = state.bossHuntMode or "Selected",
-        bossFilter = state.bossFilter,
-        forgeRunePreset = state.forgeRunePreset or "Balanced",
-        combatWeaponKind = state.combatWeaponKind or "Sword",
-        ghostMarketBuyMode = state.ghostMarketBuyMode or "Essentials",
-        bisSetEnabled = state.bisSetEnabled,
-        replayDate = state.replayDate,
-        replayCounts = state.replayCounts,
-    }
-    for _, k in ipairs(SETTINGS_BOOL_KEYS) do
-        payload[k] = state[k] == true
-    end
-    local okE, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
-    if okE and encoded then
-        pcall(writefile, getSettingsFilePath(), encoded)
-    end
-end
-
-local function loadUserSettings()
-    ensureBossFilterDefaults()
-    if not (isfile and readfile) then return end
-    local path = getSettingsFilePath()
-    if not pcall(isfile, path) or not isfile(path) then return end
-    local okR, raw = pcall(readfile, path)
-    if not okR or type(raw) ~= "string" or #raw < 2 then return end
-    local okD, dec = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not okD or type(dec) ~= "table" then return end
-    for _, k in ipairs(SETTINGS_BOOL_KEYS) do
-        if type(dec[k]) == "boolean" then
-            if k ~= "autoQuest" or getgenv().__TocStartPaused ~= true then
-                state[k] = dec[k]
-            end
-        end
-    end
-    local loadedChestVer = tonumber(dec.chestCfgVer) or 0
-    if loadedChestVer < 2 then
-        state.skipLowChestsAtEndgame = false
-        state.chestCfgVer = 2
-    else
-        state.chestCfgVer = loadedChestVer
-    end
-    if dec.bossHuntMode == "Selected" or dec.bossHuntMode == "Missing" then
-        state.bossHuntMode = dec.bossHuntMode
-    end
-    if dec.ghostMarketBuyMode == "All" or dec.ghostMarketBuyMode == "Essentials" or dec.ghostMarketBuyMode == "Safe" then
-        state.ghostMarketBuyMode = dec.ghostMarketBuyMode
-    else
-        state.ghostMarketBuyMode = (state.ghostMarketAllowDemonic == false) and "Safe" or "Essentials"
-    end
-    if type(dec.bossFilter) == "table" then
-        for _, def in ipairs(BOSS_DROP_DEFS) do
-            if type(dec.bossFilter[def.mob]) == "boolean" then
-                state.bossFilter[def.mob] = dec.bossFilter[def.mob]
-            end
-        end
-    end
-    if type(dec.bisSetEnabled) == "table" then
-        for _, sk in ipairs({"Combat", "Fortune", "Soul", "Qi", "Body"}) do
-            if type(dec.bisSetEnabled[sk]) == "boolean" then
-                state.bisSetEnabled[sk] = dec.bisSetEnabled[sk]
-            end
-        end
-    end
-    if dec.noclipMode == "Smart" or dec.noclipMode == "Always" or dec.noclipMode == "Off" then
-        state.noclipMode = dec.noclipMode
-    elseif type(dec.autoNoclip) == "boolean" then
-        state.noclipMode = dec.autoNoclip and "Always" or "Smart"
-    end
-    state.autoNoclip = (state.noclipMode == "Always")
-    if type(dec.qiPillChoice) == "string" then
-        local qPd = PILL_BY_ID[dec.qiPillChoice]
-        state.qiPillChoice = (dec.qiPillChoice == "Auto" or (qPd and (qPd.stat == "Qi" or qPd.stat == "Both"))) and dec.qiPillChoice or "Auto"
-    end
-    if type(dec.bodyPillChoice) == "string" then
-        local bPd = PILL_BY_ID[dec.bodyPillChoice]
-        state.bodyPillChoice = (dec.bodyPillChoice == "Auto" or (bPd and (bPd.stat == "Physique" or bPd.stat == "Both"))) and dec.bodyPillChoice or "Auto"
-    end
-    if dec.endgameStatMode == "Auto" or dec.endgameStatMode == "Qi" or dec.endgameStatMode == "Physique" then
-        state.endgameStatMode = dec.endgameStatMode
-    end
-    if type(dec.endgameQiStation) == "string" and dec.endgameQiStation ~= "" then
-        state.endgameQiStation = dec.endgameQiStation
-    end
-    if type(dec.endgameBodyStation) == "string" and dec.endgameBodyStation ~= "" then
-        state.endgameBodyStation = dec.endgameBodyStation
-    end
-    if type(dec.chestFilter) == "table" then
-        state.chestFilter = state.chestFilter or {}
-        for _, def in ipairs(CHEST_TIER_DEFS) do
-            if type(dec.chestFilter[def.key]) == "boolean" then
-                state.chestFilter[def.key] = dec.chestFilter[def.key]
-            end
-        end
-    end
-    if dec.forgeRunePreset == "Balanced" or dec.forgeRunePreset == "Cultivation" or dec.forgeRunePreset == "Combat" then
-        state.forgeRunePreset = dec.forgeRunePreset
-    end
-    if dec.combatWeaponKind == "Sword" or dec.combatWeaponKind == "Dagger" or dec.combatWeaponKind == "Spear" or dec.combatWeaponKind == "Greatsword" then
-        state.combatWeaponKind = dec.combatWeaponKind
-    end
-    if type(dec.replayDate) == "string" then state.replayDate = dec.replayDate end
-    if type(dec.replayCounts) == "table" then state.replayCounts = dec.replayCounts end
-    local todayStr = os.date("!%Y-%m-%d")
-    if state.replayDate ~= todayStr then
-        state.replayDate = todayStr
-        state.replayCounts = {}
-        state.replayCooldowns = {}
-    end
-    if loadedChestVer < 2 then
-        saveUserSettings()
-    end
-end
-
 local function isMobAirborne(mHrp, gEx, mob)
     if mob and (mob:GetAttribute("MobCombatStyle") == "Dragon" or mob:GetAttribute("MobId") == "AzureDragon") then
         return true, nil
@@ -14861,6 +14759,8 @@ local function fightMobs(obj, stopCond, questId)
                 local lastLoopAirHover = false
 
                 local mobFightT0 = os.clock()
+                local mobSw0 = state.swingId or 0
+                local mobHit0 = state._meleeHitCount or 0
                 local atkSt = {lastAttack = state._meleeLastAttack or 0, lastLauncher = state._meleeLastLauncher or 0, lastHeavy = state._meleeLastHeavy or 0, lastSkill = 0, mobT0 = mobFightT0}
                 local lastBuffCheck = os.clock()
                 local previousHealth, previousMaxHealth = readyHum.Health, readyHum.MaxHealth
@@ -15333,6 +15233,10 @@ local function fightMobs(obj, stopCond, questId)
                         pcall(gDK, "COMBAT", "COMBAT_KILL", {
                             mob = tostring(mob:GetAttribute("MobId") or mob.Name),
                             sec = math.floor((os.clock() - mobFightT0) * 10) / 10,
+                            swings = math.max(0, (state.swingId or 0) - mobSw0),
+                            hits = math.max(0, (state._meleeHitCount or 0) - mobHit0),
+                            wep = tostring(lp:GetAttribute("WeaponKind") or ""),
+                            path = pathFocus or "",
                         })
                     end
                 end
@@ -15361,6 +15265,170 @@ local function isObjComplete(obj)
     local target = tonumber(obj.target) or 1
     local cur = tonumber(obj.current) or 0
     return cur >= target
+end
+
+local SETTINGS_BOOL_KEYS = {
+    "autoQuest", "autoPills", "autoPausePills", "autoBreakthrough", "autoManuals", "autoUpgrade",
+    "autoSaveShrine", "autoRespawnReturn", "autoFastTravel", "autoFlight", "autoScanAvoid",
+    "autoJumpTravel", "autoNoclip", "autoBossHunt", "bossIncludeCave", "autoChests", "autoBlockParry",
+    "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
+    "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
+    "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
+    "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats", "autoBuySupplies",
+    "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
+}
+
+local function ensureBossFilterDefaults()
+    state.bossFilter = type(state.bossFilter) == "table" and state.bossFilter or {}
+    for _, def in ipairs(BOSS_DROP_DEFS) do
+        if state.bossFilter[def.mob] == nil then
+            state.bossFilter[def.mob] = (def.defaultOn == true)
+        end
+    end
+    state.bisSetEnabled = type(state.bisSetEnabled) == "table" and state.bisSetEnabled or {}
+    for _, sk in ipairs({"Combat", "Fortune", "Soul", "Qi", "Body"}) do
+        if state.bisSetEnabled[sk] == nil then
+            state.bisSetEnabled[sk] = true
+        end
+    end
+end
+
+local function getSettingsFilePath()
+    if isfolder and pcall(function() return isfolder("dex-explorer/bridge-files") end) and isfolder("dex-explorer/bridge-files") then
+        return "dex-explorer/bridge-files/toc_settings.json"
+    end
+    if isfile and pcall(function() return isfile("dex-explorer/bridge-files/toc_auto_quest.lua") end) and isfile("dex-explorer/bridge-files/toc_auto_quest.lua") then
+        return "dex-explorer/bridge-files/toc_settings.json"
+    end
+    return "toc_settings.json"
+end
+
+local function saveUserSettings()
+    if not writefile then return end
+    ensureBossFilterDefaults()
+    state.autoNoclip = (state.noclipMode == "Always")
+    local payload = {
+        noclipMode = state.noclipMode,
+        qiPillChoice = state.qiPillChoice,
+        bodyPillChoice = state.bodyPillChoice,
+        endgameStatMode = state.endgameStatMode,
+        endgameQiStation = state.endgameQiStation,
+        endgameBodyStation = state.endgameBodyStation,
+        chestFilter = state.chestFilter,
+        chestCfgVer = state.chestCfgVer or 2,
+        bossHuntMode = state.bossHuntMode or "Selected",
+        bossFilter = state.bossFilter,
+        forgeRunePreset = state.forgeRunePreset or "Balanced",
+        combatWeaponKind = state.combatWeaponKind or "Sword",
+        ghostMarketBuyMode = state.ghostMarketBuyMode or "Essentials",
+        bisSetEnabled = state.bisSetEnabled,
+        replayDate = state.replayDate,
+        replayCounts = state.replayCounts,
+    }
+    for _, k in ipairs(SETTINGS_BOOL_KEYS) do
+        payload[k] = state[k] == true
+    end
+    local okE, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+    if okE and encoded then
+        pcall(writefile, getSettingsFilePath(), encoded)
+    end
+end
+
+local function loadUserSettings()
+    ensureBossFilterDefaults()
+    if not (isfile and readfile) then return end
+    local path = getSettingsFilePath()
+    if not pcall(isfile, path) or not isfile(path) then return end
+    local okR, raw = pcall(readfile, path)
+    if not okR or type(raw) ~= "string" or #raw < 2 then return end
+    local okD, dec = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not okD or type(dec) ~= "table" then return end
+    for _, k in ipairs(SETTINGS_BOOL_KEYS) do
+        if type(dec[k]) == "boolean" then
+            if k ~= "autoQuest" or getgenv().__TocStartPaused ~= true then
+                state[k] = dec[k]
+            end
+        end
+    end
+    local loadedChestVer = tonumber(dec.chestCfgVer) or 0
+    if loadedChestVer < 2 then
+        state.skipLowChestsAtEndgame = false
+        state.chestCfgVer = 2
+    else
+        state.chestCfgVer = loadedChestVer
+    end
+    if dec.bossHuntMode == "Selected" or dec.bossHuntMode == "Missing" then
+        state.bossHuntMode = dec.bossHuntMode
+    end
+    if dec.ghostMarketBuyMode == "All" or dec.ghostMarketBuyMode == "Essentials" or dec.ghostMarketBuyMode == "Safe" then
+        state.ghostMarketBuyMode = dec.ghostMarketBuyMode
+    else
+        state.ghostMarketBuyMode = (state.ghostMarketAllowDemonic == false) and "Safe" or "Essentials"
+    end
+    if type(dec.bossFilter) == "table" then
+        for _, def in ipairs(BOSS_DROP_DEFS) do
+            if type(dec.bossFilter[def.mob]) == "boolean" then
+                state.bossFilter[def.mob] = dec.bossFilter[def.mob]
+            end
+        end
+    end
+    if type(dec.bisSetEnabled) == "table" then
+        for _, sk in ipairs({"Combat", "Fortune", "Soul", "Qi", "Body"}) do
+            if type(dec.bisSetEnabled[sk]) == "boolean" then
+                state.bisSetEnabled[sk] = dec.bisSetEnabled[sk]
+            end
+        end
+    end
+    if dec.noclipMode == "Smart" or dec.noclipMode == "Always" or dec.noclipMode == "Off" then
+        state.noclipMode = dec.noclipMode
+    elseif type(dec.autoNoclip) == "boolean" then
+        state.noclipMode = dec.autoNoclip and "Always" or "Smart"
+    end
+    state.autoNoclip = (state.noclipMode == "Always")
+    if type(dec.qiPillChoice) == "string" then
+        local qPd = PILL_BY_ID[dec.qiPillChoice]
+        state.qiPillChoice = (dec.qiPillChoice == "Auto" or (qPd and (qPd.stat == "Qi" or qPd.stat == "Both"))) and dec.qiPillChoice or "Auto"
+    end
+    if type(dec.bodyPillChoice) == "string" then
+        local bPd = PILL_BY_ID[dec.bodyPillChoice]
+        state.bodyPillChoice = (dec.bodyPillChoice == "Auto" or (bPd and (bPd.stat == "Physique" or bPd.stat == "Both"))) and dec.bodyPillChoice or "Auto"
+    end
+    if dec.endgameStatMode == "Auto" or dec.endgameStatMode == "Qi" or dec.endgameStatMode == "Physique" then
+        state.endgameStatMode = dec.endgameStatMode
+    end
+    if type(dec.endgameQiStation) == "string" and dec.endgameQiStation ~= "" then
+        state.endgameQiStation = dec.endgameQiStation
+    end
+    if type(dec.endgameBodyStation) == "string" and dec.endgameBodyStation ~= "" then
+        state.endgameBodyStation = dec.endgameBodyStation
+    end
+    if type(dec.chestFilter) == "table" then
+        state.chestFilter = state.chestFilter or {}
+        for _, def in ipairs(CHEST_TIER_DEFS) do
+            if type(dec.chestFilter[def.key]) == "boolean" then
+                state.chestFilter[def.key] = dec.chestFilter[def.key]
+            end
+        end
+    end
+    if dec.forgeRunePreset == "Balanced" or dec.forgeRunePreset == "Cultivation" or dec.forgeRunePreset == "Combat" then
+        state.forgeRunePreset = dec.forgeRunePreset
+    end
+    if dec.combatWeaponKind == "Sword" or dec.combatWeaponKind == "Dagger" or dec.combatWeaponKind == "Spear" or dec.combatWeaponKind == "Greatsword" then
+        state.combatWeaponKind = dec.combatWeaponKind
+    end
+    if type(dec.replayDate) == "string" then state.replayDate = dec.replayDate end
+    if type(dec.replayCounts) == "table" then state.replayCounts = dec.replayCounts end
+    local todayStr = os.date("!%Y-%m-%d")
+    if state.replayDate ~= todayStr then
+        state.replayDate = todayStr
+        state.replayCounts = {}
+        state.replayCooldowns = {}
+    end
+    if loadedChestVer < 2 then
+        saveUserSettings()
+    end
 end
 
 local function getQuestById(qs, qid)
@@ -19262,6 +19330,8 @@ do
                 local rotN = hrpN.CFrame - hrpN.CFrame.Position
                 hrpN.CFrame = CFrame.new(pN.X, safeY, pN.Z) * rotN
                 hrpN.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(0, vel.Y), vel.Z)
+                local gDR = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                if gDR then pcall(gDR, "SOUL", "SOUL_RESCUE", { mode = "floor_rescue", fromY = math.floor(pN.Y), toY = safeY }) end
             end
         end
     end))
@@ -19866,6 +19936,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         hrp.CFrame = CFrame.new(popPos) * rotP
                         soulLastPos = popPos
                         soulStillAt = nowS
+                        local gDR2 = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                        if gDR2 then pcall(gDR2, "SOUL", "SOUL_RESCUE", { mode = "rock_hop", fromY = math.floor(hrp.Position.Y), toY = math.floor(popY) }) end
                         return trueDist
                     end
                     hum.WalkSpeed = math.max(hum.WalkSpeed, 46)
@@ -22497,6 +22569,11 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
     -- Phase 2: Endless Stage 5+ Dual-Task Soul Loop while body trains stat-matched x250M zone!
     local cycT0 = os.clock()
     local essStart = tonumber(lp:GetAttribute("SoulEssence")) or 0
+    local statObjDT = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild(activeSpot.statCap)
+    local statStartDT = statObjDT and tonumber(statObjDT.Value) or 0
+    local pathWins0 = activePathFocus and (tonumber(lp:GetAttribute("PathWins_" .. activePathFocus)) or 0) or 0
+    local pathIns0 = activePathFocus and (tonumber(lp:GetAttribute("PathInsight_" .. activePathFocus)) or 0) or 0
+    local pillRunTicks, pillTotTicks = 0, 0
     local kills, echoes, mobBursts = 0, 0, 0
     local exitReason = "done"
     local bodyPos = findMySoulBodyPos() or activeSpot.pos
@@ -22748,6 +22825,15 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             lastPillMaint = os.clock()
             pcall(ensurePillBuff, activeSpot.statCap, false)
             pcall(syncAutoPausePills, false)
+            pillTotTicks += 1
+            local abDT = lp:FindFirstChild("ActiveBuffs")
+            if abDT then
+                for _, b in ipairs(abDT:GetChildren()) do
+                    if (tonumber(b:GetAttribute("RemainingTime")) or 0) > 0 and b:GetAttribute("Paused") ~= true and pillMatchesStat(b, activeSpot.statCap) then
+                        pillRunTicks += 1; break
+                    end
+                end
+            end
             if allInOne and state.autoPathLaw then
                 pcall(autoUpgradePathsAndLaws, false)
             end
@@ -22984,13 +23070,25 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
             status = "Physique unprojected in " .. tostring(cycSec) .. "s; latching fallback to Qi @ Naihe Bridge (x250M)",
         })
     end
+    local statEndDT = statObjDT and tonumber(statObjDT.Value) or statStartDT
+    local statDeltaDT = math.max(0, statEndDT - statStartDT)
+    local pWinsDelta = activePathFocus and math.max(0, (tonumber(lp:GetAttribute("PathWins_" .. activePathFocus)) or pathWins0) - pathWins0) or 0
+    local pInsDelta = activePathFocus and math.max(0, (tonumber(lp:GetAttribute("PathInsight_" .. activePathFocus)) or pathIns0) - pathIns0) or 0
+    local pillOkDT = (pillTotTicks == 0) or (pillRunTicks > 0)
     logEv("SOUL_DAY_PROJ_END", {
         sec = cycSec,
         kills = kills,
         echoes = echoes,
+        mobBursts = mobBursts,
         essDelta = math.max(0, essEnd - essStart),
+        stat = activeSpot and activeSpot.statCap or "",
+        statDelta = statDeltaDT,
+        path = activePathFocus or "",
+        pathWins = pWinsDelta,
+        pathIns = pInsDelta,
+        pillOk = pillOkDT,
         reason = tostring(exitReason),
-        status = string.format("Ended (%s): %d kills, %d echoes, +%d Ess", tostring(exitReason), kills, echoes, math.max(0, essEnd - essStart)),
+        status = string.format("Ended (%s): %d kills, %d echoes, +%d Ess | %s +%dW/+%dI", tostring(exitReason), kills, echoes, math.max(0, essEnd - essStart), activePathFocus or "Free", pWinsDelta, pInsDelta),
     })
     return true
 end
