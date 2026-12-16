@@ -798,5 +798,10 @@ gEnv.runFallenRiftCycle=runFallenRiftCycle
 gEnv.runSoulCultivationCycle=runSoulCultivationCycle
 end
 end
-E.findMySoulBodyPos,E.getNextSoulUpgradeBuy,E.hasActiveSoulGaze,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence,E.returnSoulToBody=findMySoulBodyPos,getNextSoulUpgradeBuy,hasActiveSoulGaze,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,needsMoreSoulEssence,returnSoulToBody
-E.runFallenRiftCycle,E.runSoulCultivationCycle,E.trySoulShortSnap=runFallenRiftCycle,runSoulCultivationCycle,trySoulShortSnap
+local function fmtMult(m)m=tonumber(m)or 1
+if m>=1000000 then
+return(string.format("%.1fM",m/1000000):gsub("%.0M$","M"))elseif m>=1000 then
+return(string.format("%.1fK",m/1000):gsub("%.0K$","K"))end
+return tostring(m)end
+E.findMySoulBodyPos,E.fmtMult,E.getNextSoulUpgradeBuy,E.hasActiveSoulGaze,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.needsMoreSoulEssence=findMySoulBodyPos,fmtMult,getNextSoulUpgradeBuy,hasActiveSoulGaze,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,needsMoreSoulEssence
+E.returnSoulToBody,E.runFallenRiftCycle,E.runSoulCultivationCycle,E.trySoulShortSnap=returnSoulToBody,runFallenRiftCycle,runSoulCultivationCycle,trySoulShortSnap

@@ -1,12 +1,12 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,R,SAFEZONE_SHRINE_POS,SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline=E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.R,E.SAFEZONE_SHRINE_POS,E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline
 local autoOptimizeRoots,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget=E.autoOptimizeRoots,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget
-local collectMapChests,collectReadyBosses,combatResourcesReady,diagLog,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots=E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.diagLog,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots
-local fireSwordManifestVolley,getBreakthroughInfoCached,getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,getReplayCount,getSectGateVeils,hasReadyMapChest=E.fireSwordManifestVolley,E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.getReplayCount,E.getSectGateVeils,E.hasReadyMapChest
-local isBossMob,isBossReplayReady,isBossSelected,isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough=E.isBossMob,E.isBossReplayReady,E.isBossSelected,E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough
-local isInWaterForDash,isSectBasePos,isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,refreshSkillMeta,resolvePath=E.isInWaterForDash,E.isSectBasePos,E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.refreshSkillMeta,E.resolvePath
-local safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs,syncReplayDay=E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.syncReplayDay
-local toVec3,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryShrineFastTravel,trySmartRespawnReturn=E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryShrineFastTravel,E.trySmartRespawnReturn
+local collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots,fireSwordManifestVolley=E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots,E.fireSwordManifestVolley
+local getBreakthroughInfoCached,getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,getSectGateVeils,hasReadyMapChest,isBossMob,isBossSelected=E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.getSectGateVeils,E.hasReadyMapChest,E.isBossMob,E.isBossSelected
+local isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isSectBasePos,isYellowSpringsPos=E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isSectBasePos,E.isYellowSpringsPos
+local leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,refreshSkillMeta,resolvePath,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim=E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.refreshSkillMeta,E.resolvePath,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim
+local setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs,toVec3,touchLoopBeat,trainAtStation,travelTo=E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo
+local tryBreakthrough,tryShrineFastTravel,trySmartRespawnReturn=E.tryBreakthrough,E.tryShrineFastTravel,E.trySmartRespawnReturn
 local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end
 if isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position)then return false end local now=os.clock()
@@ -433,7 +433,12 @@ stopCombatBuffs()return false
 end
 state.statusText="Fighting "..(mob:GetAttribute("MobDisplayName")or mob.Name)autoEquipBestTitle("Combat",classifyTitleTarget(mob,bossFight))local mPosInit=getMobPos(mob)if mPosInit and mHum then
 state.activeFightMob=mob local extOk,extSize=pcall(function()return mob:GetExtentsSize()end)
- local mobRad=extOk and extSize and math.clamp(math.max(extSize.X,extSize.Z)*0.42,2.5,8.5)or 3.5 local meleeDist=mobRad+(bossFight and 3.6 or(pathFocus=="Dagger"and 1.8 or 2.5))local canHoverFlight=state.autoFlight and not wantCave and(getFlightSkillId(false)=="Flight")local mobIdStr=tostring(mob:GetAttribute("MobId")or "")local hasSwordManifestKit=(lp:GetAttribute("Awakened_FloatingSword")==true)or(lp:GetAttribute("SwordManifest")==true)
+ local hrpMaxXZ=(mHrp and mHrp.Parent)and math.max(mHrp.Size.X,mHrp.Size.Z)or 0 local mobRad
+if hrpMaxXZ>0 and hrpMaxXZ<=3.5 then
+mobRad=math.clamp(hrpMaxXZ*0.85,1.6,2.4)else
+mobRad=extOk and extSize and math.clamp(math.max(extSize.X,extSize.Z)*0.42,2.5,8.5)or 3.5
+end local wepKindNow=tostring(lp:GetAttribute("WeaponKind")or "")local isShortWep=(pathFocus=="Dagger"or pathFocus=="Fist"or wepKindNow=="Dagger"or wepKindNow=="")local wepGap=isShortWep and 1.9
+or((wepKindNow=="Spear"or pathFocus=="Spear")and(bossFight and 3.4 or 2.6)or(bossFight and 2.8 or 2.3))local meleeDist=mobRad+wepGap local canHoverFlight=state.autoFlight and not wantCave and(getFlightSkillId(false)=="Flight")local mobIdStr=tostring(mob:GetAttribute("MobId")or "")local hasSwordManifestKit=(lp:GetAttribute("Awakened_FloatingSword")==true)or(lp:GetAttribute("SwordManifest")==true)
 or(state.skillMeta and state.skillMeta.owned and state.skillMeta.owned.FloatingSword==true)local isAerialKiteTarget=(obj.aerialKite==true)or(mobIdStr=="FallenImmortalAscendant"or mobIdStr=="AscendantBoundHeart"or mobIdStr=="FallenImmortalGeneral"or mobIdStr=="HeartDemon")local aerialKite=canHoverFlight and(pathFocus==nil)and hasSwordManifestKit and isAerialKiteTarget local attemptBaseHp,attemptMultiplier=baseCombatHealth(readyHum)
  local initEx=getCombatGroundExclude(getChar(),mob)local mobIsDragon=mob:GetAttribute("MobCombatStyle")=="Dragon"or mobIdStr=="AzureDragon"local initAir=mobIsDragon or aerialKite or(mHrp~=nil and isMobAirborne(mHrp,initEx,mob))local keepFlyInit=initAir and canHoverFlight local approachPos
 if mobIsDragon then
@@ -485,7 +490,7 @@ end local postChar,_,postHrp=getChar()local postAir=mobIsDragon or aerialKite or
 ensureFlight(false)elseif postAir and canHoverFlight and not isFlyingNow()and postHrp then
 ensureFlight(true)end
 ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local mobFightT0=os.clock()local mobSw0=state.swingId or 0 local mobHit0=state._meleeHitCount or 0
- local atkSt={lastAttack=state._meleeLastAttack or 0,lastLauncher=state._meleeLastLauncher or 0,lastHeavy=state._meleeLastHeavy or 0,lastSkill=0,mobT0=mobFightT0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")
+ local atkSt={lastAttack=state._meleeLastAttack or 0,lastLauncher=state._meleeLastLauncher or 0,lastHeavy=state._meleeLastHeavy or 0,lastSkill=0,mobT0=mobFightT0,lastHitCnt=mobHit0,lastHitSw=mobSw0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")
 and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{
 {id="RiftSlash",cd=10.2,range=260},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 20.5 or 8.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)
  local posture=tonumber(lp:GetAttribute("Posture"))or 0 local wantBell=humNow.Health<humNow.MaxHealth*frac or(forcePosture and posture>=forcePosture)if state.autoBlockParry and state.ownedGoldenBell and wantBell
@@ -650,7 +655,14 @@ end
 elseif lp:GetAttribute("IsFlightBoosting")~=true then
 if distToMob3D<=meleeDist+14 and vertGap<=16 then
 engaged=true
-stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,COMBAT_SKILLS,atkSt,bossFight,pathFocus)elseif distToMob3D<=95 and not bossBlocking then
+stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,COMBAT_SKILLS,atkSt,bossFight,pathFocus)local curHitsM=state._meleeHitCount or 0 local curSwM=state.swingId or 0
+if curHitsM>(atkSt.lastHitCnt or 0)then
+atkSt.lastHitCnt=curHitsM
+atkSt.lastHitSw=curSwM
+elseif curSwM-(atkSt.lastHitSw or 0)>=3 and meleeDist>mobRad+1.0 then
+meleeDist=math.max(mobRad+1.0,meleeDist-0.8)atkSt.lastHitSw=curSwM
+end
+elseif distToMob3D<=95 and not bossBlocking then
 fireSwordManifestVolley(now,mHrp,atkSt)tryRangedPoke(hrp,mHrp,now,0.45,true,not bossFight)end
 end
 end
@@ -706,7 +718,14 @@ engaged=true
 hrp.AssemblyLinearVelocity=Vector3.zero local snapPos=distToPos>1.8 and pos or hrp.Position local lookVec=Vector3.new(mHrp.Position.X-snapPos.X,0,mHrp.Position.Z-snapPos.Z)if lookVec.Magnitude>0.15 then
 hrp.CFrame=CFrame.lookAt(snapPos,Vector3.new(mHrp.Position.X,snapPos.Y,mHrp.Position.Z))else
 hrp.CFrame=CFrame.new(snapPos)end
-stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,COMBAT_SKILLS,atkSt,bossFight,pathFocus)end
+stepCombatMeleeAndSkills(now,mHrp,bossBlocking,bossStaggered,COMBAT_SKILLS,atkSt,bossFight,pathFocus)local curHitsM=state._meleeHitCount or 0 local curSwM=state.swingId or 0
+if curHitsM>(atkSt.lastHitCnt or 0)then
+atkSt.lastHitCnt=curHitsM
+atkSt.lastHitSw=curSwM
+elseif curSwM-(atkSt.lastHitSw or 0)>=3 and meleeDist>mobRad+1.0 then
+meleeDist=math.max(mobRad+1.0,meleeDist-0.8)atkSt.lastHitSw=curSwM
+end
+end
 end
 task.wait(lastLoopAirHover and 0.03 or 0.05)end
 setCombatBlock(false)state.activeFightMob=nil
@@ -728,105 +747,4 @@ end
 end
 stopCombatBuffs()if not state.evadingDanger and isFlyingNow()then ensureFlight(false)end
 end
-local function runSingleBossReplay(bossKey,ignoreMaster)if not isBossReplayReady(bossKey,ignoreMaster)then return false end local gEnv=getgenv and getgenv().__TocEnv
- local fightFn=gEnv and gEnv.fightMobs
-if not fightFn then return false end
-syncReplayDay()local rpT0=os.clock()local function logReplay(okR,reasonR)diagLog("COMBAT","BOSS_REPLAY_END",{boss=tostring(bossKey),ok=okR==true,sec=math.floor((os.clock()-rpT0)*10)/10,count=getReplayCount(bossKey),reason=reasonR or(okR and "ok"or "failed"),})end
-if bossKey=="Yanluo"then
-leaveStation()state.statusText=string.format("Boss Replay: Yanluo (%d/3)",getReplayCount("Yanluo")+1)if not ensureCaveState(true)then
-state.replayCooldowns.Yanluo=os.clock()+30
-logReplay(false,"cave_fail")return false
-end
-if not travelTo(Vector3.new(-24465,517,56))then
-state.replayCooldowns.Yanluo=os.clock()+30
-logReplay(false,"travel_fail")return false
-end local w1=workspace:FindFirstChild("World1")local yanNpc=w1 and w1:FindFirstChild("NPCs")and w1.NPCs:FindFirstChild("Abyssal Bone Patriarch, Yanluo")local yPrompt=yanNpc and yanNpc:FindFirstChild("YanluoJudgmentPrompt",true)if not yPrompt or not yPrompt.Enabled then
-state.replayCooldowns.Yanluo=os.clock()+45
-logReplay(false,"no_prompt")return false
-end
-triggerPrompt(yPrompt)local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
-touchLoopBeat()if lp:GetAttribute("InYanluoArena")~=nil then break end
-task.wait(0.2)end
-if lp:GetAttribute("InYanluoArena")==nil then
-state.replayCooldowns.Yanluo=os.clock()+45
-logReplay(false,"enter_timeout")return false
-end local am=w1 and w1:FindFirstChild("MobSpawns")and w1.MobSpawns:FindFirstChild("ActiveMobs")local wtMob=os.clock()local bossMob=nil
-while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtMob<20 do
-touchLoopBeat()if am then
-for _,m in ipairs(am:GetChildren())do
-if m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)then local mh=m:FindFirstChildOfClass("Humanoid")if mh and mh.Health>0 then
-bossMob=m
-break
-end
-end
-end
-end
-if bossMob then break end
-task.wait(0.25)end local killed=false local fightEnd=os.clock()+140
-if bossMob then
-fightFn({mob="YanluoJudgment",inCave=true,ignoreGuardDanger=true,matchFn=function(m)return m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)end,text="Boss Replay: Yanluo Judgment",},function()if not state.running or lp:GetAttribute("InYanluoArena")==nil or os.clock()>=fightEnd then
-return true
-end
-if not bossMob.Parent then
-killed=true
-return true
-end local mh=bossMob:FindFirstChildOfClass("Humanoid")if mh and mh.Health<=0 then
-killed=true
-return true
-end
-return false
-end,nil)end local wtExit=os.clock()while state.running and lp:GetAttribute("InYanluoArena")~=nil and os.clock()-wtExit<14 do
-touchLoopBeat()task.wait(0.25)end
-if killed or lp:GetAttribute("InYanluoArena")==nil then
-state.replayCounts.Yanluo=getReplayCount("Yanluo")+1
-state.replayCooldowns.Yanluo=os.clock()+6
-logReplay(true,"ok")return true
-end
-state.replayCooldowns.Yanluo=os.clock()+30
-logReplay(false,"fight_timeout")return false
-elseif bossKey=="HeartDemon"then
-leaveStation()state.statusText=string.format("Boss Replay: Tribulation Demon (%d/3)",getReplayCount("HeartDemon")+1)if isInCaveNow()and not ensureCaveState(false)then
-state.replayCooldowns.HeartDemon=os.clock()+30
-logReplay(false,"cave_exit_fail")return false
-end local w1=workspace:FindFirstChild("World1")local tNpcs=w1 and w1:FindFirstChild("TribulationNPCs")local npc=tNpcs and(tNpcs:FindFirstChild("MahayanaElder")or tNpcs:GetChildren()[1])local nPos=npc and(npc:IsA("Model")and npc:GetPivot().Position or(npc:IsA("BasePart")and npc.Position))if not npc or not nPos then
-state.replayCooldowns.HeartDemon=os.clock()+60
-logReplay(false,"no_npc")return false
-end
-if not travelTo(nPos+Vector3.new(0,2,0))then
-state.replayCooldowns.HeartDemon=os.clock()+30
-logReplay(false,"travel_fail")return false
-end local tribId=npc:GetAttribute("TribulationId")or "Mahayana"local gotDlg,canDemon=false,true local dlgEv=R.ShowTribulationDialogue local dlgConn=dlgEv and dlgEv.OnClientEvent:Connect(function(payload)if type(payload)=="table"then
-gotDlg=true
-if type(payload.tribulationId)=="string"then tribId=payload.tribulationId end
-if payload.canFaceDemon~=nil then canDemon=(payload.canFaceDemon==true)end
-end
-end)local pr=npc:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then
-triggerPrompt(pr)local wtD=os.clock()while not gotDlg and os.clock()-wtD<1.5 do task.wait(0.05)end
-end
-if dlgConn then dlgConn:Disconnect()end
-if gotDlg and not canDemon then
-state.replayCooldowns.HeartDemon=os.clock()+90
-logReplay(false,"cannot_face")return false
-end local fhd=R.FaceHeartDemon
-if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
-pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
-touchLoopBeat()if lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then break end
-task.wait(0.2)end
-if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then
-state.replayCooldowns.HeartDemon=os.clock()+45
-logReplay(false,"enter_timeout")return false
-end local wtDone=os.clock()while state.running and(lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough())and os.clock()-wtDone<150 do
-touchLoopBeat()task.wait(0.3)end
-state.replayCounts.HeartDemon=getReplayCount("HeartDemon")+1
-state.replayCooldowns.HeartDemon=os.clock()+6
-logReplay(true,"ok")return true
-end
-return false
-end
-local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if isBossReplayReady("Yanluo",ignoreMaster)then
-return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
-return runSingleBossReplay("HeartDemon",ignoreMaster)end
-return false
-end
-E.evadeLethalBossIfNeeded,E.fightMobs,E.huntOpBossDrops,E.recoverForBoss,E.runBossReplays,E.stepCombatAirSteer=evadeLethalBossIfNeeded,fightMobs,huntOpBossDrops,recoverForBoss,runBossReplays,stepCombatAirSteer
+E.evadeLethalBossIfNeeded,E.fightMobs,E.huntOpBossDrops,E.recoverForBoss,E.stepCombatAirSteer=evadeLethalBossIfNeeded,fightMobs,huntOpBossDrops,recoverForBoss,stepCombatAirSteer
