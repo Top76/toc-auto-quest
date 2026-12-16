@@ -26,7 +26,7 @@ markers = [
     "\nlocal function isObjComplete(",
     "\nlocal function runForgeUpgradeCycle(",
     "\nlocal function leaveFallenRiftNow(",
-    "\nlocal function runSingleBossReplay(",
+    "\nlocal function fmtMult(",
     "\nlocal function runSoulBreakthroughStep(",
 ]
 idx = [src.find(m) for m in markers]
