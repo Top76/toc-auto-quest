@@ -5151,11 +5151,20 @@ local function tryVoidTearFastTravel(dest, stopCond)
     local jumped = false
     local oscStep = 0
     local lastFlatD = 999
-    while state.running and state.autoQuest and os.clock() - t0 < 3.8 do
+    while state.running and state.autoQuest do
+        local elV = os.clock() - t0
+        local maxV = ((portalPos ~= nil and lastFlatD <= 6.5) or not ProximityPromptService.Enabled) and 5.4 or 3.8
+        if elV >= maxV then break end
         if stopCond and stopCond() then break end
         touchLoopBeat()
         local _, hmN, hrpN = getChar()
-        if not hrpN or not hmN then break end
+        if not hrpN or not hmN then
+            if not ProximityPromptService.Enabled and elV < 5.4 then
+                task.wait(0.08)
+                continue
+            end
+            break
+        end
         if (hrpN.Position - startPos).Magnitude >= 200 or (destInYS and isYellowSpringsPos(hrpN.Position)) then
             jumped = true
             break
@@ -5423,33 +5432,34 @@ local function tryShrineFastTravel(dest, stopCond)
     local invokeT0 = os.clock()
     state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
     local okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
-    -- If server rejects with HURT_LOCK ("fighting"), wait briefly right at the Shrine and retry (especially for cross-realm YellowSprings where cave fallback takes ~40s!)
-    local maxRetry = (crossRealm or wantCombo == toShrine.id) and 2 or 1
+    -- If server rejects with HURT_LOCK ("fighting"), wait up to 7s right at the Shrine for combat tag to clear (if no lethal boss <80m) and retry once!
     local retryN = 0
-    while (not okTravel) and retryN < maxRetry and type(msg) == "string" and msg:lower():find("fighting", 1, true) do
-        retryN += 1
-        local waitSecR = (retryN == 1) and 2.4 or 3.1
-        local rwEnd = os.clock() + waitSecR
+    if (not okTravel) and type(msg) == "string" and msg:lower():find("fighting", 1, true) then
+        retryN = 1
+        local rwStart = os.clock()
+        local rwEnd = rwStart + 7.0
+        local abortedFight = false
         while state.running and state.autoQuest and os.clock() < rwEnd do
-            if (stopCond and stopCond()) or isInTrialOrBreakthrough() or lp:GetAttribute("DangerKind") ~= nil or lp:GetAttribute("InCombat") == true then
-                closeShrinePanel()
-                state.statusText = prevStatus
-                diagLog("MOVE", "WARP_MISS", {
-                    warp = "Shrine", fromId = tostring(fromShrine.id), toId = tostring(toShrine.id),
-                    sec = math.floor((os.clock() - warpT0) * 100) / 100,
-                    walkSec = math.floor(walkSec * 100) / 100,
-                    waitSec = math.floor(waitSec * 100) / 100,
-                    retries = retryN, msg = tostring(msg):sub(1, 80),
-                })
-                return false
+            if (stopCond and stopCond()) or isInTrialOrBreakthrough() then abortedFight = true; break end
+            local _, hmW, hrpW = getChar()
+            if not hmW or not hrpW or hmW.Health < hmW.MaxHealth * 0.85 then abortedFight = true; break end
+            local nearSup = false
+            for _, dg in ipairs(getDangerMobs(nil)) do
+                if dg.rank == "SuperBoss" and (dg.pos - hrpW.Position).Magnitude <= 80 then nearSup = true; break end
+            end
+            if nearSup then abortedFight = true; break end
+            local elW = os.clock() - rwStart
+            if elW >= 2.2 and lp:GetAttribute("InCombat") ~= true and lp:GetAttribute("DangerKind") == nil then
+                break
             end
             touchLoopBeat()
-            state.statusText = string.format("Fast Travel retry %d in %.1fs -> %s", retryN, math.max(0.1, rwEnd - os.clock()), tostring(toShrine.id))
-            task.wait(0.06)
+            state.statusText = string.format("Fast Travel combat-clear in %.1fs -> %s", math.max(0.1, rwEnd - os.clock()), tostring(toShrine.id))
+            task.wait(0.10)
         end
-        if (stopCond and stopCond()) or not state.running or not state.autoQuest then break end
-        state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
-        okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
+        if not abortedFight and not (stopCond and stopCond()) and state.running and state.autoQuest then
+            state.statusText = "Fast Travel -> " .. tostring(toShrine.id)
+            okTravel, msg = invokeShrineActionAt(fromShrine.id, fromShrine.pos, fromShrine.prompt, "Travel", toShrine.id, stopCond)
+        end
     end
     local invokeSec = os.clock() - invokeT0
     if okTravel then
@@ -14648,7 +14658,7 @@ local function fightMobs(obj, stopCond, questId)
         {id = "PineFellingFist", cd = 6.2},
         {id = "DragonVeinRush", cd = 5.2},
         {id = "QiBallBarrage", cd = 8.2},
-        {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 12.45 or 8.2},
+        {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 14.6 or 8.2},
     }
     if pathFocus == "Fist" then
         COMBAT_SKILLS = {
@@ -14862,7 +14872,7 @@ local function fightMobs(obj, stopCond, questId)
                             or {
                                 {id = "RiftSlash", cd = 10.2, range = 260},
                                 {id = "HeavenlyThunder", cd = 5.0, range = 108},
-                                {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 12.45 or 8.2, range = 98},
+                                {id = "QiBlast", cd = lp:GetAttribute("Awakened_QiBlast") == true and 14.6 or 8.2, range = 98},
                                 {id = "BonePatriarchPalm", cd = 16.2, range = 88},
                                 {id = "AzureSword", cd = 9.2, range = 70},
                                 {id = "RedPlumSnow", cd = 9.2, range = 70},
@@ -19835,8 +19845,8 @@ local function runSoulCultivationCycle(allowWhenPaused)
                         })
                     end
                 end
-                -- Hard anti-softlock: if wedged on an overhang or ankle-height root (e.g. Rock_04 / NurbsPath) for >= 3.2s, hop cleanly out!
-                if stuckSec >= 3.2 then
+                -- Hard anti-softlock: if wedged on an overhang or ankle-height root (e.g. Rock_04 / Rock_N_11) for >= 2.4s, hop cleanly out!
+                if stuckSec >= 2.4 then
                     setCombatAirAim(nil)
                     if isFlyingNow() then pcall(ensureFlight, false); state._soulDismountAt = nowS end
                     soulEscCycle += 1
