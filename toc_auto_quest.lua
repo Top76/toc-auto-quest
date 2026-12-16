@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="f229b73"end
+if getgenv then getgenv().__TocBuildVer="f1220c3"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -145,7 +145,20 @@ state._skillCdUntil=state._skillCdUntil or{}state._skillCdUntil[sk]=math.max(sta
 state._flightCdUntil=math.max(state._flightCdUntil or 0,untilT)end
 end))end
 local skillResEv=Remotes:FindFirstChild("SkillResult")if skillResEv and skillResEv:IsA("RemoteEvent")then
-table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg)if not state.running or type(sk)~="string"then return end
+table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg,extra)if not state.running or type(sk)~="string"then return end
+if sk=="QiBlast"then
+if ok==true and type(extra)=="table"and extra.prepared==true then local pend=state._qiBlastPending
+if pend and(os.clock()-(pend.at or 0))<=1.5 then
+state._qiBlastPending=nil
+state.lastSkillUse["QiBlast"]=os.clock()local _,_,rNow=getChar()local pNow=pend.payload
+if rNow and pend.tPos then local dv=pend.tPos-rNow.Position
+pNow={aimOrigin=rNow.Position,aimDirection=dv.Magnitude>0.1 and dv.Unit or pend.dir,targetPosition=pend.tPos,targetInstance=pend.targetInst}end
+pcall(function()R.RequestSkill:FireServer("QiBlast","QuickRelease",pNow)end)end
+return
+elseif ok==false then
+state._qiBlastPending=nil
+end
+end
 if ok==false and type(msg)=="string"then local gDR=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillReject
 if gDR then pcall(gDR,sk,msg)end local lm=msg:lower()if lm:find("cooldown",1,true)then local nowR=os.clock()state.lastSkillUse[sk]=math.max(state.lastSkillUse[sk]or 0,nowR)state._skillCdUntil=state._skillCdUntil or{}local extraCd=(sk=="FloatingSword"and 10.2)or(sk=="QiBlast"and 15.0)or 1.8
 state._skillCdUntil[sk]=math.max(state._skillCdUntil[sk]or 0,nowR+extraCd)if sk=="Flight"or sk=="SwordFlight"then

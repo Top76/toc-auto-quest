@@ -4,12 +4,12 @@ local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimiz
 local autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,createGui,diagLog,diagSafeStr=E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.createGui,E.diagLog,E.diagSafeStr
 local ensureCaveState,ensureFlight,ensurePillBuff,ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos=E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos
 local getBreakthroughInfoCached,getChar,getNextSoulUpgradeBuy,getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasReadyMapChest=E.getBreakthroughInfoCached,E.getChar,E.getNextSoulUpgradeBuy,E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasReadyMapChest
-local hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isBossReplayReady,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow=E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isBossReplayReady,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow
-local isInTrialOrBreakthrough,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,needsMoreSoulEssence=E.isInTrialOrBreakthrough,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsMoreSoulEssence
-local pickFastestStatToFarm,pillMatchesStat,processQuest,recoverForBoss,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runFallenRiftCycle=E.pickFastestStatToFarm,E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runFallenRiftCycle
-local runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSingleBossReplay,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse=E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSingleBossReplay,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse
-local setCombatAirAim,shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough=E.setCombatAirAim,E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough
-local tryClaimHeavensBlessing,trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.tryClaimHeavensBlessing,E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
+local hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough=E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough
+local isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,needsMoreSoulEssence,pickFastestStatToFarm=E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsMoreSoulEssence,E.pickFastestStatToFarm
+local pillMatchesStat,processQuest,recoverForBoss,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runBossReplays,runFallenRiftCycle=E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runBossReplays,E.runFallenRiftCycle
+local runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim=E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim
+local shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing=E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing
+local trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
 local function runSoulBreakthroughStep(soulStage,cap,allowWhenPaused)local didStep=false local ess=tonumber(lp:GetAttribute("SoulEssence"))or 0
 if soulStage>=6 then
 for _ =1,8 do
@@ -107,13 +107,6 @@ for _,c in ipairs(state.conns)do
 pcall(function()c:Disconnect()end)end
 pcall(function()RunService:UnbindFromRenderStep("TocFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocTrialFlightSteer")end)pcall(function()RunService:UnbindFromRenderStep("TocCombatFlightSteer")end)pcall(clearFlightAttrs)pcall(function()ensureFlight(false)end)pcall(leaveStation)if gui and gui.Parent then gui:Destroy()end
 end
-local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
-if isBossReplayReady("Yanluo",ignoreMaster)then
-return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
-return runSingleBossReplay("HeartDemon",ignoreMaster)end
-return false
-end
-do local gE=getgenv and getgenv().__TocEnv;if gE then gE.runBossReplays=runBossReplays end end
 local function runDaytimeSoulProjBossCycle(isAllInOne)local gEnv=getgenv and getgenv().__TocEnv or{}local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
 if soulStage<5 or not R.SoulRequest or not R.SoulCultRequest then return false end
 if lp:GetAttribute("InFallenRift")==true or isInTrialOrBreakthrough()then return false end local getClk=gEnv.getSoulClockHour
@@ -365,13 +358,15 @@ if not needS then
 return true,"ess_capped"end
 end
 return false,nil
-end local function findNearestReachableEcho(curPos)if type(state._soulEchoMap)~="table"or not curPos then return nil end local nowE=os.clock()
- local curInYS=isYellowSpringsPos(curPos)local bestEc,bestD=nil,math.huge
+end local function echoMiniSpotKey(pos)return math.floor(pos.X/12)..":"..math.floor(pos.Z/12)end local function findNearestReachableEcho(curPos)if type(state._soulEchoMap)~="table"or not curPos then return nil end local nowE=os.clock()
+ local curInYS=isYellowSpringsPos(curPos)local miniCdMap=state._soulMiniEchoSpotCd local bestEc,bestD=nil,math.huge
 for eid,ec in pairs(state._soulEchoMap)do
 if not ec or(ec.exp and ec.exp<=nowE)or typeof(ec.pos)~="Vector3"then
 state._soulEchoMap[eid]=nil
-elseif isYellowSpringsPos(ec.pos)==curInYS and isCavePos(ec.pos)==isCavePos(curPos)then local dE=(curPos-ec.pos).Magnitude
+elseif isYellowSpringsPos(ec.pos)==curInYS and isCavePos(ec.pos)==isCavePos(curPos)then local spotKey=(ec.kind=="MiniBoss")and echoMiniSpotKey(ec.pos)or nil local onSpotCd=spotKey and miniCdMap and(miniCdMap[spotKey]or 0)>nowE
+if not onSpotCd then local dE=(curPos-ec.pos).Magnitude
 if dE<bestD then bestD=dE;bestEc=ec end
+end
 end
 end
 return bestEc,bestD
@@ -379,7 +374,7 @@ end local function claimLiveEchoesNow(maxSec)local deadline=os.clock()+(maxSec o
 while os.clock()<deadline do
 touchLoopBeat()local ex,exR=shouldExitDayCycle()if ex then exitReason=exR;return claimedAny,true end local _,hm,hrp=getChar()if not hm or not hrp then break end
 bodyPos=findMySoulBodyPos()or bodyPos local ec,dE=findNearestReachableEcho(hrp.Position)if not ec then break end
-state.statusText=string.format("Soul-Proj Day: Claiming Boss Echo (%dm)...",math.floor(dE or 0))local snapped=trySoulShortSnap(ec.pos,bodyPos,false,60)_,hm,hrp=getChar()if not hrp then break end local dNow=(hrp.Position-ec.pos).Magnitude local needClose=(ec._tries or 0)>=1 and(dNow>7.5 or math.abs(hrp.Position.Y-ec.pos.Y)>4.5)if(not snapped and dNow>9.5)or needClose then local tgtP=avoidBodyDetour(hrp.Position,ec.pos)
+state.statusText=string.format("Soul-Proj Day: Claiming Boss Echo (%dm)...",math.floor(dE or 0))local snapped=trySoulShortSnap(ec.pos,bodyPos,false,60)_,hm,hrp=getChar()if not hrp then break end local dNow=(hrp.Position-ec.pos).Magnitude local needClose=(ec._tries or 0)>=1 and(dNow>7.5 or math.abs(hrp.Position.Y-ec.pos.Y)>4.5)if(not snapped and dNow>9.0)or needClose then local tgtP=avoidBodyDetour(hrp.Position,ec.pos)
 if state.autoFlight and(dNow>16 or math.abs(tgtP.Y-hrp.Position.Y)>4)then
 if not isFlyingNow()then pcall(ensureFlight,true)end
 if isFlyingNow()then local yOff=needClose and 0.5 or 2 local toE=(tgtP+Vector3.new(0,yOff,0))-hrp.Position
@@ -388,15 +383,22 @@ hm.WalkSpeed=math.max(hm.WalkSpeed,46)hm:MoveTo(tgtP)end
 else
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
 hm.WalkSpeed=math.max(hm.WalkSpeed,46)hm:MoveTo(tgtP)end
-elseif dNow<=10.5 and os.clock()-lastEchoInvoke>=1.12 then
+elseif dNow<=9.2 and os.clock()-lastEchoInvoke>=1.12 then
 setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
-lastEchoInvoke=os.clock()local e0=tonumber(lp:GetAttribute("SoulEssence"))or 0 local eOk,eRes=safeInvoke(R.SoulCultRequest,4.0,"Echo",ec.id)ec._tries=(ec._tries or 0)+1 local okClaim=eOk and(eRes==true or(type(eRes)=="table"and eRes.ok~=false))if okClaim or ec._tries>=3 then
+lastEchoInvoke=os.clock()local e0=tonumber(lp:GetAttribute("SoulEssence"))or 0 local eOk,eRes,eMsg=safeInvoke(R.SoulCultRequest,4.0,"Echo",ec.id)ec._tries=(ec._tries or 0)+1 local okClaim=eOk and(eRes==true or(type(eRes)=="table"and eRes.ok~=false))local rejMsg=(not okClaim)and((type(eRes)=="table"and tostring(eRes.message or eRes.reason or ""))or tostring(eMsg or ""))or ""local rejLo=rejMsg:lower()
+ local isCdRej=(not okClaim)and(rejLo:find("cool",1,true)or rejLo:find("wait",1,true)or rejLo:find("soon",1,true)or(ec.kind=="MiniBoss"and dNow<=8.5 and ec._tries>=1))if okClaim or isCdRej or ec._tries>=3 then local nowCl=os.clock()if okClaim and ec.kind=="MiniBoss"then
+state._soulMiniEchoSpotCd=state._soulMiniEchoSpotCd or{}state._soulMiniEchoSpotCd[echoMiniSpotKey(ec.pos)]=nowCl+182
+elseif isCdRej and ec.kind=="MiniBoss"then
+state._soulMiniEchoSpotCd=state._soulMiniEchoSpotCd or{}state._soulMiniEchoSpotCd[echoMiniSpotKey(ec.pos)]=math.max(state._soulMiniEchoSpotCd[echoMiniSpotKey(ec.pos)]or 0,nowCl+45)ec._tries=0
+end
+if okClaim or not isCdRej then
 state._soulEchoMap[ec.id]=nil
-state._soulEchoIgnore=state._soulEchoIgnore or{}state._soulEchoIgnore[ec.id]=os.clock()+(okClaim and 600 or 240)local eDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or e0)-e0)if okClaim then
+state._soulEchoIgnore=state._soulEchoIgnore or{}state._soulEchoIgnore[ec.id]=nowCl+(okClaim and 600 or 180)local eDelta=math.max(0,(tonumber(lp:GetAttribute("SoulEssence"))or e0)-e0)if okClaim then
 echoes+=1
 claimedAny=true
 end
-logEv("SOUL_ECHO",{id=tostring(ec.id),ok=okClaim==true,tries=ec._tries,essDelta=eDelta,mode="day_proj",})end
+logEv("SOUL_ECHO",{id=tostring(ec.id),ok=okClaim==true,tries=ec._tries,essDelta=eDelta,msg=(not okClaim and #rejMsg>0)and rejMsg:sub(1,48)or nil,mode="day_proj",})end
+end
 end
 task.wait(0.08)end
 setCombatAirAim(nil)return claimedAny,false

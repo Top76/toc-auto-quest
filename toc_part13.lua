@@ -457,7 +457,7 @@ pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
 end
 if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude
 retStartDist=math.floor(initD3)local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))if initD3<6.0 then
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince=hrp.Position,t0,0,nil
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince,underDeckSince=hrp.Position,t0,0,nil,nil
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
 bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
@@ -472,18 +472,27 @@ setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end local outR=Vecto
 end
 else
 nearBodySince=nil
-end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
+end local vGap=math.abs(dv.Y)local flatRetD=Vector2.new(dv.X,dv.Z).Magnitude
+if flatRetD<16 and(bPos.Y-hrp.Position.Y)>=7.0 then
+underDeckSince=underDeckSince or os.clock()else
+underDeckSince=nil
+end
+if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
 stillAt=os.clock()end local stuckSecRet=(d3>6)and(os.clock()-stillAt)or 0 local stuck=stuckSecRet>=0.7 local ncRet=(state.soulNoclipSnap==true)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if ncRet and isFlyingNow()and(blocked or stuck)then
 state._soulSmartPhaseUntil=os.clock()+1.1
-end
-if stuckSecRet>=2.4 and ncRet then local hopDir=dv.Magnitude>0.5 and Vector3.new(dv.X,0,dv.Z)or Vector3.new(1,0,0)hopDir=hopDir.Magnitude>0.2 and hopDir.Unit or Vector3.new(1,0,0)local hopDist=math.min(26,math.max(12,d3-6))local hopXY=hrp.Position+hopDir*hopDist local flH=rayFloor(Vector3.new(hopXY.X,math.max(hrp.Position.Y,bPos.Y)+28,hopXY.Z),-60,gEx)local hopY=flH and(flH.Position.Y+4.0)or(math.max(hrp.Position.Y,bPos.Y)+12)
-if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end local hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)state._soulSnapPhaseUntil=os.clock()+0.35
+end local underDeckTrapped=underDeckSince~=nil and(os.clock()-underDeckSince)>=1.4
+if(stuckSecRet>=2.4 or underDeckTrapped)and ncRet then local hopPos
+if underDeckTrapped then
+hopPos=Vector3.new(bPos.X,bPos.Y+3.5,bPos.Z)underDeckSince=nil
+else local hopDir=dv.Magnitude>0.5 and Vector3.new(dv.X,0,dv.Z)or Vector3.new(1,0,0)hopDir=hopDir.Magnitude>0.2 and hopDir.Unit or Vector3.new(1,0,0)local hopDist=math.min(26,math.max(12,d3-6))local hopXY=hrp.Position+hopDir*hopDist local flH=rayFloor(Vector3.new(hopXY.X,math.max(hrp.Position.Y,bPos.Y)+28,hopXY.Z),-60,gEx)local hopY=flH and(flH.Position.Y+4.0)or(math.max(hrp.Position.Y,bPos.Y)+12)
+if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end
+hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)end local fromYVal=math.floor(hrp.Position.Y)state._soulSnapPhaseUntil=os.clock()+0.35
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
 stillAt=os.clock()retHops+=1
-if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=math.floor(hrp.Position.Y),toY=math.floor(hopY)})end
+if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode=underDeckTrapped and "under_deck_hop"or "return_hop",fromY=fromYVal,toY=math.floor(hopPos.Y)})end
 task.wait(0.1)continue
 end
 if stuck and os.clock()-lastRetStuckAt>=2.5 then
@@ -522,43 +531,11 @@ end
 if getgenv and getgenv().__TocEnv then
 getgenv().__TocEnv.returnSoulToBody=returnSoulToBodyImpl
 end
-local function runBeastAwakeningTrial()state.statusText="Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."state._lastBeastStats={touches=0,hits=0}local bEnd=os.clock()+126 local navExB=buildNavExcludes()local dodgeSide=1 local lastWindAt=0 local tExitBody=os.clock()
-while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()-tExitBody<1.35 do
-touchLoopBeat()local _,hm0,hrp0=getChar()local bp0=findMySoulBodyPos()if hm0 and hrp0 and bp0 then local away=Vector3.new(hrp0.Position.X-bp0.X,0,hrp0.Position.Z-bp0.Z)if away.Magnitude<28 then local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hm0.WalkSpeed=math.max(hm0.WalkSpeed,48)hm0:MoveTo(Vector3.new(bp0.X+dirA.X*36,bp0.Y,bp0.Z+dirA.Z*36))else
-break
+local function runBossReplays(ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
+if isBossReplayReady("Yanluo",ignoreMaster)then
+return runSingleBossReplay("Yanluo",ignoreMaster)elseif isBossReplayReady("HeartDemon",ignoreMaster)then
+return runSingleBossReplay("HeartDemon",ignoreMaster)end
+return false
 end
-end
-task.wait(0.05)end
-while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()<bEnd do
-touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp then task.wait(0.1)continue end local b=state._activeSoulBeast
-if b then
-state._lastBeastStats={touches=tonumber(b.touches)or 0,hits=tonumber(b.hits)or 0}end local bPos=(b and typeof(b.pos)=="Vector3")and b.pos or nil
-if not bPos then local locF=workspace:FindFirstChild("SoulTrialsLocal")local bs=locF and locF:FindFirstChild("BeastSpirit")if bs and bs:IsA("BasePart")then bPos=bs.Position end
-end local bodyP=findMySoulBodyPos()if bodyP and(hrp.Position-bodyP).Magnitude<20 then local away=Vector3.new(hrp.Position.X-bodyP.X,0,hrp.Position.Z-bodyP.Z)local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(Vector3.new(bodyP.X+dirA.X*34,hrp.Position.Y,bodyP.Z+dirA.Z*34))task.wait(0.05)continue
-end
-if bPos then local nowB=os.clock()local dodging=(b and nowB<(b.chargeUntil or 0))local toB=bPos-hrp.Position local distB=toB.Magnitude local flatB=Vector3.new(toB.X,0,toB.Z)local dirB=flatB.Magnitude>0.2 and flatB.Unit or Vector3.new(1,0,0)local goalP=bPos
-if dodging then
-if nowB-lastWindAt>1.2 then dodgeSide=-dodgeSide;lastWindAt=nowB end local perp=Vector3.new(-dirB.Z*dodgeSide,0,dirB.X*dodgeSide)goalP=hrp.Position+perp*26+Vector3.new(0,distB<24 and 18 or 2,0)state.statusText=string.format("Beast Awakening: Dodging Charge (%d/5 touched)...",b and b.touches or 0)else
-state.statusText=string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...",b and b.touches or 0)end
-if bodyP then
-if(goalP-bodyP).Magnitude<22 then local outB=Vector3.new(goalP.X-bodyP.X,0,goalP.Z-bodyP.Z)outB=outB.Magnitude>0.2 and outB.Unit or Vector3.new(1,0,0)goalP=Vector3.new(bodyP.X+outB.X*26,goalP.Y,bodyP.Z+outB.Z*26)else local seg=Vector3.new(goalP.X-hrp.Position.X,0,goalP.Z-hrp.Position.Z)local segLen=seg.Magnitude
-if segLen>2 then local uSeg=seg/segLen local rel=Vector3.new(bodyP.X-hrp.Position.X,0,bodyP.Z-hrp.Position.Z)local proj=math.clamp(rel:Dot(uSeg),0,segLen)local closest=Vector3.new(hrp.Position.X,0,hrp.Position.Z)+uSeg*proj local bodyFlat=Vector3.new(bodyP.X,0,bodyP.Z)if(closest-bodyFlat).Magnitude<14 then local side=Vector3.new(-uSeg.Z,0,uSeg.X)if side:Dot(closest-bodyFlat)<0 then side=-side end
-goalP=Vector3.new(bodyP.X+side.X*22,goalP.Y,bodyP.Z+side.Z*22)end
-end
-end
-end
-if not dodging and(not bodyP or((hrp.Position-bodyP).Magnitude>=20 and(goalP-bodyP).Magnitude>=22))and trySoulShortSnap(goalP,bodyP,false,60)then
-task.wait(0.08)continue
-end local dv=goalP-hrp.Position local needFlyB=state.autoFlight and(dodging and distB<24 or dv.Magnitude>34 or math.abs(dv.Y)>8 or sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(dv.Magnitude,24),1.2,navExB)~=nil)if needFlyB then
-if not isFlyingNow()then pcall(ensureFlight,true)end
-if isFlyingNow()then
-setCombatAirAim(dv.Magnitude>0.3 and dv.Unit or nil)stepCombatAirSteer(hrp,hum,goalP,3.5,navExB,46)else
-hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
-else
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
-hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
-end
-task.wait(0.05)end
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
-end
-E.createGui,E.runBeastAwakeningTrial,E.runSingleBossReplay=createGui,runBeastAwakeningTrial,runSingleBossReplay
+do local gE=getgenv and getgenv().__TocEnv;if gE then gE.runBossReplays=runBossReplays end end
+E.createGui,E.runBossReplays=createGui,runBossReplays
