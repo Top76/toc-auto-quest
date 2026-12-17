@@ -360,7 +360,7 @@ if not needS then
 return true,"ess_capped"end
 end
 return false,nil
-end local function echoMiniSpotKey(pos)return math.floor(pos.X/12)..":"..math.floor(pos.Z/12)end local function findNearestReachableEcho(curPos)if type(state._soulEchoMap)~="table"or not curPos then return nil end local nowE=os.clock()
+end local function echoMiniSpotKey(pos)return math.floor(pos.X/12)..":"..math.floor(pos.Z/12)end local function findNearestReachableEcho(curPos)if not needsSoulEssNow()or type(state._soulEchoMap)~="table"or not curPos then return nil end local nowE=os.clock()
  local curInYS=isYellowSpringsPos(curPos)local miniCdMap=state._soulMiniEchoSpotCd local bestEc,bestD=nil,math.huge
 for eid,ec in pairs(state._soulEchoMap)do
 if not ec or(ec.exp and ec.exp<=nowE)or typeof(ec.pos)~="Vector3"then
