@@ -6683,6 +6683,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
                     end
                     if hm.FloorMaterial == Enum.Material.Air and airJumps < 2 and now - lastAirJump >= 0.55
                         and now >= (state._airJumpBlockedUntil or 0)
+                        and now >= (state._actionBusyUntil or 0)
                         and not isFlyingNow() and not isFlightBusyOrResidual(hm, root)
                         and (activeTarget.Y > cur.Y + 4 or stuckStage >= 1) then
                         lastAirJump = now
@@ -13294,7 +13295,7 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
         fireSkillRemote("QiBlast", "PrepareCast", payload)
         if not isAsync then task.wait(0.14) end
     elseif skillId == "HeavenlyThunder" then
-        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.36)
+        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.68)
         fireSkillRemote("HeavenlyThunder", "Cast", payload)
     elseif info.skillType == "Toggle" then
         fireSkillRemote(skillId, info.category == "Form" and "ToggleForm" or "Toggle")
@@ -13310,7 +13311,8 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
             fireSkillRemote(skillId, "Stop")
         end
     else
-        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.46)
+        local busyDur = (skillId == "RiftSlash" and 0.72) or (skillId == "FloatingSword" and 0.65) or 0.46
+        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + busyDur)
         fireSkillRemote(skillId, "Cast", payload)
     end
     state.lastSkillUse[skillId] = os.clock()
@@ -13580,6 +13582,7 @@ local function setCombatBlock(want)
         local whiffUntil = tonumber(lp:GetAttribute("ParryWhiffUntil")) or 0
         local posture = tonumber(lp:GetAttribute("Posture")) or 0
         if lp:GetAttribute("GuardBroken") == true or lp:GetAttribute("ParryStaggered") == true
+            or isFlyingNow() or nowB < (state._actionBusyUntil or 0)
             or nowB < (state.guardBrokenUntil or 0) or srvNow < whiffUntil or posture >= 0.88 then
             return
         end
@@ -14942,6 +14945,7 @@ local function fightMobs(obj, stopCond, questId)
                                 {id = "WhiteDeerTreadsSnow", cd = 12.2, range = 56},
                             }))
                 local function tryGoldenBell(humNow, frac, nowT, forcePosture)
+                    if isFlyingNow() or isSkillBusyAttr() or nowT < (state._actionBusyUntil or 0) then return end
                     local posture = tonumber(lp:GetAttribute("Posture")) or 0
                     local wantBell = humNow.Health < humNow.MaxHealth * frac or (forcePosture and posture >= forcePosture)
                     if state.autoBlockParry and state.ownedGoldenBell and wantBell
@@ -14961,11 +14965,14 @@ local function fightMobs(obj, stopCond, questId)
                     local metaR = refreshSkillMeta(false)
                     local ownedR = metaR and metaR.owned or {}
                     local manaGuarding = (state._manaGuardActive == true)
+                    local kiteCoreOnly = aerialKite and (ownedR.RiftSlash == true or ownedR.HeavenlyThunder == true)
                     for _, sk in ipairs(RANGED_SKILLS) do
+                        local isKiteCore = (sk.id == "RiftSlash" or sk.id == "HeavenlyThunder")
                         local infoR = metaR and metaR.byId and metaR.byId[sk.id]
                         local effCd = math.max(tonumber(sk.cd) or 0, (infoR and tonumber(infoR.cooldown) or 0) + 0.15)
-                        local allowedInGuard = (not manaGuarding) or (aerialKite and (sk.id == "HeavenlyThunder" or sk.id == "RiftSlash"))
+                        local allowedInGuard = (not manaGuarding) or (aerialKite and isKiteCore)
                         if ownedR[sk.id]
+                            and (not kiteCoreOnly or isKiteCore)
                             and allowedInGuard
                             and (includeThunder or sk.id ~= "HeavenlyThunder")
                             and (not sk.trashOnly or allowSoulReap == true)
@@ -15229,7 +15236,7 @@ local function fightMobs(obj, stopCond, questId)
                         local distToMob3D = aimV.Magnitude
                         local vertGap = math.abs(pos.Y - hrp.Position.Y)
                         if airHover then
-                            if dangerous then tryGoldenBell(hum, 0.65, now) end
+                            if dangerous and not isFlyingNow() then tryGoldenBell(hum, 0.65, now) end
                             if not isFlyingNow() then
                                 if aerialKite and engaged then
                                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -15285,7 +15292,7 @@ local function fightMobs(obj, stopCond, questId)
                                         end
                                         fireSwordManifestVolley(now, mHrp, atkSt)
                                         if not bossBlocking and lp:GetAttribute("IsFlightBoosting") ~= true then
-                                            tryRangedPoke(hrp, mHrp, now, 0.35, true, not bossFight)
+                                            tryRangedPoke(hrp, mHrp, now, 0.70, true, not bossFight)
                                         end
                                     end
                                 elseif lp:GetAttribute("IsFlightBoosting") ~= true then
