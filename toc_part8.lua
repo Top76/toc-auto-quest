@@ -538,13 +538,13 @@ payload={aimOrigin=hrp.Position,aimDirection=dir,targetPosition=tPos,targetInsta
 if skillId=="QiBlast"then local prepAt=os.clock()state.lastSkillUse["QiBlast"]=prepAt
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,prepAt+0.42)state._qiBlastPending={at=prepAt,tPos=tPos,targetInst=targetInst,dir=dir,payload=payload}fireSkillRemote("QiBlast","PrepareCast",payload)if not isAsync then task.wait(0.14)end
 elseif skillId=="HeavenlyThunder"then
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.36)fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.68)fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
 fireSkillRemote(skillId,info.category=="Form"and "ToggleForm"or "Toggle")elseif info.skillType=="Channel"or skillId=="QiankunSack"or(info.input and info.input.action=="Hold")then local dur=(skillId=="QiankunSack")and 0.65 or(isAsync and 0.35 or 0.25)state._channelBusyUntil=os.clock()+dur+0.18
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,state._channelBusyUntil)fireSkillRemote(skillId,"Start",payload)if isAsync then
 task.delay(dur,function()fireSkillRemote(skillId,"Stop")end)else
 task.wait(dur)fireSkillRemote(skillId,"Stop")end
-else
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.46)fireSkillRemote(skillId,"Cast",payload)end
+else local busyDur=(skillId=="RiftSlash"and 0.72)or(skillId=="FloatingSword"and 0.65)or 0.46
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+busyDur)fireSkillRemote(skillId,"Cast",payload)end
 state.lastSkillUse[skillId]=os.clock()local gDC=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillCast
 if gDC then pcall(gDC,skillId,state.activeFightMob,state._manaGuardActive==true)end
 return true
@@ -688,7 +688,7 @@ pcall(function()R.RequestSkill:FireServer("Block","Stop")end)end
 return
 end local srvNow=workspace:GetServerTimeNow()local whiffUntil=tonumber(lp:GetAttribute("ParryWhiffUntil"))or 0 local posture=tonumber(lp:GetAttribute("Posture"))or 0
 if lp:GetAttribute("GuardBroken")==true or lp:GetAttribute("ParryStaggered")==true
-or nowB<(state.guardBrokenUntil or 0)or srvNow<whiffUntil or posture>=0.88 then
+or isFlyingNow()or nowB<(state._actionBusyUntil or 0)or nowB<(state.guardBrokenUntil or 0)or srvNow<whiffUntil or posture>=0.88 then
 return
 end local stF=lp:FindFirstChild("Stats")local cSt=stF and stF:FindFirstChild("CurrentStamina")and tonumber(stF.CurrentStamina.Value)or 100 local mSt=stF and stF:FindFirstChild("MaxStamina")and math.max(1,tonumber(stF.MaxStamina.Value)or 100)or 100
 if(cSt/mSt)<0.25 then return end local _,hm,hrp=getChar()if hm and hrp then
@@ -882,5 +882,5 @@ if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("Sword
 state._fsEndedAt=os.clock()state.lastSkillUse["FloatingSword"]=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
 end
 local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
-E.SAFEZONE_SHRINE_POS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.maybeSaveTrainShrine=SAFEZONE_SHRINE_POS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,maybeSaveTrainShrine
-E.periodicTrainMaint,E.refreshSkillMeta,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.trainAtStation,E.trainWithTool=periodicTrainMaint,refreshSkillMeta,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs,trainAtStation,trainWithTool
+E.SAFEZONE_SHRINE_POS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.isSkillBusyAttr=SAFEZONE_SHRINE_POS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,isSkillBusyAttr
+E.maybeSaveTrainShrine,E.periodicTrainMaint,E.refreshSkillMeta,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.trainAtStation,E.trainWithTool=maybeSaveTrainShrine,periodicTrainMaint,refreshSkillMeta,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs,trainAtStation,trainWithTool

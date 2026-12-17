@@ -761,7 +761,7 @@ if activeTarget.Y>cur.Y+3.5 then
 needHop=true
 end
 if hm.FloorMaterial==Enum.Material.Air and airJumps<2 and now-lastAirJump>=0.55
-and now>=(state._airJumpBlockedUntil or 0)and not isFlyingNow()and not isFlightBusyOrResidual(hm,root)and(activeTarget.Y>cur.Y+4 or stuckStage>=1)then
+and now>=(state._airJumpBlockedUntil or 0)and now>=(state._actionBusyUntil or 0)and not isFlyingNow()and not isFlightBusyOrResidual(hm,root)and(activeTarget.Y>cur.Y+4 or stuckStage>=1)then
 lastAirJump=now
 airJumps=airJumps+1
 task.spawn(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.Space,false,game)task.wait(0.05)VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.Space,false,game)end)end
