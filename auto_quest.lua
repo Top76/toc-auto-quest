@@ -191,6 +191,7 @@ local state = {
     autoDiagLog = (_prevSt == nil) and true or (_prevSt.autoDiagLog ~= false),
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
     soulOnlyFocusMode = (_prevSt and _prevSt.soulOnlyFocusMode == true) or false,
+    miningOnlyMode = (_prevSt and _prevSt.miningOnlyMode == true) or false,
     soulNoclipSnap = not (_prevSt and _prevSt.soulNoclipSnap == false),
     soulDualTask = not (_prevSt and _prevSt.soulDualTask == false),
     soulDualTaskPath = not (_prevSt and _prevSt.soulDualTaskPath == false),
@@ -4286,6 +4287,7 @@ local function diagEnsureState()
             soulNoclip = state.soulNoclipSnap == true,
             autoPills = state.autoPills == true,
             autoPause = state.autoPausePills == true,
+            miningOnly = state.miningOnlyMode == true,
             statMode = tostring(state.endgameStatMode or "Auto"),
         })
         d._emittingSession = false
@@ -13295,7 +13297,7 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
         fireSkillRemote("QiBlast", "PrepareCast", payload)
         if not isAsync then task.wait(0.14) end
     elseif skillId == "HeavenlyThunder" then
-        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.68)
+        state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.95)
         fireSkillRemote("HeavenlyThunder", "Cast", payload)
     elseif info.skillType == "Toggle" then
         fireSkillRemote(skillId, info.category == "Form" and "ToggleForm" or "Toggle")
@@ -13311,7 +13313,7 @@ local function castSkillImpl(skillId, aimPos, isAsync, targetInst)
             fireSkillRemote(skillId, "Stop")
         end
     else
-        local busyDur = (skillId == "RiftSlash" and 0.72) or (skillId == "FloatingSword" and 0.65) or 0.46
+        local busyDur = (skillId == "RiftSlash" and 1.15) or (skillId == "FloatingSword" and 0.75) or 0.46
         state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + busyDur)
         fireSkillRemote(skillId, "Cast", payload)
     end
@@ -13398,7 +13400,7 @@ local function ensureFloatingSwordForm(wantOriginal)
     return false
 end
 
-local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFight, preferOrigSword)
+local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFight, preferOrigSword, isAerialKite)
     local _, hm, hrp = getChar()
     local isProjSoul = (lp:GetAttribute("SoulProjected") == true)
     if not hrp or not hm or hm.Health <= 0 or isInTrialOrBreakthrough()
@@ -13525,7 +13527,7 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
         state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.32)
         fireSkillRemote("QiStrengthening", "ToggleForm")
     end
-    if not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive and (not weakMobSaveQi or qiFracNow >= 0.45) then
+    if not isAerialKite and not (isPathGrind and not swordFocus) and inCombat and owned.FloatingSword and not state._manaGuardActive and (not weakMobSaveQi or qiFracNow >= 0.45) then
         local wantOrigFS = (preferOrigSword == true) or ((not bossFight) and targetRatio < 0.65)
         ensureFloatingSwordForm(wantOrigFS)
         local nowF = os.clock()
@@ -13544,7 +13546,8 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             castSkillFast("FloatingSword", hrp.Position)
         end
     end
-    if not groundedOk or weakMobSaveQi then return end
+    -- Never trigger ground-only DharmaAvatar / Domains during aerialKite fights (prevents toggle-on/off loop & 1.35s Flight lockout!)
+    if isAerialKite or not groundedOk or weakMobSaveQi then return end
     if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active") ~= true
         and not isSkillBusyAttr() and os.clock() - (state.lastSkillUse["DharmaAvatar"] or 0) > 31 then
         state.lastSkillUse["DharmaAvatar"] = os.clock()
@@ -14918,7 +14921,7 @@ local function fightMobs(obj, stopCond, questId)
                 elseif postAir and canHoverFlight and not isFlyingNow() and postHrp then
                     ensureFlight(true)
                 end
-                ensureCombatBuffs(true, mHum, true, pathFocus, bossFight or aerialKite, obj.preferOrigSword == true)
+                ensureCombatBuffs(true, mHum, true, pathFocus, bossFight or aerialKite, obj.preferOrigSword == true, aerialKite)
                 local airLocked = mobIsDragon or aerialKite or postAir or initAir
                 local lastAirSeenAt = os.clock()
                 local lastLoopAirHover = false
@@ -15006,7 +15009,7 @@ local function fightMobs(obj, stopCond, questId)
                     end
                     if os.clock() - lastBuffCheck >= 3 then
                         lastBuffCheck = os.clock()
-                        ensureCombatBuffs(true, mHum, false, pathFocus, bossFight or aerialKite, obj.preferOrigSword == true)
+                        ensureCombatBuffs(true, mHum, false, pathFocus, bossFight or aerialKite, obj.preferOrigSword == true, aerialKite)
                     end
                     local burst = previousMaxHealth == hum.MaxHealth and previousHealth - hum.Health or 0
                     previousHealth, previousMaxHealth = hum.Health, hum.MaxHealth
@@ -15238,7 +15241,8 @@ local function fightMobs(obj, stopCond, questId)
                         if airHover then
                             if dangerous and not isFlyingNow() then tryGoldenBell(hum, 0.65, now) end
                             if not isFlyingNow() then
-                                if aerialKite and engaged then
+                                if aerialKite and engaged and now - (state._lastKiteDropLog or 0) >= 2.5 then
+                                    state._lastKiteDropLog = now
                                     local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
                                     if gD then pcall(gD, "COMBAT", "AERIAL_KITE_DROP", { mob = mobIdStr, dist = math.floor(distToMob3D) }) end
                                 end
@@ -15448,8 +15452,10 @@ local function fightMobs(obj, stopCond, questId)
             end
         end
     end
-    stopCombatBuffs()
-    if not state.evadingDanger and isFlyingNow() then ensureFlight(false) end
+    if not (obj.keepBuffs == true and findMatchingMob(mobSet, wantCave, obj.matchFn, obj.ignoreGuardDanger, obj.scoreFn) ~= nil) then
+        stopCombatBuffs()
+        if not state.evadingDanger and isFlyingNow() then ensureFlight(false) end
+    end
 end
 
 local function runBeastAwakeningTrial()
@@ -15586,7 +15592,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats", "autoBuySupplies",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
 }
 
@@ -16666,7 +16672,7 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
     local minTier = tonumber(wantMinTier) or 1
     local maxTier = tonumber(wantMaxTier)
     local coalOnlyR11 = false
-    if not allowWhenPaused then
+    if not allowWhenPaused and not state.miningOnlyMode then
         local qRM = lp:FindFirstChild("Stats") and lp.Stats:FindFirstChild("QiRealm") and tonumber(lp.Stats.QiRealm.Value) or 0
         if qRM >= 11 then
             coalOnlyR11 = true
@@ -16686,7 +16692,7 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
         if not ensureCaveState(true) then return finishMine(false) end
     end
     local veinsFolder = workspace:FindFirstChild("StudioOnly_MiningVeins")
-    if not veinsFolder or #veinsFolder:GetChildren() < 3 then
+    if not veinsFolder or #veinsFolder:GetChildren() < (state.miningOnlyMode and 8 or 3) then
         for _, anc in ipairs(VEIN_ZONE_ANCHORS) do
             safeRequestStreamAround(anc, 0.35)
         end
@@ -16697,6 +16703,9 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
 
     local minedAny, countDone, capVeins = false, 0, math.max(1, tonumber(maxVeins) or 3)
     while state.running and (allowWhenPaused or state.autoQuest) and countDone < capVeins and not isInTrialOrBreakthrough() do
+        if state.miningOnlyMode and state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen") == true and not state._gmNightCleared then
+            break
+        end
         touchLoopBeat()
         local _, _, hrp = getChar()
         if not hrp then break end
@@ -16707,17 +16716,26 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
             local pr = v:FindFirstChildWhichIsA("ProximityPrompt", true)
             if left > 0 and pr and pr.Enabled and tier >= minTier and (not maxTier or tier <= maxTier) then
                 local vp = v:IsA("BasePart") and v.Position or v:GetPivot().Position
-                local d = (vp - hrp.Position).Magnitude
-                local sc = coalOnlyR11 and (-d) or (tier * 500 - d)
-                if sc > bestScore then
-                    bestScore = sc
-                    bestV = { model = v, prompt = pr, pos = vp, tier = tier, ore = v:GetAttribute("Ore") or v.Name }
+                if isCavePos(vp) then
+                    local d = (vp - hrp.Position).Magnitude
+                    local sc = coalOnlyR11 and (-d) or (tier * 500 - d)
+                    if sc > bestScore then
+                        bestScore = sc
+                        bestV = { model = v, prompt = pr, pos = vp, tier = tier, ore = v:GetAttribute("Ore") or v.Name }
+                    end
                 end
             end
         end
         if not bestV then break end
+        if isYellowSpringsPos(bestV.pos) ~= isYellowSpringsPos(hrp.Position) then
+            if not ensureYellowSpringsState(isYellowSpringsPos(bestV.pos), function() return not state.running or (not allowWhenPaused and not state.autoQuest) end) then
+                break
+            end
+        end
         state.statusText = string.format("Mining [T%d] %s...", bestV.tier, tostring(bestV.ore))
-        if not travelTo(bestV.pos + Vector3.new(0, 1.5, -2.5)) then break end
+        if not travelTo(bestV.pos + Vector3.new(0, 1.5, -2.5), function()
+            return state.miningOnlyMode and state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen") == true and not state._gmNightCleared
+        end) then break end
         state._mineSession = nil
         triggerPrompt(bestV.prompt)
         local wtS = os.clock()
@@ -19146,12 +19164,13 @@ local function runFallenRiftCycle(allowWhenPaused)
         if bossUp and fightFn then
             equipBestGearSet("Combat", false)
             pcall(autoEquipBestRelics, "DropLuck", false)
-            local sliceEnd = os.clock() + 45
+            local sliceEnd = os.clock() + 120
             fightFn({
                 mobs = { "AscendantBoundHeart", "FallenImmortalAscendant", "FallenImmortalGeneral" },
                 inCave = false,
                 ignoreGuardDanger = true,
                 ignoreReadiness = true,
+                keepBuffs = true,
                 targetPosition = FALLEN_RIFT_CENTER,
                 gearSet = "Combat",
                 text = "Fallen Rift Boss: " .. tostring(bossId or "Fallen Immortal"),
@@ -19173,6 +19192,7 @@ local function runFallenRiftCycle(allowWhenPaused)
             end, nil)
             didWork = true
         else
+            if isFlyingNow() then pcall(ensureFlight, false) end
             -- Priority 2: Mine Tier 6 PrimordialChaosOre veins when no Boss/Heart is alive (abort if boss spawns!)
             local minedChaos = false
             local veinsF = workspace:FindFirstChild("StudioOnly_MiningVeins")
@@ -20819,6 +20839,224 @@ local function runSingleBossReplay(bossKey, ignoreMaster)
     return false
 end
 
+local function returnSoulToBodyImpl(bodyPos)
+    setCombatAirAim(nil)
+    if lp:GetAttribute("SoulTrial") ~= nil then return false end
+    if lp:GetAttribute("SoulProjected") ~= true then return true end
+    local retStart = os.clock()
+    local bPos = findMySoulBodyPos() or bodyPos
+    local gDiag = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+    local retStartDist, retHops = -1, 0
+    if bPos then
+        local _, hum, hrp = getChar()
+        if hum and hrp then
+            if isYellowSpringsPos(bPos) ~= isYellowSpringsPos(hrp.Position) and ensureYellowSpringsState then
+                pcall(ensureYellowSpringsState, isYellowSpringsPos(bPos))
+                _, hum, hrp = getChar()
+            end
+        end
+        if hum and hrp then
+            local gEx = buildNavExcludes()
+            local initD3 = (bPos - hrp.Position).Magnitude
+            retStartDist = math.floor(initD3)
+            local retTimeout = math.max(16, math.min(45, math.floor(initD3 / 30) + 12))
+            local onNaiheDeck = (math.abs(bPos.X + 25600) < 35 and math.abs(bPos.Z - 600) < 55)
+            -- Arm ReturnRadius cleanly if soul never moved past ArmDistance (5 studs)
+            if initD3 < 6.0 then
+                hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
+                hum:MoveTo(onNaiheDeck and (bPos + Vector3.new(0, 0, -9.5)) or (bPos + Vector3.new(9, 0, 0)))
+                task.wait(0.45)
+            end
+            local t0 = os.clock()
+            local lastP, stillAt, lastRetStuckAt, nearBodySince, underDeckSince = hrp.Position, t0, 0, nil, nil
+            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < retTimeout do
+                touchLoopBeat()
+                _, hum, hrp = getChar()
+                if not hum or not hrp then break end
+                bPos = findMySoulBodyPos() or bPos
+                local dv = bPos - hrp.Position
+                local d3 = dv.Magnitude
+                local flatRetD = Vector2.new(dv.X, dv.Z).Magnitude
+                local isUnderDeckNow = (flatRetD < 16 and (bPos.Y - hrp.Position.Y) >= 6.0)
+                if isUnderDeckNow then
+                    underDeckSince = underDeckSince or os.clock()
+                else
+                    underDeckSince = nil
+                end
+                if isUnderDeckNow and state.soulNoclipSnap == true and (os.clock() - underDeckSince) >= 1.1 then
+                    local fromYVal = math.floor(hrp.Position.Y)
+                    local hopPos = Vector3.new(bPos.X, bPos.Y + 3.5, bPos.Z)
+                    state._soulSnapPhaseUntil = os.clock() + 0.35
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    local rotH = hrp.CFrame - hrp.CFrame.Position
+                    hrp.CFrame = CFrame.new(hopPos) * rotH
+                    lastP = hopPos
+                    stillAt = os.clock()
+                    underDeckSince = nil
+                    retHops += 1
+                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "under_deck_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
+                    task.wait(0.12)
+                    continue
+                end
+                if not isUnderDeckNow and d3 > 10 and d3 <= 60 then
+                    local approachP = bPos - dv.Unit * 5.5
+                    if trySoulShortSnap(approachP, bPos, true, 60) then
+                        task.wait(0.12)
+                        continue
+                    end
+                end
+                if d3 <= 6.5 then
+                    nearBodySince = nearBodySince or os.clock()
+                    if os.clock() - nearBodySince >= 2.2 then
+                        -- Re-arm ReturnRadius (ArmDistance = 5) by stepping 9.5 studs safely (North along Naihe Bridge deck, never off the parapet!)
+                        setCombatAirAim(nil)
+                        if isFlyingNow() then ensureFlight(false) end
+                        local stepGoal
+                        if onNaiheDeck then
+                            stepGoal = Vector3.new(bPos.X, bPos.Y, bPos.Z - 9.5)
+                        else
+                            local outR = Vector3.new(hrp.Position.X - bPos.X, 0, hrp.Position.Z - bPos.Z)
+                            outR = outR.Magnitude > 0.2 and outR.Unit or Vector3.new(1, 0, 0)
+                            stepGoal = Vector3.new(bPos.X + outR.X * 9.5, bPos.Y, bPos.Z + outR.Z * 9.5)
+                        end
+                        hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
+                        hum:MoveTo(stepGoal)
+                        task.wait(0.55)
+                        nearBodySince = os.clock()
+                        continue
+                    end
+                else
+                    nearBodySince = nil
+                end
+                local vGap = math.abs(dv.Y)
+                if (hrp.Position - lastP).Magnitude >= 2.2 then
+                    lastP = hrp.Position
+                    stillAt = os.clock()
+                end
+                local stuckSecRet = (d3 > 6) and (os.clock() - stillAt) or 0
+                local stuck = stuckSecRet >= 0.7
+                local ncRet = (state.soulNoclipSnap == true)
+                local blocked = d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
+                if ncRet and isFlyingNow() and (blocked or stuck) then
+                    state._soulSmartPhaseUntil = os.clock() + 1.1
+                end
+                if stuckSecRet >= 2.4 and ncRet then
+                    local hopDir = dv.Magnitude > 0.5 and Vector3.new(dv.X, 0, dv.Z) or Vector3.new(1, 0, 0)
+                    hopDir = hopDir.Magnitude > 0.2 and hopDir.Unit or Vector3.new(1, 0, 0)
+                    local hopDist = math.min(26, math.max(12, d3 - 6))
+                    local hopXY = hrp.Position + hopDir * hopDist
+                    local flH = rayFloor(Vector3.new(hopXY.X, math.max(hrp.Position.Y, bPos.Y) + 28, hopXY.Z), -60, gEx)
+                    local hopY = flH and (flH.Position.Y + 4.0) or (math.max(hrp.Position.Y, bPos.Y) + 12)
+                    if isYellowSpringsPos(hopXY) and hopY < 526 then hopY = 530 end
+                    local hopPos = Vector3.new(hopXY.X, hopY, hopXY.Z)
+                    local fromYVal = math.floor(hrp.Position.Y)
+                    state._soulSnapPhaseUntil = os.clock() + 0.35
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    local rotH = hrp.CFrame - hrp.CFrame.Position
+                    hrp.CFrame = CFrame.new(hopPos) * rotH
+                    lastP = hopPos
+                    stillAt = os.clock()
+                    retHops += 1
+                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "return_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
+                    task.wait(0.1)
+                    continue
+                end
+                if stuck and os.clock() - lastRetStuckAt >= 2.5 then
+                    lastRetStuckAt = os.clock()
+                    if gDiag then
+                        pcall(gDiag, "SOUL", "SOUL_STUCK", {
+                            phase = "return",
+                            dist = math.floor(d3),
+                            target = bPos,
+                            status = "Soul Return stuck",
+                        })
+                    end
+                end
+                if d3 <= 10.5 and not blocked and vGap <= 4.5 then
+                    setCombatAirAim(nil)
+                    if isFlyingNow() then ensureFlight(false) end
+                    hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
+                    hum:MoveTo(bPos)
+                    task.wait(0.1)
+                elseif state.autoFlight and (d3 > 12 or vGap > 4.0 or blocked or stuck or isFlyingNow()) then
+                    if not isFlyingNow() then ensureFlight(true) end
+                    if isFlyingNow() then
+                        if os.clock() < (state._flightLoopBreakUntil or 0) then
+                            local climbP = hrp.Position + Vector3.new(0, 22, 0)
+                            setCombatAirAim(Vector3.new(0, 1, 0))
+                            stepCombatAirSteer(hrp, hum, climbP, 4, nil, 999)
+                        else
+                            local steerPt = bPos + Vector3.new(0, 2.2, 0)
+                            if not ncRet then
+                                if (bPos - SECT_HALL_LAND).Magnitude < 35 and hrp.Position.Z < -130 and hrp.Position.Y < 185 then
+                                    -- Climb cleanly above SectHall roof (Y=180) before flying back to SECT_HALL_LAND!
+                                    steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 10, 192, hrp.Position.Z + dv.Unit.Z * 10)
+                                elseif bPos.Y - hrp.Position.Y > 6 then
+                                    -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
+                                    steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
+                                elseif blocked or stuck then
+                                    local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
+                                    steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
+                                end
+                            end
+                            steerPt = adjustTargetAvoidSectGates(hrp.Position, steerPt, true)
+                            local toS = steerPt - hrp.Position
+                            setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
+                            stepCombatAirSteer(hrp, hum, steerPt, 4, ncRet and nil or gEx, 95)
+                        end
+                    else
+                        hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
+                        hum:MoveTo(bPos)
+                        if blocked or stuck then hum.Jump = true end
+                    end
+                    task.wait(0.05)
+                else
+                    hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
+                    hum:MoveTo(bPos)
+                    if blocked or stuck then hum.Jump = true end
+                    task.wait(0.1)
+                end
+            end
+        end
+    end
+    setCombatAirAim(nil)
+    if isFlyingNow() then pcall(ensureFlight, false) end
+    local usedRemote = false
+    local _, _, remHrp = getChar()
+    local remDist = (remHrp and bPos) and math.floor((remHrp.Position - bPos).Magnitude) or -1
+    if lp:GetAttribute("SoulProjected") == true and R.SoulRequest then
+        usedRemote = true
+        pcall(safeInvoke, R.SoulRequest, 4.5, "Return")
+        task.wait(0.25)
+    end
+    if gDiag then
+        pcall(gDiag, "SOUL", "SOUL_RETURN", {
+            method = usedRemote and "remote_fallback" or "body_merge",
+            sec = math.floor((os.clock() - retStart) * 10) / 10,
+            startDist = retStartDist,
+            distLeft = remDist,
+            hops = retHops,
+            status = usedRemote and ("Remote Return (dist=" .. tostring(remDist) .. ")") or "Body Merge OK",
+        })
+    end
+    return lp:GetAttribute("SoulProjected") ~= true
+end
+if getgenv and getgenv().__TocEnv then
+    getgenv().__TocEnv.returnSoulToBody = returnSoulToBodyImpl
+end
+
+local function runBossReplays(ignoreMaster)
+    if not ignoreMaster and not state.autoBossReplays then return false end
+    if isBossReplayReady("Yanluo", ignoreMaster) then
+        return runSingleBossReplay("Yanluo", ignoreMaster)
+    elseif isBossReplayReady("HeartDemon", ignoreMaster) then
+        return runSingleBossReplay("HeartDemon", ignoreMaster)
+    end
+    return false
+end
+
+do local gE = getgenv and getgenv().__TocEnv; if gE then gE.runBossReplays = runBossReplays end end
+
 local function createGui()
     local parentGui = (gethui and gethui()) or CoreGui
     local existing = parentGui:FindFirstChild("TocAutoQuestGui")
@@ -21839,8 +22077,23 @@ local function createGui()
                 soOn and Color3.fromRGB(130, 68, 172) or Color3.fromRGB(58, 56, 70), nil, 10)
             bSoulOnly.Activated:Connect(function()
                 state.soulOnlyFocusMode = not soOn
-                if state.soulOnlyFocusMode then state.autoSoulCultivation = true end
+                if state.soulOnlyFocusMode then
+                    state.autoSoulCultivation = true
+                    state.miningOnlyMode = false
+                end
                 state.lastSoulCultCheck = 0
+                saveUserSettings(); buildUpdate1Tab(false)
+            end)
+            local moOn = state.miningOnlyMode == true
+            local bMineOnly = mkBtn(pg, nxt(), moOn and "Mining + Shop Mode: ON (Ore & Shops Only)" or "Mining + Shop Mode: OFF (Normal All-In-One)", 22,
+                moOn and Color3.fromRGB(178, 122, 42) or Color3.fromRGB(58, 56, 70), nil, 10)
+            bMineOnly.Activated:Connect(function()
+                state.miningOnlyMode = not moOn
+                if state.miningOnlyMode then
+                    state.soulOnlyFocusMode = false
+                    state.autoMining = true
+                end
+                state.lastMiningCheck = 0
                 saveUserSettings(); buildUpdate1Tab(false)
             end)
         end
@@ -22023,217 +22276,6 @@ local function createGui()
 end
 
 loadUserSettings()
-local function returnSoulToBodyImpl(bodyPos)
-    setCombatAirAim(nil)
-    if lp:GetAttribute("SoulTrial") ~= nil then return false end
-    if lp:GetAttribute("SoulProjected") ~= true then return true end
-    local retStart = os.clock()
-    local bPos = findMySoulBodyPos() or bodyPos
-    local gDiag = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-    local retStartDist, retHops = -1, 0
-    if bPos then
-        local _, hum, hrp = getChar()
-        if hum and hrp then
-            if isYellowSpringsPos(bPos) ~= isYellowSpringsPos(hrp.Position) and ensureYellowSpringsState then
-                pcall(ensureYellowSpringsState, isYellowSpringsPos(bPos))
-                _, hum, hrp = getChar()
-            end
-        end
-        if hum and hrp then
-            local gEx = buildNavExcludes()
-            local initD3 = (bPos - hrp.Position).Magnitude
-            retStartDist = math.floor(initD3)
-            local retTimeout = math.max(16, math.min(45, math.floor(initD3 / 30) + 12))
-            -- Arm ReturnRadius cleanly if soul never moved past ArmDistance (5 studs)
-            if initD3 < 6.0 then
-                hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
-                hum:MoveTo(bPos + Vector3.new(9, 0, 0))
-                task.wait(0.45)
-            end
-            local t0 = os.clock()
-            local lastP, stillAt, lastRetStuckAt, nearBodySince, underDeckSince = hrp.Position, t0, 0, nil, nil
-            while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < retTimeout do
-                touchLoopBeat()
-                _, hum, hrp = getChar()
-                if not hum or not hrp then break end
-                bPos = findMySoulBodyPos() or bPos
-                local dv = bPos - hrp.Position
-                local d3 = dv.Magnitude
-                local flatRetD = Vector2.new(dv.X, dv.Z).Magnitude
-                local isUnderDeckNow = (flatRetD < 16 and (bPos.Y - hrp.Position.Y) >= 6.0)
-                if isUnderDeckNow then
-                    underDeckSince = underDeckSince or os.clock()
-                else
-                    underDeckSince = nil
-                end
-                if isUnderDeckNow and state.soulNoclipSnap == true and (os.clock() - underDeckSince) >= 1.1 then
-                    local fromYVal = math.floor(hrp.Position.Y)
-                    local hopPos = Vector3.new(bPos.X, bPos.Y + 3.5, bPos.Z)
-                    state._soulSnapPhaseUntil = os.clock() + 0.35
-                    hrp.AssemblyLinearVelocity = Vector3.zero
-                    local rotH = hrp.CFrame - hrp.CFrame.Position
-                    hrp.CFrame = CFrame.new(hopPos) * rotH
-                    lastP = hopPos
-                    stillAt = os.clock()
-                    underDeckSince = nil
-                    retHops += 1
-                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "under_deck_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
-                    task.wait(0.12)
-                    continue
-                end
-                if not isUnderDeckNow and d3 > 10 and d3 <= 60 then
-                    local approachP = bPos - dv.Unit * 5.5
-                    if trySoulShortSnap(approachP, bPos, true, 60) then
-                        task.wait(0.12)
-                        continue
-                    end
-                end
-                if d3 <= 6.5 then
-                    nearBodySince = nearBodySince or os.clock()
-                    if os.clock() - nearBodySince >= 2.2 then
-                        -- Re-arm ReturnRadius (ArmDistance = 5) by stepping 9 studs radially out, then walking cleanly back into body
-                        setCombatAirAim(nil)
-                        if isFlyingNow() then ensureFlight(false) end
-                        local outR = Vector3.new(hrp.Position.X - bPos.X, 0, hrp.Position.Z - bPos.Z)
-                        outR = outR.Magnitude > 0.2 and outR.Unit or Vector3.new(1, 0, 0)
-                        hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
-                        hum:MoveTo(Vector3.new(bPos.X + outR.X * 9.5, bPos.Y, bPos.Z + outR.Z * 9.5))
-                        task.wait(0.55)
-                        nearBodySince = os.clock()
-                        continue
-                    end
-                else
-                    nearBodySince = nil
-                end
-                local vGap = math.abs(dv.Y)
-                if (hrp.Position - lastP).Magnitude >= 2.2 then
-                    lastP = hrp.Position
-                    stillAt = os.clock()
-                end
-                local stuckSecRet = (d3 > 6) and (os.clock() - stillAt) or 0
-                local stuck = stuckSecRet >= 0.7
-                local ncRet = (state.soulNoclipSnap == true)
-                local blocked = d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
-                if ncRet and isFlyingNow() and (blocked or stuck) then
-                    state._soulSmartPhaseUntil = os.clock() + 1.1
-                end
-                if stuckSecRet >= 2.4 and ncRet then
-                    local hopDir = dv.Magnitude > 0.5 and Vector3.new(dv.X, 0, dv.Z) or Vector3.new(1, 0, 0)
-                    hopDir = hopDir.Magnitude > 0.2 and hopDir.Unit or Vector3.new(1, 0, 0)
-                    local hopDist = math.min(26, math.max(12, d3 - 6))
-                    local hopXY = hrp.Position + hopDir * hopDist
-                    local flH = rayFloor(Vector3.new(hopXY.X, math.max(hrp.Position.Y, bPos.Y) + 28, hopXY.Z), -60, gEx)
-                    local hopY = flH and (flH.Position.Y + 4.0) or (math.max(hrp.Position.Y, bPos.Y) + 12)
-                    if isYellowSpringsPos(hopXY) and hopY < 526 then hopY = 530 end
-                    local hopPos = Vector3.new(hopXY.X, hopY, hopXY.Z)
-                    local fromYVal = math.floor(hrp.Position.Y)
-                    state._soulSnapPhaseUntil = os.clock() + 0.35
-                    hrp.AssemblyLinearVelocity = Vector3.zero
-                    local rotH = hrp.CFrame - hrp.CFrame.Position
-                    hrp.CFrame = CFrame.new(hopPos) * rotH
-                    lastP = hopPos
-                    stillAt = os.clock()
-                    retHops += 1
-                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "return_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
-                    task.wait(0.1)
-                    continue
-                end
-                if stuck and os.clock() - lastRetStuckAt >= 2.5 then
-                    lastRetStuckAt = os.clock()
-                    if gDiag then
-                        pcall(gDiag, "SOUL", "SOUL_STUCK", {
-                            phase = "return",
-                            dist = math.floor(d3),
-                            target = bPos,
-                            status = "Soul Return stuck",
-                        })
-                    end
-                end
-                if d3 <= 10.5 and not blocked and vGap <= 4.5 then
-                    setCombatAirAim(nil)
-                    if isFlyingNow() then ensureFlight(false) end
-                    hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
-                    hum:MoveTo(bPos)
-                    task.wait(0.1)
-                elseif state.autoFlight and (d3 > 12 or vGap > 4.0 or blocked or stuck or isFlyingNow()) then
-                    if not isFlyingNow() then ensureFlight(true) end
-                    if isFlyingNow() then
-                        if os.clock() < (state._flightLoopBreakUntil or 0) then
-                            local climbP = hrp.Position + Vector3.new(0, 22, 0)
-                            setCombatAirAim(Vector3.new(0, 1, 0))
-                            stepCombatAirSteer(hrp, hum, climbP, 4, nil, 999)
-                        else
-                            local steerPt = bPos + Vector3.new(0, 2.2, 0)
-                            if not ncRet then
-                                if (bPos - SECT_HALL_LAND).Magnitude < 35 and hrp.Position.Z < -130 and hrp.Position.Y < 185 then
-                                    -- Climb cleanly above SectHall roof (Y=180) before flying back to SECT_HALL_LAND!
-                                    steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 10, 192, hrp.Position.Z + dv.Unit.Z * 10)
-                                elseif bPos.Y - hrp.Position.Y > 6 then
-                                    -- Climb cleanly above cliff/ledge before homing horizontally onto bodyPos!
-                                    steerPt = Vector3.new(hrp.Position.X - dv.Unit.X * 4, bPos.Y + 12, hrp.Position.Z - dv.Unit.Z * 4)
-                                elseif blocked or stuck then
-                                    local climbY = math.max(hrp.Position.Y, bPos.Y) + (stuck and 22 or 12)
-                                    steerPt = Vector3.new(hrp.Position.X + dv.Unit.X * 8, climbY, hrp.Position.Z + dv.Unit.Z * 8)
-                                end
-                            end
-                            steerPt = adjustTargetAvoidSectGates(hrp.Position, steerPt, true)
-                            local toS = steerPt - hrp.Position
-                            setCombatAirAim(toS.Magnitude > 0.3 and toS.Unit or nil)
-                            stepCombatAirSteer(hrp, hum, steerPt, 4, ncRet and nil or gEx, 95)
-                        end
-                    else
-                        hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
-                        hum:MoveTo(bPos)
-                        if blocked or stuck then hum.Jump = true end
-                    end
-                    task.wait(0.05)
-                else
-                    hum.WalkSpeed = math.max(hum.WalkSpeed, 40)
-                    hum:MoveTo(bPos)
-                    if blocked or stuck then hum.Jump = true end
-                    task.wait(0.1)
-                end
-            end
-        end
-    end
-    setCombatAirAim(nil)
-    if isFlyingNow() then pcall(ensureFlight, false) end
-    local usedRemote = false
-    local _, _, remHrp = getChar()
-    local remDist = (remHrp and bPos) and math.floor((remHrp.Position - bPos).Magnitude) or -1
-    if lp:GetAttribute("SoulProjected") == true and R.SoulRequest then
-        usedRemote = true
-        pcall(safeInvoke, R.SoulRequest, 4.5, "Return")
-        task.wait(0.25)
-    end
-    if gDiag then
-        pcall(gDiag, "SOUL", "SOUL_RETURN", {
-            method = usedRemote and "remote_fallback" or "body_merge",
-            sec = math.floor((os.clock() - retStart) * 10) / 10,
-            startDist = retStartDist,
-            distLeft = remDist,
-            hops = retHops,
-            status = usedRemote and ("Remote Return (dist=" .. tostring(remDist) .. ")") or "Body Merge OK",
-        })
-    end
-    return lp:GetAttribute("SoulProjected") ~= true
-end
-if getgenv and getgenv().__TocEnv then
-    getgenv().__TocEnv.returnSoulToBody = returnSoulToBodyImpl
-end
-
-local function runBossReplays(ignoreMaster)
-    if not ignoreMaster and not state.autoBossReplays then return false end
-    if isBossReplayReady("Yanluo", ignoreMaster) then
-        return runSingleBossReplay("Yanluo", ignoreMaster)
-    elseif isBossReplayReady("HeartDemon", ignoreMaster) then
-        return runSingleBossReplay("HeartDemon", ignoreMaster)
-    end
-    return false
-end
-
-do local gE = getgenv and getgenv().__TocEnv; if gE then gE.runBossReplays = runBossReplays end end
-
 local function runSoulBreakthroughStep(soulStage, cap, allowWhenPaused)
     local didStep = false
     -- 2. Buy Permanent Soul Upgrades ONLY at Stage 6 (rate-limit safe 1.15s spacing) until all 3 tracks hit Lv 10/10!
@@ -23465,6 +23507,59 @@ local function startMainLoop()
             elseif isInSectBaseNow() then
                 pcall(ensureSectBaseExit, function() return not state.running or not state.autoQuest end)
                 task.wait(0.3)
+            elseif state.miningOnlyMode then
+                pcall(rescueIfUnderground, nil)
+                if lp:GetAttribute("SoulProjected") == true then
+                    pcall(returnSoulToBody, nil)
+                end
+                pcall(checkAndMendGear)
+                -- 1. All Smart Shops (Ghost Market, Merchant Supplies/Manuals/Pills, Sect Shop, Winter Fortune)
+                if workspace:GetAttribute("GhostMarketOpen") ~= true then
+                    state._gmNightCleared = false
+                elseif state.autoGhostMarket and not state._gmNightCleared and not isInTrialOrBreakthrough() and os.clock() - (state.lastGhostMarketCheck or 0) >= 90 then
+                    pcall(runGhostMarketBuyer, false)
+                end
+                if state.autoWinterFortune and not isInTrialOrBreakthrough() and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then
+                    pcall(runWinterFortuneCycle, false)
+                end
+                if os.clock() - (state.lastMaintAt or 0) >= 45 then
+                    state.lastMaintAt = os.clock()
+                    pcall(runLoopMaintenance, true)
+                end
+                if not isInTrialOrBreakthrough() then
+                    pcall(checkMerchantForManuals, false)
+                end
+                -- 2. Fallen Rift T6 Primordial Chaos Ore (when Auto Fallen Rift is enabled & Rift is open)
+                if state.autoFallenRift and not isInTrialOrBreakthrough() and isFallenRiftOpenNow and isFallenRiftOpenNow() then
+                    pcall(runFallenRiftCycle, false)
+                else
+                    -- 3. Continuous Cave + Yellow Springs Ore Mining (T5 -> T1, bypassing R11 coal cap!)
+                    state.objText = "Mining + Shop Mode (Ore T5->T1 & Smart Shops)"
+                    local okM, minedAny = pcall(runAutoMining, 6, 1, false)
+                    if not (okM and minedAny) then
+                        -- Patrol next vein anchor to trigger stream/regrow scan instead of idling
+                        local anchors = {
+                            Vector3.new(-24541, 518, 971),
+                            Vector3.new(-24733, 512, 1114),
+                            Vector3.new(-24471, 512, 82),
+                            Vector3.new(-23342, 551, 345),
+                            Vector3.new(-23841, 600, 3),
+                        }
+                        state._minePatrolIdx = ((state._minePatrolIdx or 0) % #anchors) + 1
+                        local pTgt = anchors[state._minePatrolIdx]
+                        if not isInCaveNow() then pcall(ensureCaveState, true) end
+                        local _, _, hrpM = getChar()
+                        if hrpM and isYellowSpringsPos(hrpM.Position) then
+                            pcall(ensureYellowSpringsState, false, function() return not state.running or not state.autoQuest or not state.miningOnlyMode end)
+                        end
+                        state.statusText = "Mining + Shop: Scanning next ore zone..."
+                        pcall(travelTo, pTgt, function()
+                            return not state.running or not state.autoQuest or not state.miningOnlyMode
+                                or (state.autoGhostMarket and workspace:GetAttribute("GhostMarketOpen") == true and not state._gmNightCleared)
+                        end)
+                        task.wait(1.5)
+                    end
+                end
             elseif state.soulOnlyFocusMode then
                 pcall(rescueIfUnderground, nil)
                 state.autoSoulCultivation = true
