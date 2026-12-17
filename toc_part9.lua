@@ -477,7 +477,7 @@ stopCombatBuffs()return false
 end local postChar,_,postHrp=getChar()local postAir=mobIsDragon or aerialKite or isMobAirborne(mHrp,getCombatGroundExclude(postChar,mob),mob)if not(postAir and canHoverFlight)and isFlyingNow()then
 ensureFlight(false)elseif postAir and canHoverFlight and not isFlyingNow()and postHrp then
 ensureFlight(true)end
-ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local mobFightT0=os.clock()local mobSw0=state.swingId or 0 local mobHit0=state._meleeHitCount or 0
+ensureCombatBuffs(true,mHum,true,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true,aerialKite)local airLocked=mobIsDragon or aerialKite or postAir or initAir local lastAirSeenAt=os.clock()local lastLoopAirHover=false local mobFightT0=os.clock()local mobSw0=state.swingId or 0 local mobHit0=state._meleeHitCount or 0
  local atkSt={lastAttack=state._meleeLastAttack or 0,lastLauncher=state._meleeLastLauncher or 0,lastHeavy=state._meleeLastHeavy or 0,lastSkill=0,mobT0=mobFightT0,lastHitCnt=mobHit0,lastHitSw=mobSw0}local lastBuffCheck=os.clock()local previousHealth,previousMaxHealth=readyHum.Health,readyHum.MaxHealth local lowestBossHp,lastBossDamageAt,engaged=mHum.Health,os.clock(),false local RANGED_SKILLS=(pathFocus=="Fist")
 and(state._needLawThunder and{{id="HeavenlyThunder",cd=8.2},{id="QiBallBarrage",cd=8.2,range=55}}or{{id="QiBallBarrage",cd=8.2,range=55}})or((pathFocus=="Sword")and{{id="RiftSlash",cd=10.2,range=260},{id="AzureSword",cd=9.2,range=70},{id="HeavenlyThunder",cd=8.2,range=108}}or((pathFocus=="Dagger"or pathFocus=="Spear"or pathFocus=="Saber")and((tonumber(lp:GetAttribute("LawLevel_Thunder"))or 0)<9 and{{id="HeavenlyThunder",cd=8.2,range=108}}or{})or{
 {id="RiftSlash",cd=10.2,range=260},{id="HeavenlyThunder",cd=5.0,range=108},{id="QiBlast",cd=lp:GetAttribute("Awakened_QiBlast")==true and 25.5 or 8.2,range=98},{id="BonePatriarchPalm",cd=16.2,range=88},{id="AzureSword",cd=9.2,range=70},{id="RedPlumSnow",cd=9.2,range=70},{id="QiBallBarrage",cd=8.2,range=58},{id="WhiteDeerTreadsSnow",cd=12.2,range=56},}))local function tryGoldenBell(humNow,frac,nowT,forcePosture)
@@ -510,7 +510,7 @@ state.activeFightMob=nil
 stopCombatBuffs()return false
 end
 if os.clock()-lastBuffCheck>=3 then
-lastBuffCheck=os.clock()ensureCombatBuffs(true,mHum,false,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true)end local burst=previousMaxHealth==hum.MaxHealth and previousHealth-hum.Health or 0
+lastBuffCheck=os.clock()ensureCombatBuffs(true,mHum,false,pathFocus,bossFight or aerialKite,obj.preferOrigSword==true,aerialKite)end local burst=previousMaxHealth==hum.MaxHealth and previousHealth-hum.Health or 0
 previousHealth,previousMaxHealth=hum.Health,hum.MaxHealth
 if burst>=hum.MaxHealth*0.18 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
@@ -609,7 +609,8 @@ desired=pickClearApproachPos(mHrp.Position,meleeDist,nil,nil,-mHrp.CFrame.LookVe
  local pos=adjustTargetAvoidSectGates(hrp.Position,Vector3.new(desired.X,targetY,desired.Z),airHover)local distToBoss=Vector2.new(mHrp.Position.X-hrp.Position.X,mHrp.Position.Z-hrp.Position.Z).Magnitude local distToPos=(hrp.Position-pos).Magnitude local aimV=mHrp.Position-hrp.Position local distToMob3D=aimV.Magnitude local vertGap=math.abs(pos.Y-hrp.Position.Y)if airHover then
 if dangerous and not isFlyingNow()then tryGoldenBell(hum,0.65,now)end
 if not isFlyingNow()then
-if aerialKite and engaged then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if aerialKite and engaged and now-(state._lastKiteDropLog or 0)>=2.5 then
+state._lastKiteDropLog=now local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then pcall(gD,"COMBAT","AERIAL_KITE_DROP",{mob=mobIdStr,dist=math.floor(distToMob3D)})end
 end
 ensureFlight(true)end
@@ -735,7 +736,9 @@ end
 end
 end
 end
+if not(obj.keepBuffs==true and findMatchingMob(mobSet,wantCave,obj.matchFn,obj.ignoreGuardDanger,obj.scoreFn)~=nil)then
 stopCombatBuffs()if not state.evadingDanger and isFlyingNow()then ensureFlight(false)end
+end
 end
 local function runBeastAwakeningTrial()local gEB=getgenv and getgenv().__TocEnv local findMySoulBodyPos=(gEB and gEB.findMySoulBodyPos)or function()return nil end local trySoulShortSnap=(gEB and gEB.trySoulShortSnap)or function()return false end
 state.statusText="Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."state._lastBeastStats={touches=0,hits=0}local bEnd=os.clock()+126 local navExB=buildNavExcludes()local dodgeSide=1 local lastWindAt=0 local tExitBody=os.clock()while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()-tExitBody<1.35 do

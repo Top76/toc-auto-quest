@@ -538,12 +538,12 @@ payload={aimOrigin=hrp.Position,aimDirection=dir,targetPosition=tPos,targetInsta
 if skillId=="QiBlast"then local prepAt=os.clock()state.lastSkillUse["QiBlast"]=prepAt
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,prepAt+0.42)state._qiBlastPending={at=prepAt,tPos=tPos,targetInst=targetInst,dir=dir,payload=payload}fireSkillRemote("QiBlast","PrepareCast",payload)if not isAsync then task.wait(0.14)end
 elseif skillId=="HeavenlyThunder"then
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.68)fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.95)fireSkillRemote("HeavenlyThunder","Cast",payload)elseif info.skillType=="Toggle"then
 fireSkillRemote(skillId,info.category=="Form"and "ToggleForm"or "Toggle")elseif info.skillType=="Channel"or skillId=="QiankunSack"or(info.input and info.input.action=="Hold")then local dur=(skillId=="QiankunSack")and 0.65 or(isAsync and 0.35 or 0.25)state._channelBusyUntil=os.clock()+dur+0.18
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,state._channelBusyUntil)fireSkillRemote(skillId,"Start",payload)if isAsync then
 task.delay(dur,function()fireSkillRemote(skillId,"Stop")end)else
 task.wait(dur)fireSkillRemote(skillId,"Stop")end
-else local busyDur=(skillId=="RiftSlash"and 0.72)or(skillId=="FloatingSword"and 0.65)or 0.46
+else local busyDur=(skillId=="RiftSlash"and 1.15)or(skillId=="FloatingSword"and 0.75)or 0.46
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+busyDur)fireSkillRemote(skillId,"Cast",payload)end
 state.lastSkillUse[skillId]=os.clock()local gDC=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagRecordSkillCast
 if gDC then pcall(gDC,skillId,state.activeFightMob,state._manaGuardActive==true)end
@@ -595,7 +595,7 @@ return true
 end
 return false
 end
-local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword)local _,hm,hrp=getChar()local isProjSoul=(lp:GetAttribute("SoulProjected")==true)if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()or(not isProjSoul and(isActivelyTraining()or lp:GetAttribute("CurrentTrainingStation")~=nil
+local function ensureCombatBuffs(inCombat,targetHum,force,pathFocus,bossFight,preferOrigSword,isAerialKite)local _,hm,hrp=getChar()local isProjSoul=(lp:GetAttribute("SoulProjected")==true)if not hrp or not hm or hm.Health<=0 or isInTrialOrBreakthrough()or(not isProjSoul and(isActivelyTraining()or lp:GetAttribute("CurrentTrainingStation")~=nil
 or lp:GetAttribute("TrainingState")=="Entering"or lp:GetAttribute("TrainingState")=="Exiting"))then
 return
 end local flying=isFlyingNow()local groundedOk=(not flying)and(not hrp.Anchored)and(not isLegitAnchor())local myHp=hm.MaxHealth local isPathGrind=(pathFocus~=nil)local swordFocus=(pathFocus=="Sword")local targetRatio=(targetHum and targetHum.MaxHealth or 0)/math.max(1,myHp)local throttleDmg=isPathGrind and(not targetHum or targetRatio<0.05)if isPathGrind and not swordFocus and lp:GetAttribute("Skill_FloatingSword_Active")==true then
@@ -661,7 +661,7 @@ state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)f
 end
 if not weakMobSaveQi and owned.QiStrengthening and hasQiEn and lp:GetAttribute("Skill_QiStrengthening_Active")~=true and not isSkillBusyAttr()and os.clock()>=(state._actionBusyUntil or 0)and os.clock()>=((state._skillCdUntil and state._skillCdUntil["QiStrengthening"])or 0)then
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.32)fireSkillRemote("QiStrengthening","ToggleForm")end
-if not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive and(not weakMobSaveQi or qiFracNow>=0.45)then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
+if not isAerialKite and not(isPathGrind and not swordFocus)and inCombat and owned.FloatingSword and not state._manaGuardActive and(not weakMobSaveQi or qiFracNow>=0.45)then local wantOrigFS=(preferOrigSword==true)or((not bossFight)and targetRatio<0.65)ensureFloatingSwordForm(wantOrigFS)local nowF=os.clock()local fsActB=(lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true)if fsActB then
 state._fsWasActive=true
 elseif state._fsWasActive then
 state._fsWasActive=false
@@ -671,7 +671,7 @@ if not fsActB and nowF>=fsCdUntil and nowF-(state._fsEndedAt or 0)>=fsCd
 and nowF-(state.lastSkillUse["FloatingSword"]or 0)>fsCd then
 castSkillFast("FloatingSword",hrp.Position)end
 end
-if not groundedOk or weakMobSaveQi then return end
+if isAerialKite or not groundedOk or weakMobSaveQi then return end
 if inCombat and owned.DharmaAvatar and lp:GetAttribute("Skill_DharmaAvatar_Active")~=true
 and not isSkillBusyAttr()and os.clock()-(state.lastSkillUse["DharmaAvatar"]or 0)>31 then
 state.lastSkillUse["DharmaAvatar"]=os.clock()task.spawn(function()fireSkillRemote("DharmaAvatar","Start")task.wait(0.55)fireSkillRemote("DharmaAvatar","Stop")end)end local spBusy=lp:GetAttribute("Skill_SpiritualPressure_Active")==true

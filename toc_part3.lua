@@ -424,7 +424,7 @@ startEss=tonumber(lp:GetAttribute("SoulEssence"))or 0,loopRing={},loopRingIdx=0,
 d.skillStats=d.skillStats or{}d.routeStats=d.routeStats or{}d.flyTrail=d.flyTrail or{}d.flyToggles=d.flyToggles or{}d.loopRing=d.loopRing or{}d.lastScorecardAt=d.lastScorecardAt or os.clock()d.lastKpiSnapAt=d.lastKpiSnapAt or os.clock()diagInitRingBuffers(d)if not d.sessionLogged and not d._emittingSession and diagLog and state.autoDiagLog~=false then
 d.sessionLogged=true
 d._emittingSession=true local bVer=tostring((getgenv and getgenv().__TocBuildVer)or "dev")local jS0=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("Jade")diagLog("SYS","SESSION_START",{ver=bVer,soulStage=tonumber(lp:GetAttribute("SoulStage"))or 0,soulEss=tonumber(lp:GetAttribute("SoulEssence"))or 0,jade=jS0 and tonumber(jS0.Value)or 0,autoJadeRefine=state.autoJadeRefine==true,autoBuySupplies=state.autoBuySupplies==true,
-ghostMode=tostring(state.ghostMarketBuyMode or ""),autoBiSForge=state.autoBiSForge==true,dualTask=state.soulDualTask==true,dualPath=state.soulDualTaskPath==true,soulNoclip=state.soulNoclipSnap==true,autoPills=state.autoPills==true,autoPause=state.autoPausePills==true,statMode=tostring(state.endgameStatMode or "Auto"),})d._emittingSession=false
+ghostMode=tostring(state.ghostMarketBuyMode or ""),autoBiSForge=state.autoBiSForge==true,dualTask=state.soulDualTask==true,dualPath=state.soulDualTaskPath==true,soulNoclip=state.soulNoclipSnap==true,autoPills=state.autoPills==true,autoPause=state.autoPausePills==true,miningOnly=state.miningOnlyMode==true,statMode=tostring(state.endgameStatMode or "Auto"),})d._emittingSession=false
 end
 return d
 end
