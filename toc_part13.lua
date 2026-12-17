@@ -460,8 +460,20 @@ retStartDist=math.floor(initD3)local retTimeout=math.max(16,math.min(45,math.flo
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(bPos+Vector3.new(9,0,0))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince,underDeckSince=hrp.Position,t0,0,nil,nil
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
-bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude
-if d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
+bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local flatRetD=Vector2.new(dv.X,dv.Z).Magnitude local isUnderDeckNow=(flatRetD<16 and(bPos.Y-hrp.Position.Y)>=6.0)if isUnderDeckNow then
+underDeckSince=underDeckSince or os.clock()else
+underDeckSince=nil
+end
+if isUnderDeckNow and state.soulNoclipSnap==true and(os.clock()-underDeckSince)>=1.1 then local fromYVal=math.floor(hrp.Position.Y)local hopPos=Vector3.new(bPos.X,bPos.Y+3.5,bPos.Z)state._soulSnapPhaseUntil=os.clock()+0.35
+hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
+hrp.CFrame=CFrame.new(hopPos)*rotH
+lastP=hopPos
+stillAt=os.clock()underDeckSince=nil
+retHops+=1
+if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="under_deck_hop",fromY=fromYVal,toY=math.floor(hopPos.Y)})end
+task.wait(0.12)continue
+end
+if not isUnderDeckNow and d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
 if trySoulShortSnap(approachP,bPos,true,60)then
 task.wait(0.12)continue
 end
@@ -472,27 +484,18 @@ setCombatAirAim(nil)if isFlyingNow()then ensureFlight(false)end local outR=Vecto
 end
 else
 nearBodySince=nil
-end local vGap=math.abs(dv.Y)local flatRetD=Vector2.new(dv.X,dv.Z).Magnitude
-if flatRetD<16 and(bPos.Y-hrp.Position.Y)>=7.0 then
-underDeckSince=underDeckSince or os.clock()else
-underDeckSince=nil
-end
-if(hrp.Position-lastP).Magnitude>=2.2 then
+end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
 stillAt=os.clock()end local stuckSecRet=(d3>6)and(os.clock()-stillAt)or 0 local stuck=stuckSecRet>=0.7 local ncRet=(state.soulNoclipSnap==true)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if ncRet and isFlyingNow()and(blocked or stuck)then
 state._soulSmartPhaseUntil=os.clock()+1.1
-end local underDeckTrapped=underDeckSince~=nil and(os.clock()-underDeckSince)>=1.4
-if(stuckSecRet>=2.4 or underDeckTrapped)and ncRet then local hopPos
-if underDeckTrapped then
-hopPos=Vector3.new(bPos.X,bPos.Y+3.5,bPos.Z)underDeckSince=nil
-else local hopDir=dv.Magnitude>0.5 and Vector3.new(dv.X,0,dv.Z)or Vector3.new(1,0,0)hopDir=hopDir.Magnitude>0.2 and hopDir.Unit or Vector3.new(1,0,0)local hopDist=math.min(26,math.max(12,d3-6))local hopXY=hrp.Position+hopDir*hopDist local flH=rayFloor(Vector3.new(hopXY.X,math.max(hrp.Position.Y,bPos.Y)+28,hopXY.Z),-60,gEx)local hopY=flH and(flH.Position.Y+4.0)or(math.max(hrp.Position.Y,bPos.Y)+12)
-if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end
-hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)end local fromYVal=math.floor(hrp.Position.Y)state._soulSnapPhaseUntil=os.clock()+0.35
+end
+if stuckSecRet>=2.4 and ncRet then local hopDir=dv.Magnitude>0.5 and Vector3.new(dv.X,0,dv.Z)or Vector3.new(1,0,0)hopDir=hopDir.Magnitude>0.2 and hopDir.Unit or Vector3.new(1,0,0)local hopDist=math.min(26,math.max(12,d3-6))local hopXY=hrp.Position+hopDir*hopDist local flH=rayFloor(Vector3.new(hopXY.X,math.max(hrp.Position.Y,bPos.Y)+28,hopXY.Z),-60,gEx)local hopY=flH and(flH.Position.Y+4.0)or(math.max(hrp.Position.Y,bPos.Y)+12)
+if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end local hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)local fromYVal=math.floor(hrp.Position.Y)state._soulSnapPhaseUntil=os.clock()+0.35
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
 stillAt=os.clock()retHops+=1
-if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode=underDeckTrapped and "under_deck_hop"or "return_hop",fromY=fromYVal,toY=math.floor(hopPos.Y)})end
+if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=fromYVal,toY=math.floor(hopPos.Y)})end
 task.wait(0.1)continue
 end
 if stuck and os.clock()-lastRetStuckAt>=2.5 then

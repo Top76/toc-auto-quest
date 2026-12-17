@@ -1,8 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local RunService=game:GetService("RunService")
 local CAVE_NOQ_CELL,SCAN_ANGLES,SEA_Y,buildNavExcludes,clearFlightAttrs,ensureFlight,getCaveNoQGrid,getChar,getFlightSkillId,isCavePos=E.CAVE_NOQ_CELL,E.SCAN_ANGLES,E.SEA_Y,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getCaveNoQGrid,E.getChar,E.getFlightSkillId,E.isCavePos
-local isCrawlZonePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,lp,rayCeiling,rayCollidable,rayFloor,setFlightBKey=E.isCrawlZonePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.setFlightBKey
-local setFlightWKey,sphereCollidable,state=E.setFlightWKey,E.sphereCollidable,E.state
+local isCrawlZonePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isInsideSectHall,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor=E.isCrawlZonePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor
+local setFlightBKey,setFlightWKey,sphereCollidable,state=E.setFlightBKey,E.setFlightWKey,E.sphereCollidable,E.state
 local function pickClearApproachPos(originPos,radius,wallExclude,groundExclude,preferredDir)if not originPos then return originPos end
 if not wallExclude or not groundExclude then local wEx,gEx=buildNavExcludes()wallExclude=wallExclude or wEx
 groundExclude=groundExclude or gEx
@@ -386,8 +386,8 @@ end
 end
 return true
 end
-local function nearestGrottoNode(pos,wallExclude)local bestId,bestCost=nil,math.huge
-for id,np in pairs(GROTTO_NODES)do local dy=math.abs(np.Y-pos.Y)local d=(np-pos).Magnitude+(dy>20 and dy*12 or 0)if wallExclude and d<=220 then local off=Vector3.new(0,3.5,0)if rayCollidable(pos+off,(np+off)-(pos+off),wallExclude)then
+local function nearestGrottoNode(pos,wallExclude)local bestId,bestCost=nil,math.huge local wantYS=isYellowSpringsPos(pos)for id,np in pairs(GROTTO_NODES)do
+if isYellowSpringsPos(np)==wantYS then local dy=math.abs(np.Y-pos.Y)local d=(np-pos).Magnitude+(dy>20 and dy*12 or 0)if wallExclude and d<=220 then local off=Vector3.new(0,3.5,0)if rayCollidable(pos+off,(np+off)-(pos+off),wallExclude)then
 d=d+160
 end
 end
@@ -396,12 +396,18 @@ bestCost=d
 bestId=id
 end
 end
+end
 return bestId
 end
 local function computeCaveWaypoints(startPos,destPos,wallExclude,groundExclude,isFly)if not wallExclude or not groundExclude then
 wallExclude,groundExclude=buildNavExcludes()end local flat=destPos-startPos
 if flat.Magnitude<=170 and isCaveLegClear(startPos,destPos,wallExclude,groundExclude,isFly~=false)then
 return{destPos}end
+if isYellowSpringsPos(startPos)and isYellowSpringsPos(destPos)then
+if isFly~=false then local cruiseY=math.max(startPos.Y,destPos.Y)+12
+if flat.Magnitude<=45 then return{destPos}end local midP=Vector3.new((startPos.X+destPos.X)*0.5,cruiseY,(startPos.Z+destPos.Z)*0.5)return{midP,destPos}elseif flat.Magnitude<=140 then
+return computeGridPath(startPos,destPos,wallExclude,groundExclude,true,false)or{destPos}end
+end
 if flat.Magnitude<55 and math.abs(destPos.Y-startPos.Y)<=14 then
 return computeGridPath(startPos,destPos,wallExclude,groundExclude,true,isFly~=false)end local sId=nearestGrottoNode(startPos,wallExclude)
  local gId=nearestGrottoNode(destPos,wallExclude)if not sId or not gId or sId==gId then

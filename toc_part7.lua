@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildNavExcludes,diagEnsureState,diagFlush=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildNavExcludes,E.diagEnsureState,E.diagFlush
-local diagGetPaths,diagLog,diagLoopPercentiles,ensureCaveState,finishDialogue,getChar,getDangerMobs,getMobPos,isCavePos,isInCaveNow=E.diagGetPaths,E.diagLog,E.diagLoopPercentiles,E.ensureCaveState,E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.isCavePos,E.isInCaveNow
-local isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,rayCollidable,rayFloor,resolvePath,safeInvoke,state,toVec3=E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.rayCollidable,E.rayFloor,E.resolvePath,E.safeInvoke,E.state,E.toVec3
-local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local CAVE_GALLERY_POS,CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildNavExcludes,diagEnsureState=E.CAVE_GALLERY_POS,E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildNavExcludes,E.diagEnsureState
+local diagFlush,diagGetPaths,diagLog,diagLoopPercentiles,ensureCaveState,finishDialogue,getChar,getDangerMobs,getMobPos,isCavePos=E.diagFlush,E.diagGetPaths,E.diagLog,E.diagLoopPercentiles,E.ensureCaveState,E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.isCavePos
+local isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,rayCollidable,rayFloor,resolvePath,safeInvoke,state=E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.rayCollidable,E.rayFloor,E.resolvePath,E.safeInvoke,E.state
+local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function isReqUnlocked(curR,curS,curV,reqR,reqS,reqV)reqR=tonumber(reqR)or 0
 if curR>reqR then return true end
 if curR<reqR then return false end
@@ -788,6 +788,29 @@ end
 state.lastChestCheck=os.clock()state._chestSpawnDirty=false
 return openedAny
 end
+local function isWardBreakerFor(wardedMob,wardPos,cand)if not cand or cand==wardedMob then return false end
+if cand:GetAttribute("MobInvulnerable")==true or cand:GetAttribute("RootedInWard")==true then return false end local spName=tostring(cand:GetAttribute("MobSpawnName")or "")
+ local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if tostring(wardedMob:GetAttribute("MobId")or "")=="FallenImmortalAscendant"then
+return mId=="AscendantBoundHeart"end
+if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
+return cand:GetAttribute("WorldInheritanceGuard")~=nil and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=135
+end
+return spName:sub(1,11)=="AltarPuppet"or((mId=="CorpsePuppet"or mId=="IronCorpse")and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=65)end
+local function resolveMobFallback(obj,wantCave)local pos=toVec3(obj.targetPosition)if not pos and obj.markerTargetPath then local inst=resolvePath(obj.markerTargetPath)if inst then
+pos=inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position
+end
+end
+if not pos then local qbt=workspace:FindFirstChild("QuestBeamTarget")if qbt then local qPos=qbt:IsA("BasePart")and qbt.Position or qbt:GetPivot().Position
+if wantCave==nil or isCavePos(qPos)==wantCave then
+pos=qPos
+end
+end
+end
+if not pos and wantCave then
+pos=CAVE_GALLERY_POS
+end
+return pos
+end
 E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.diagBuildSummary,E.farmStonesForManual,E.findQiAreaPart,E.getDropNeedSnapshot,E.getUnlockedStations=BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,diagBuildSummary,farmStonesForManual,findQiAreaPart,getDropNeedSnapshot,getUnlockedStations
 E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isBossMob,E.isBossSelected,E.isChestAllowed,E.isCurrentlyInTargetZone,E.isOpenSkyStandable=hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isBossMob,isBossSelected,isChestAllowed,isCurrentlyInTargetZone,isOpenSkyStandable
-E.pickFastestStatToFarm,E.resolveZoneStandPos,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc=pickFastestStatToFarm,resolveZoneStandPos,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc
+E.isWardBreakerFor,E.pickFastestStatToFarm,E.resolveMobFallback,E.resolveZoneStandPos,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc=isWardBreakerFor,pickFastestStatToFarm,resolveMobFallback,resolveZoneStandPos,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc

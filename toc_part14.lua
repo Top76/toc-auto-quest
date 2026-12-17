@@ -336,8 +336,10 @@ if state.autoChests and hasReadyMapChest and hasReadyMapChest(true,false,2500000
 return true,"surface_chest"end
 if state.autoManuals and hasAffordableManualUpgrade and hasAffordableManualUpgrade()then
 return true,"merchant"end
-if(state.autoForge or state.autoBiSForge)and(nowChk-(state.lastForgeCheck or 0))>=120 then
+if(state.autoForge or state.autoBiSForge)and(nowChk-(state.lastForgeCheck or 0))>=300 then local fSnap=state._forgeSnap local fMats=type(fSnap)=="table"and fSnap.materials or nil local fTemp=fMats and(tonumber(fMats.TemperingStone)or 0)or 0 local fItems=type(fSnap)=="table"and type(fSnap.items)=="table"and #fSnap.items or 0
+if fTemp>=20 or fItems>=35 or(nowChk-(state.lastForgeCheck or 0))>=900 then
 return true,"smithy"end
+end
 if state.soulDualTaskPath==true and activePathFocus and workspace:GetServerTimeNow()>=(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)then local curPLv=tonumber(lp:GetAttribute("PathLevel_"..activePathFocus))or 0
 if curPLv>(activePathStartLv or curPLv)then
 for _,op in ipairs({"Saber","Spear","Dagger","Fist","Sword"})do
@@ -370,7 +372,8 @@ end
 end
 end
 return bestEc,bestD
-end local function claimLiveEchoesNow(maxSec)local deadline=os.clock()+(maxSec or 14)local claimedAny=false
+end local function claimLiveEchoesNow(maxSec)if not needsSoulEssNow()then return false,false end local deadline=os.clock()+(maxSec or 14)
+ local claimedAny=false
 while os.clock()<deadline do
 touchLoopBeat()local ex,exR=shouldExitDayCycle()if ex then exitReason=exR;return claimedAny,true end local _,hm,hrp=getChar()if not hm or not hrp then break end
 bodyPos=findMySoulBodyPos()or bodyPos local ec,dE=findNearestReachableEcho(hrp.Position)if not ec then break end

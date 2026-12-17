@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local CAVE_ENTRANCE_POS,CAVE_GALLERY_POS,R,SAFEZONE_SHRINE_POS,SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline=E.CAVE_ENTRANCE_POS,E.CAVE_GALLERY_POS,E.R,E.SAFEZONE_SHRINE_POS,E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline
-local autoOptimizeRoots,autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget=E.autoOptimizeRoots,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget
-local collectMapChests,collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots,fireSwordManifestVolley=E.collectMapChests,E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots,E.fireSwordManifestVolley
-local getBreakthroughInfoCached,getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,getSectGateVeils,hasReadyMapChest,isBossMob,isBossSelected=E.getBreakthroughInfoCached,E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.getSectGateVeils,E.hasReadyMapChest,E.isBossMob,E.isBossSelected
-local isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isSectBasePos,isYellowSpringsPos=E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isSectBasePos,E.isYellowSpringsPos
-local leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,refreshSkillMeta,resolvePath,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim=E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.refreshSkillMeta,E.resolvePath,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim
+local CAVE_ENTRANCE_POS,R,SAFEZONE_SHRINE_POS,SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots=E.CAVE_ENTRANCE_POS,E.R,E.SAFEZONE_SHRINE_POS,E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots
+local autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget,collectMapChests=E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget,E.collectMapChests
+local collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots,fireSwordManifestVolley,getBreakthroughInfoCached=E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots,E.fireSwordManifestVolley,E.getBreakthroughInfoCached
+local getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,getSectGateVeils,hasReadyMapChest,isBossMob,isBossSelected,isCavePos=E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.getSectGateVeils,E.hasReadyMapChest,E.isBossMob,E.isBossSelected,E.isCavePos
+local isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isSectBasePos,isWardBreakerFor,isYellowSpringsPos=E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isSectBasePos,E.isWardBreakerFor,E.isYellowSpringsPos
+local leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,refreshSkillMeta,resolveMobFallback,safeCombatGroundPos,safeRequestStreamAround,setCombatAirAim=E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.refreshSkillMeta,E.resolveMobFallback,E.safeCombatGroundPos,E.safeRequestStreamAround,E.setCombatAirAim
 local setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs,toVec3,touchLoopBeat,trainAtStation,travelTo=E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo
 local tryBreakthrough,tryShrineFastTravel,trySmartRespawnReturn=E.tryBreakthrough,E.tryShrineFastTravel,E.trySmartRespawnReturn
 local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end
@@ -80,14 +80,6 @@ end
 if getgenv and getgenv().__TocEnv then
 getgenv().__TocEnv.evadeLethalBossIfNeeded=evadeLethalBossIfNeeded
 end
-local function isWardBreakerFor(wardedMob,wardPos,cand)if not cand or cand==wardedMob then return false end
-if cand:GetAttribute("MobInvulnerable")==true or cand:GetAttribute("RootedInWard")==true then return false end local spName=tostring(cand:GetAttribute("MobSpawnName")or "")
- local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if tostring(wardedMob:GetAttribute("MobId")or "")=="FallenImmortalAscendant"then
-return mId=="AscendantBoundHeart"end
-if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
-return cand:GetAttribute("WorldInheritanceGuard")~=nil and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=135
-end
-return spName:sub(1,11)=="AltarPuppet"or((mId=="CorpsePuppet"or mId=="IronCorpse")and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=65)end
 local function findMatchingMob(mobSet,wantCave,matchFn,ignoreGuardDanger,scoreFn)local char,myHum,hrp=getChar()if not hrp then return nil end local am=workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return nil end local dangers=getDangerMobs(nil)
  local myMaxHp=myHum and myHum.MaxHealth or 100000 local wardedTarget,wardedPos=nil,nil
 if not matchFn then
@@ -130,21 +122,6 @@ end
 end
 end
 return best
-end
-local function resolveMobFallback(obj,wantCave)local pos=toVec3(obj.targetPosition)if not pos and obj.markerTargetPath then local inst=resolvePath(obj.markerTargetPath)if inst then
-pos=inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position
-end
-end
-if not pos then local qbt=workspace:FindFirstChild("QuestBeamTarget")if qbt then local qPos=qbt:IsA("BasePart")and qbt.Position or qbt:GetPivot().Position
-if wantCave==nil or isCavePos(qPos)==wantCave then
-pos=qPos
-end
-end
-end
-if not pos and wantCave then
-pos=CAVE_GALLERY_POS
-end
-return pos
 end
 local function huntOpBossDrops(allowCave,highTierOnly)if lp:GetAttribute("InFallenRift")==true then return false end
 state._bossSpawnDirty=false local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
@@ -444,15 +421,25 @@ or(state.skillMeta and state.skillMeta.owned and state.skillMeta.owned.FloatingS
 if mobIsDragon then
 approachPos=mPosInit
 elseif aerialKite then local _,_,curR=getChar()local awayF=curR and Vector3.new(curR.Position.X-mPosInit.X,0,curR.Position.Z-mPosInit.Z)or Vector3.new(1,0,0)local awayU=awayF.Magnitude>1 and awayF.Unit or Vector3.new(1,0,0)approachPos=mPosInit+awayU*44+Vector3.new(0,28,0)elseif mHrp then local navWallEx,navGroundEx=buildNavExcludes()approachPos=pickClearApproachPos(mHrp.Position,meleeDist,navWallEx,navGroundEx,-mHrp.CFrame.LookVector)else
-approachPos=mPosInit+Vector3.new(0,1.5,0)end local travelFails=0 local airHandover=false local preRespawnAt=state.lastSmartRespawnAt local _,_,initHrpChk=getChar()local shortFlatMobApproach=(not bossFight)and(not initAir)and initHrpChk~=nil
-and Vector2.new(approachPos.X-initHrpChk.Position.X,approachPos.Z-initHrpChk.Position.Z).Magnitude<=82
+approachPos=mPosInit+Vector3.new(0,1.5,0)end local travelFails=0 local airHandover=false local preRespawnAt=state.lastSmartRespawnAt local _,_,initHrpChk=getChar()local initSnapDone=false
+if lp:GetAttribute("SoulProjected")==true and state.soulNoclipSnap==true and initHrpChk and not initAir then local gSn=getgenv and getgenv().__TocEnv local dSn=(approachPos-initHrpChk.Position).Magnitude
+if gSn and gSn.trySoulShortSnap and dSn>10 and dSn<=58 then local bpSn=gSn.findMySoulBodyPos and gSn.findMySoulBodyPos()or nil
+initSnapDone=gSn.trySoulShortSnap(approachPos,bpSn,false,58)==true
+end
+end local initFlatApp=initHrpChk and Vector2.new(approachPos.X-initHrpChk.Position.X,approachPos.Z-initHrpChk.Position.Z).Magnitude or 999 local clearMobLOS=initHrpChk~=nil and not sphereCollidable(initHrpChk.Position+Vector3.new(0,2.5,0),approachPos-initHrpChk.Position,1.0,initEx)local shortFlatMobApproach=(not bossFight)and(not initAir)and initHrpChk~=nil
+and initFlatApp<=82
 and math.abs(approachPos.Y-initHrpChk.Position.Y)<=10
-and not sphereCollidable(initHrpChk.Position+Vector3.new(0,2.5,0),approachPos-initHrpChk.Position,1.0,initEx)local initTravelOpts=initAir and{keepFlying=canHoverFlight,forceAirMount=true}or(shortFlatMobApproach and{noFlight=true}or nil)local initTravelOk=travelTo(approachPos,function()if(not state.respawnTeleporting and preRespawnAt==state.lastSmartRespawnAt and readyHum.Health<=0)or stopCond()or not mob.Parent or mHum.Health<=0 then
+and clearMobLOS local caveBlockedFly=(not initAir)and(not clearMobLOS)and initHrpChk~=nil and isCavePos(initHrpChk.Position)and initFlatApp>22 and state.autoFlight and state.autoCaveFlight local initTravelOpts=initAir and{keepFlying=canHoverFlight,forceAirMount=true}or(caveBlockedFly and{forceAirMount=true}or(shortFlatMobApproach and{noFlight=true}or nil))local initTravelOk=initSnapDone or travelTo(approachPos,function()
+if(not state.respawnTeleporting and preRespawnAt==state.lastSmartRespawnAt and readyHum.Health<=0)or stopCond()or not mob.Parent or mHum.Health<=0 then
 return true
 end
 if not mHrp or not mHrp.Parent then local liveR=mob:FindFirstChild("HumanoidRootPart")if liveR then mHrp=liveR end
+end local _,_,rNow=getChar()if mHrp and mHrp.Parent and rNow then local dLive=(mHrp.Position-rNow.Position).Magnitude
+if dLive<=meleeDist+6 or(dLive<=48 and(mHrp.Position-approachPos).Magnitude>16)then
+return true
 end
-if keepFlyInit and isFlyingNow()and not isInCaveNow()then local _,_,rNow=getChar()local curMobP=(mHrp and mHrp.Parent)and mHrp.Position or mPosInit
+end
+if keepFlyInit and isFlyingNow()and not isInCaveNow()then local curMobP=(mHrp and mHrp.Parent)and mHrp.Position or mPosInit
 if rNow and(curMobP-rNow.Position).Magnitude<=300 then
 airHandover=true
 return true

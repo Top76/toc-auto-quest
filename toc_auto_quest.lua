@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="f1220c3"end
+if getgenv then getgenv().__TocBuildVer="2d5c2ea"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -149,8 +149,8 @@ table.insert(state.conns,skillResEv.OnClientEvent:Connect(function(ok,sk,msg,ext
 if sk=="QiBlast"then
 if ok==true and type(extra)=="table"and extra.prepared==true then local pend=state._qiBlastPending
 if pend and(os.clock()-(pend.at or 0))<=1.5 then
-state._qiBlastPending=nil
-state.lastSkillUse["QiBlast"]=os.clock()local _,_,rNow=getChar()local pNow=pend.payload
+state._qiBlastPending=nil local nowQB=os.clock()state.lastSkillUse["QiBlast"]=nowQB
+state._actionBusyUntil=math.max(state._actionBusyUntil or 0,nowQB+0.55)local cNow=lp.Character local rNow=cNow and cNow:FindFirstChild("HumanoidRootPart")local pNow=pend.payload
 if rNow and pend.tPos then local dv=pend.tPos-rNow.Position
 pNow={aimOrigin=rNow.Position,aimDirection=dv.Magnitude>0.1 and dv.Unit or pend.dir,targetPosition=pend.tPos,targetInstance=pend.targetInst}end
 pcall(function()R.RequestSkill:FireServer("QiBlast","QuickRelease",pNow)end)end

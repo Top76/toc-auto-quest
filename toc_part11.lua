@@ -130,7 +130,7 @@ end
 end
 end
 return plan
-end local refPlanPre=buildSmartRefinePlan(snap,mats)local hasOtherSmithyWork=canSmelt or(#wantedCrafts>0)or needsSalvage local tempStonePre=tonumber(mats.TemperingStone)or 0 local hasRefineCand=(#refPlanPre>0)and(allowWhenPaused or hasOtherSmithyWork or tempStonePre>=6)if not hasOtherSmithyWork and not hasRefineCand then
+end local refPlanPre=buildSmartRefinePlan(snap,mats)local hasOtherSmithyWork=canSmelt or(#wantedCrafts>0)or needsSalvage local tempStonePre=tonumber(mats.TemperingStone)or 0 local hasRefineCand=(#refPlanPre>0)and(allowWhenPaused or hasOtherSmithyWork or tempStonePre>=20)if not hasOtherSmithyWork and not hasRefineCand then
 if didEquipAny then getUpdate1Snapshot(true)end
 if allowWhenPaused then state._manualU1Task=nil end
 return didEquipAny
