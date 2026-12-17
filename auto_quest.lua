@@ -22963,7 +22963,7 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
     end
 
     local function findNearestReachableEcho(curPos)
-        if type(state._soulEchoMap) ~= "table" or not curPos then return nil end
+        if not needsSoulEssNow() or type(state._soulEchoMap) ~= "table" or not curPos then return nil end
         local nowE = os.clock()
         local curInYS = isYellowSpringsPos(curPos)
         local miniCdMap = state._soulMiniEchoSpotCd
