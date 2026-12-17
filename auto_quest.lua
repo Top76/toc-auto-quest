@@ -525,8 +525,11 @@ if skillResEv and skillResEv:IsA("RemoteEvent") then
                 local pend = state._qiBlastPending
                 if pend and (os.clock() - (pend.at or 0)) <= 1.5 then
                     state._qiBlastPending = nil
-                    state.lastSkillUse["QiBlast"] = os.clock()
-                    local _, _, rNow = getChar()
+                    local nowQB = os.clock()
+                    state.lastSkillUse["QiBlast"] = nowQB
+                    state._actionBusyUntil = math.max(state._actionBusyUntil or 0, nowQB + 0.55)
+                    local cNow = lp.Character
+                    local rNow = cNow and cNow:FindFirstChild("HumanoidRootPart")
                     local pNow = pend.payload
                     if rNow and pend.tPos then
                         local dv = pend.tPos - rNow.Position
@@ -2599,18 +2602,21 @@ end
 
 local function nearestGrottoNode(pos, wallExclude)
     local bestId, bestCost = nil, math.huge
+    local wantYS = isYellowSpringsPos(pos)
     for id, np in pairs(GROTTO_NODES) do
-        local dy = math.abs(np.Y - pos.Y)
-        local d = (np - pos).Magnitude + (dy > 20 and dy * 12 or 0)
-        if wallExclude and d <= 220 then
-            local off = Vector3.new(0, 3.5, 0)
-            if rayCollidable(pos + off, (np + off) - (pos + off), wallExclude) then
-                d = d + 160
+        if isYellowSpringsPos(np) == wantYS then
+            local dy = math.abs(np.Y - pos.Y)
+            local d = (np - pos).Magnitude + (dy > 20 and dy * 12 or 0)
+            if wallExclude and d <= 220 then
+                local off = Vector3.new(0, 3.5, 0)
+                if rayCollidable(pos + off, (np + off) - (pos + off), wallExclude) then
+                    d = d + 160
+                end
             end
-        end
-        if d < bestCost then
-            bestCost = d
-            bestId = id
+            if d < bestCost then
+                bestCost = d
+                bestId = id
+            end
         end
     end
     return bestId
@@ -2623,6 +2629,17 @@ local function computeCaveWaypoints(startPos, destPos, wallExclude, groundExclud
     local flat = destPos - startPos
     if flat.Magnitude <= 170 and isCaveLegClear(startPos, destPos, wallExclude, groundExclude, isFly ~= false) then
         return {destPos}
+    end
+    -- Yellow Springs is an open high-ceiling basin (not a tight Grotto tunnel): fly directly over walls/river or grid-walk locally without snapping to distant Grotto nodes!
+    if isYellowSpringsPos(startPos) and isYellowSpringsPos(destPos) then
+        if isFly ~= false then
+            local cruiseY = math.max(startPos.Y, destPos.Y) + 12
+            if flat.Magnitude <= 45 then return {destPos} end
+            local midP = Vector3.new((startPos.X + destPos.X) * 0.5, cruiseY, (startPos.Z + destPos.Z) * 0.5)
+            return {midP, destPos}
+        elseif flat.Magnitude <= 140 then
+            return computeGridPath(startPos, destPos, wallExclude, groundExclude, true, false) or {destPos}
+        end
     end
     if flat.Magnitude < 55 and math.abs(destPos.Y - startPos.Y) <= 14 then
         return computeGridPath(startPos, destPos, wallExclude, groundExclude, true, isFly ~= false)
@@ -12195,6 +12212,45 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
     return openedAny
 end
 
+local function isWardBreakerFor(wardedMob, wardPos, cand)
+    if not cand or cand == wardedMob then return false end
+    if cand:GetAttribute("MobInvulnerable") == true or cand:GetAttribute("RootedInWard") == true then return false end
+    local spName = tostring(cand:GetAttribute("MobSpawnName") or "")
+    local mId = tostring(cand:GetAttribute("MobId") or "")
+    local cp = getMobPos(cand)
+    if tostring(wardedMob:GetAttribute("MobId") or "") == "FallenImmortalAscendant" then
+        return mId == "AscendantBoundHeart"
+    end
+    if wardedMob:GetAttribute("WorldInheritanceGuard") ~= nil or cand:GetAttribute("WorldInheritanceGuard") ~= nil then
+        return cand:GetAttribute("WorldInheritanceGuard") ~= nil and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 135
+    end
+    return spName:sub(1, 11) == "AltarPuppet"
+        or ((mId == "CorpsePuppet" or mId == "IronCorpse") and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 65)
+end
+
+local function resolveMobFallback(obj, wantCave)
+    local pos = toVec3(obj.targetPosition)
+    if not pos and obj.markerTargetPath then
+        local inst = resolvePath(obj.markerTargetPath)
+        if inst then
+            pos = inst:IsA("BasePart") and inst.Position or inst:GetPivot().Position
+        end
+    end
+    if not pos then
+        local qbt = workspace:FindFirstChild("QuestBeamTarget")
+        if qbt then
+            local qPos = qbt:IsA("BasePart") and qbt.Position or qbt:GetPivot().Position
+            if wantCave == nil or isCavePos(qPos) == wantCave then
+                pos = qPos
+            end
+        end
+    end
+    if not pos and wantCave then
+        pos = CAVE_GALLERY_POS
+    end
+    return pos
+end
+
 local trainWithTool, maybeSaveTrainShrine, periodicTrainMaint
 
 local function trainAtStation(statType, filterSet, markerPath, stopCond, targetPos, preferBest)
@@ -14055,22 +14111,6 @@ if getgenv and getgenv().__TocEnv then
     getgenv().__TocEnv.evadeLethalBossIfNeeded = evadeLethalBossIfNeeded
 end
 
-local function isWardBreakerFor(wardedMob, wardPos, cand)
-    if not cand or cand == wardedMob then return false end
-    if cand:GetAttribute("MobInvulnerable") == true or cand:GetAttribute("RootedInWard") == true then return false end
-    local spName = tostring(cand:GetAttribute("MobSpawnName") or "")
-    local mId = tostring(cand:GetAttribute("MobId") or "")
-    local cp = getMobPos(cand)
-    if tostring(wardedMob:GetAttribute("MobId") or "") == "FallenImmortalAscendant" then
-        return mId == "AscendantBoundHeart"
-    end
-    if wardedMob:GetAttribute("WorldInheritanceGuard") ~= nil or cand:GetAttribute("WorldInheritanceGuard") ~= nil then
-        return cand:GetAttribute("WorldInheritanceGuard") ~= nil and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 135
-    end
-    return spName:sub(1, 11) == "AltarPuppet"
-        or ((mId == "CorpsePuppet" or mId == "IronCorpse") and cp ~= nil and wardPos ~= nil and (cp - wardPos).Magnitude <= 65)
-end
-
 local function findMatchingMob(mobSet, wantCave, matchFn, ignoreGuardDanger, scoreFn)
     local char, myHum, hrp = getChar()
     if not hrp then return nil end
@@ -14142,29 +14182,6 @@ local function findMatchingMob(mobSet, wantCave, matchFn, ignoreGuardDanger, sco
         end
     end
     return best
-end
-
-local function resolveMobFallback(obj, wantCave)
-    local pos = toVec3(obj.targetPosition)
-    if not pos and obj.markerTargetPath then
-        local inst = resolvePath(obj.markerTargetPath)
-        if inst then
-            pos = inst:IsA("BasePart") and inst.Position or inst:GetPivot().Position
-        end
-    end
-    if not pos then
-        local qbt = workspace:FindFirstChild("QuestBeamTarget")
-        if qbt then
-            local qPos = qbt:IsA("BasePart") and qbt.Position or qbt:GetPivot().Position
-            if wantCave == nil or isCavePos(qPos) == wantCave then
-                pos = qPos
-            end
-        end
-    end
-    if not pos and wantCave then
-        pos = CAVE_GALLERY_POS
-    end
-    return pos
 end
 
 local function huntOpBossDrops(allowCave, highTierOnly)
@@ -14808,12 +14825,24 @@ local function fightMobs(obj, stopCond, questId)
                 local airHandover = false
                 local preRespawnAt = state.lastSmartRespawnAt
                 local _, _, initHrpChk = getChar()
+                local initSnapDone = false
+                if lp:GetAttribute("SoulProjected") == true and state.soulNoclipSnap == true and initHrpChk and not initAir then
+                    local gSn = getgenv and getgenv().__TocEnv
+                    local dSn = (approachPos - initHrpChk.Position).Magnitude
+                    if gSn and gSn.trySoulShortSnap and dSn > 10 and dSn <= 58 then
+                        local bpSn = gSn.findMySoulBodyPos and gSn.findMySoulBodyPos() or nil
+                        initSnapDone = gSn.trySoulShortSnap(approachPos, bpSn, false, 58) == true
+                    end
+                end
+                local initFlatApp = initHrpChk and Vector2.new(approachPos.X - initHrpChk.Position.X, approachPos.Z - initHrpChk.Position.Z).Magnitude or 999
+                local clearMobLOS = initHrpChk ~= nil and not sphereCollidable(initHrpChk.Position + Vector3.new(0, 2.5, 0), approachPos - initHrpChk.Position, 1.0, initEx)
                 local shortFlatMobApproach = (not bossFight) and (not initAir) and initHrpChk ~= nil
-                    and Vector2.new(approachPos.X - initHrpChk.Position.X, approachPos.Z - initHrpChk.Position.Z).Magnitude <= 82
+                    and initFlatApp <= 82
                     and math.abs(approachPos.Y - initHrpChk.Position.Y) <= 10
-                    and not sphereCollidable(initHrpChk.Position + Vector3.new(0, 2.5, 0), approachPos - initHrpChk.Position, 1.0, initEx)
-                local initTravelOpts = initAir and { keepFlying = canHoverFlight, forceAirMount = true } or (shortFlatMobApproach and { noFlight = true } or nil)
-                local initTravelOk = travelTo(approachPos, function()
+                    and clearMobLOS
+                local caveBlockedFly = (not initAir) and (not clearMobLOS) and initHrpChk ~= nil and isCavePos(initHrpChk.Position) and initFlatApp > 22 and state.autoFlight and state.autoCaveFlight
+                local initTravelOpts = initAir and { keepFlying = canHoverFlight, forceAirMount = true } or (caveBlockedFly and { forceAirMount = true } or (shortFlatMobApproach and { noFlight = true } or nil))
+                local initTravelOk = initSnapDone or travelTo(approachPos, function()
                     if (not state.respawnTeleporting and preRespawnAt == state.lastSmartRespawnAt and readyHum.Health <= 0) or stopCond() or not mob.Parent or mHum.Health <= 0 then
                         return true
                     end
@@ -14821,8 +14850,15 @@ local function fightMobs(obj, stopCond, questId)
                         local liveR = mob:FindFirstChild("HumanoidRootPart")
                         if liveR then mHrp = liveR end
                     end
+                    local _, _, rNow = getChar()
+                    if mHrp and mHrp.Parent and rNow then
+                        local dLive = (mHrp.Position - rNow.Position).Magnitude
+                        -- Re-aim immediately if we are already close to the live mob OR the mob wandered >16 studs from stale approachPos!
+                        if dLive <= meleeDist + 6 or (dLive <= 48 and (mHrp.Position - approachPos).Magnitude > 16) then
+                            return true
+                        end
+                    end
                     if keepFlyInit and isFlyingNow() and not isInCaveNow() then
-                        local _, _, rNow = getChar()
                         local curMobP = (mHrp and mHrp.Parent) and mHrp.Position or mPosInit
                         if rNow and (curMobP - rNow.Position).Magnitude <= 300 then
                             airHandover = true
@@ -17486,8 +17522,8 @@ local function runForgeUpgradeCycle(allowWhenPaused)
     local refPlanPre = buildSmartRefinePlan(snap, mats)
     local hasOtherSmithyWork = canSmelt or (#wantedCrafts > 0) or needsSalvage
     local tempStonePre = tonumber(mats.TemperingStone) or 0
-    -- Batch refine-only Smithy visits until >= 6 Tempering Stones (unless manual trigger or visiting for smelting/crafting/salvaging!)
-    local hasRefineCand = (#refPlanPre > 0) and (allowWhenPaused or hasOtherSmithyWork or tempStonePre >= 6)
+    -- Batch refine-only Smithy visits until >= 20 Tempering Stones (unless manual trigger or visiting for smelting/crafting/salvaging!)
+    local hasRefineCand = (#refPlanPre > 0) and (allowWhenPaused or hasOtherSmithyWork or tempStonePre >= 20)
     if not hasOtherSmithyWork and not hasRefineCand then
         if didEquipAny then getUpdate1Snapshot(true) end
         if allowWhenPaused then state._manualU1Task = nil end
@@ -22016,7 +22052,29 @@ local function returnSoulToBodyImpl(bodyPos)
                 bPos = findMySoulBodyPos() or bPos
                 local dv = bPos - hrp.Position
                 local d3 = dv.Magnitude
-                if d3 > 10 and d3 <= 60 then
+                local flatRetD = Vector2.new(dv.X, dv.Z).Magnitude
+                local isUnderDeckNow = (flatRetD < 16 and (bPos.Y - hrp.Position.Y) >= 6.0)
+                if isUnderDeckNow then
+                    underDeckSince = underDeckSince or os.clock()
+                else
+                    underDeckSince = nil
+                end
+                if isUnderDeckNow and state.soulNoclipSnap == true and (os.clock() - underDeckSince) >= 1.1 then
+                    local fromYVal = math.floor(hrp.Position.Y)
+                    local hopPos = Vector3.new(bPos.X, bPos.Y + 3.5, bPos.Z)
+                    state._soulSnapPhaseUntil = os.clock() + 0.35
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    local rotH = hrp.CFrame - hrp.CFrame.Position
+                    hrp.CFrame = CFrame.new(hopPos) * rotH
+                    lastP = hopPos
+                    stillAt = os.clock()
+                    underDeckSince = nil
+                    retHops += 1
+                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "under_deck_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
+                    task.wait(0.12)
+                    continue
+                end
+                if not isUnderDeckNow and d3 > 10 and d3 <= 60 then
                     local approachP = bPos - dv.Unit * 5.5
                     if trySoulShortSnap(approachP, bPos, true, 60) then
                         task.wait(0.12)
@@ -22041,12 +22099,6 @@ local function returnSoulToBodyImpl(bodyPos)
                     nearBodySince = nil
                 end
                 local vGap = math.abs(dv.Y)
-                local flatRetD = Vector2.new(dv.X, dv.Z).Magnitude
-                if flatRetD < 16 and (bPos.Y - hrp.Position.Y) >= 7.0 then
-                    underDeckSince = underDeckSince or os.clock()
-                else
-                    underDeckSince = nil
-                end
                 if (hrp.Position - lastP).Magnitude >= 2.2 then
                     lastP = hrp.Position
                     stillAt = os.clock()
@@ -22058,22 +22110,15 @@ local function returnSoulToBodyImpl(bodyPos)
                 if ncRet and isFlyingNow() and (blocked or stuck) then
                     state._soulSmartPhaseUntil = os.clock() + 1.1
                 end
-                local underDeckTrapped = underDeckSince ~= nil and (os.clock() - underDeckSince) >= 1.4
-                if (stuckSecRet >= 2.4 or underDeckTrapped) and ncRet then
-                    local hopPos
-                    if underDeckTrapped then
-                        hopPos = Vector3.new(bPos.X, bPos.Y + 3.5, bPos.Z)
-                        underDeckSince = nil
-                    else
-                        local hopDir = dv.Magnitude > 0.5 and Vector3.new(dv.X, 0, dv.Z) or Vector3.new(1, 0, 0)
-                        hopDir = hopDir.Magnitude > 0.2 and hopDir.Unit or Vector3.new(1, 0, 0)
-                        local hopDist = math.min(26, math.max(12, d3 - 6))
-                        local hopXY = hrp.Position + hopDir * hopDist
-                        local flH = rayFloor(Vector3.new(hopXY.X, math.max(hrp.Position.Y, bPos.Y) + 28, hopXY.Z), -60, gEx)
-                        local hopY = flH and (flH.Position.Y + 4.0) or (math.max(hrp.Position.Y, bPos.Y) + 12)
-                        if isYellowSpringsPos(hopXY) and hopY < 526 then hopY = 530 end
-                        hopPos = Vector3.new(hopXY.X, hopY, hopXY.Z)
-                    end
+                if stuckSecRet >= 2.4 and ncRet then
+                    local hopDir = dv.Magnitude > 0.5 and Vector3.new(dv.X, 0, dv.Z) or Vector3.new(1, 0, 0)
+                    hopDir = hopDir.Magnitude > 0.2 and hopDir.Unit or Vector3.new(1, 0, 0)
+                    local hopDist = math.min(26, math.max(12, d3 - 6))
+                    local hopXY = hrp.Position + hopDir * hopDist
+                    local flH = rayFloor(Vector3.new(hopXY.X, math.max(hrp.Position.Y, bPos.Y) + 28, hopXY.Z), -60, gEx)
+                    local hopY = flH and (flH.Position.Y + 4.0) or (math.max(hrp.Position.Y, bPos.Y) + 12)
+                    if isYellowSpringsPos(hopXY) and hopY < 526 then hopY = 530 end
+                    local hopPos = Vector3.new(hopXY.X, hopY, hopXY.Z)
                     local fromYVal = math.floor(hrp.Position.Y)
                     state._soulSnapPhaseUntil = os.clock() + 0.35
                     hrp.AssemblyLinearVelocity = Vector3.zero
@@ -22082,7 +22127,7 @@ local function returnSoulToBodyImpl(bodyPos)
                     lastP = hopPos
                     stillAt = os.clock()
                     retHops += 1
-                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = underDeckTrapped and "under_deck_hop" or "return_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
+                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "return_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
                     task.wait(0.1)
                     continue
                 end
@@ -22874,8 +22919,15 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
                 if state.autoManuals and hasAffordableManualUpgrade and hasAffordableManualUpgrade() then
                     return true, "merchant"
                 end
-                if (state.autoForge or state.autoBiSForge) and (nowChk - (state.lastForgeCheck or 0)) >= 120 then
-                    return true, "smithy"
+                if (state.autoForge or state.autoBiSForge) and (nowChk - (state.lastForgeCheck or 0)) >= 300 then
+                    local fSnap = state._forgeSnap
+                    local fMats = type(fSnap) == "table" and fSnap.materials or nil
+                    local fTemp = fMats and (tonumber(fMats.TemperingStone) or 0) or 0
+                    local fItems = type(fSnap) == "table" and type(fSnap.items) == "table" and #fSnap.items or 0
+                    -- Only preempt Dual-Task for Smithy when >= 20 Tempering Stones, bag is getting full (>= 35 gear), or periodic 15-min forge check!
+                    if fTemp >= 20 or fItems >= 35 or (nowChk - (state.lastForgeCheck or 0)) >= 900 then
+                        return true, "smithy"
+                    end
                 end
                 if state.soulDualTaskPath == true and activePathFocus and workspace:GetServerTimeNow() >= (tonumber(lp:GetAttribute("SoulReadyAt")) or 0) then
                     local curPLv = tonumber(lp:GetAttribute("PathLevel_" .. activePathFocus)) or 0
@@ -22932,6 +22984,7 @@ local function runDaytimeSoulProjBossCycle(isAllInOne)
     end
 
     local function claimLiveEchoesNow(maxSec)
+        if not needsSoulEssNow() then return false, false end
         local deadline = os.clock() + (maxSec or 14)
         local claimedAny = false
         while os.clock() < deadline do
