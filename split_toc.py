@@ -306,6 +306,33 @@ combined.append("return __r\n")
 (d / "toc_all.lua").write_text("".join(combined), encoding="utf-8", newline="\n")
 print(f"toc_all.lua: {(d / 'toc_all.lua').stat().st_size} bytes")
 
+parts_lua = ",\n".join(f'    "{nm}"' for nm in chunk_names)
+loader_src = f'''local base = getgenv().__TocRepoBase or "https://raw.githubusercontent.com/Top76/toc-auto-quest/main/"
+local cacheBust = "?v=" .. tostring(os.time())
+
+local parts = {{
+{parts_lua},
+}}
+
+local result
+for _, file in ipairs(parts) do
+    local url = base .. file .. cacheBust
+    local okGet, src = pcall(function()
+        return game:HttpGet(url, true)
+    end)
+    assert(okGet and type(src) == "string" and #src > 100 and not src:match("^%s*404"),
+        "[TocLoader] Failed to fetch " .. file .. ": " .. tostring(src))
+
+    local fn, compileErr = loadstring(src, "=" .. file)
+    assert(fn, "[TocLoader] Compile error in " .. file .. ": " .. tostring(compileErr))
+    result = fn()
+end
+
+return result
+'''
+(d / "loader.lua").write_text(loader_src, encoding="utf-8", newline="\n")
+print(f"loader.lua: {len(chunk_names)} parts")
+
 
 def generate_code_map():
     src_lines = src.splitlines()
