@@ -16765,6 +16765,7 @@ local function runAutoMining(maxVeins, wantMinTier, allowWhenPaused, wantMaxTier
             countDone += 1
             minedAny = true
             state.lastMiningCheck = os.clock()
+            state._actionBusyUntil = math.max(state._actionBusyUntil or 0, os.clock() + 0.75)
         else
             break
         end
@@ -23529,11 +23530,12 @@ local function startMainLoop()
                 if not isInTrialOrBreakthrough() then
                     pcall(checkMerchantForManuals, false)
                 end
-                -- 2. Fallen Rift T6 Primordial Chaos Ore (when Auto Fallen Rift is enabled & Rift is open)
-                if state.autoFallenRift and not isInTrialOrBreakthrough() and isFallenRiftOpenNow and isFallenRiftOpenNow() then
-                    pcall(runFallenRiftCycle, false)
+                -- 2. Strictly Ore Mining ONLY (NO boss fights / NO Fallen Rift combat!)
+                if lp:GetAttribute("InFallenRift") == true then
+                    pcall(leaveFallenRiftNow, false)
+                    task.wait(0.5)
                 else
-                    -- 3. Continuous Cave + Yellow Springs Ore Mining (T5 -> T1, bypassing R11 coal cap!)
+                    -- Continuous Cave + Yellow Springs Ore Mining (T5 -> T1, bypassing R11 coal cap!)
                     state.objText = "Mining + Shop Mode (Ore T5->T1 & Smart Shops)"
                     local okM, minedAny = pcall(runAutoMining, 6, 1, false)
                     if not (okM and minedAny) then
