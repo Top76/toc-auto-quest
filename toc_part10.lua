@@ -580,7 +580,7 @@ if ms.ended then break end local okSt=pcall(function()return R.MiningRequest:Inv
 end
 countDone+=1
 minedAny=true
-state.lastMiningCheck=os.clock()else
+state.lastMiningCheck=os.clock()state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.75)else
 break
 end
 end
