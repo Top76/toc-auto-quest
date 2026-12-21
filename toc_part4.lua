@@ -982,4 +982,15 @@ pcall(gD,"MOVE","TRAVEL_SLOW",{pos=_endPos,from=_pStart,dest=dest,distLeft=_dist
 end
 return _okT
 end
-E.travelTo,E.tryShrineFastTravel=travelTo,tryShrineFastTravel
+local function finishDialogue(timeout)local pg=lp:FindFirstChild("PlayerGui")local dlg=pg and pg:FindFirstChild("Dialogue")if not dlg then return false end local t0=os.clock()while not dlg.Enabled and os.clock()-t0<(timeout or 1.5)do
+task.wait(0.05)end
+if not dlg.Enabled then return false end local cont=dlg:FindFirstChild("DialogueContinueHitbox",true)
+ local btn1=dlg:FindFirstChild("Dialogue Button 1",true)local btn1Hit=btn1 and btn1:FindFirstChild("DialogueChoiceHitbox")for _ =1,25 do
+if not dlg.Enabled or not state.running then break end
+if btn1 and btn1.Visible and btn1Hit then
+pcall(function()firesignal(btn1Hit.Activated)end)elseif cont then
+pcall(function()firesignal(cont.Activated)end)end
+task.wait(0.05)end
+return true
+end
+E.finishDialogue,E.travelTo,E.tryShrineFastTravel=finishDialogue,travelTo,tryShrineFastTravel

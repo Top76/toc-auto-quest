@@ -4,17 +4,6 @@ local CAVE_ENTRANCE_POS,R,RARITY_RANK,Remotes,SHRINE_FALLBACK_POS,buildNavExclud
 local getPromptPos,invokeShrineActionAt,isCavePos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isTravelScreenLoading,isYellowSpringsPos=E.getPromptPos,E.invokeShrineActionAt,E.isCavePos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isTravelScreenLoading,E.isYellowSpringsPos
 local leaveStation,lp,pickClearApproachPos,safeInvoke,safeRequestStreamAround,sphereCollidable,state,touchLoopBeat,travelTo,tryShrineFastTravel=E.leaveStation,E.lp,E.pickClearApproachPos,E.safeInvoke,E.safeRequestStreamAround,E.sphereCollidable,E.state,E.touchLoopBeat,E.travelTo,E.tryShrineFastTravel
 local trySmartRespawnReturn,tryVoidTearFastTravel=E.trySmartRespawnReturn,E.tryVoidTearFastTravel
-local function finishDialogue(timeout)local pg=lp:FindFirstChild("PlayerGui")local dlg=pg and pg:FindFirstChild("Dialogue")if not dlg then return false end local t0=os.clock()while not dlg.Enabled and os.clock()-t0<(timeout or 1.5)do
-task.wait(0.05)end
-if not dlg.Enabled then return false end local cont=dlg:FindFirstChild("DialogueContinueHitbox",true)
- local btn1=dlg:FindFirstChild("Dialogue Button 1",true)local btn1Hit=btn1 and btn1:FindFirstChild("DialogueChoiceHitbox")for _ =1,25 do
-if not dlg.Enabled or not state.running then break end
-if btn1 and btn1.Visible and btn1Hit then
-pcall(function()firesignal(btn1Hit.Activated)end)elseif cont then
-pcall(function()firesignal(cont.Activated)end)end
-task.wait(0.05)end
-return true
-end
 local function triggerPrompt(prompt,offset,fastRush,verifyFn)if not prompt or not prompt.Parent then return false end local pPos=prompt.Parent:IsA("BasePart")and prompt.Parent.Position
 or(prompt.Parent:IsA("Attachment")and prompt.Parent.WorldPosition)or(prompt.Parent:IsA("Model")and prompt.Parent:GetPivot().Position)if not pPos then return false end local function logPF(reason,distV)diagLog("MOVE","PROMPT_FAIL",{action=tostring(prompt.ActionText or prompt.Name or ""):sub(1,28),obj=tostring(prompt.Parent and prompt.Parent.Name or ""):sub(1,28),dist=math.floor((distV or 999)*10)/10,hold=tonumber(prompt.HoldDuration)or 0,ok=false,
 reason=reason,})end local wallExP,groundExP=buildNavExcludes()local prefDir=nil
@@ -115,8 +104,8 @@ e.travelTo=travelTo
 e.triggerPrompt=triggerPrompt
 end
 end
-local CAVE_GROTTO_EXIT_POS=Vector3.new(-24101,608,-2)
-local CAVE_ABYSS_EXIT_POS=Vector3.new(-24455.3,518.1,50)
+local CAVE_GROTTO_EXIT_POS=Vector3.new(-24088.5,607.8,-1.6)
+local CAVE_ABYSS_EXIT_POS=Vector3.new(-24455.3,518.1,51.5)
 local function isDeepAbyssCavePos(p)return p~=nil and isCavePos(p)and((p.X<=-24040 and p.Z>=35)or(p.Z>=640 and p.X<=-23850))end
 local function findCaveArchPrompt(wantExit)if not wantExit then local props=workspace:FindFirstChild("Map")and workspace.Map:FindFirstChild("Props")local arch=props and props:FindFirstChild("Other")and props.Other:FindFirstChild("CaveArch")local pr=arch and arch:FindFirstChildWhichIsA("ProximityPrompt",true)if pr then return pr end
 else local _,_,hrp=getChar()local p=hrp and hrp.Position local preferAbyss=isDeepAbyssCavePos(p)local cave=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("Cave")local arches=cave and cave:FindFirstChild("Arches")local grottoArch=arches and arches:FindFirstChild("GrottoArch")local abyssArch=arches and arches:FindFirstChild("AbyssArch")local gPr=grottoArch and grottoArch:FindFirstChildWhichIsA("ProximityPrompt",true)
@@ -184,13 +173,17 @@ end
 if not isInCaveNow()and ensureCaveState then
 if not ensureCaveState(true,stopCond)then logPortalTransit("YellowSprings","enter","CavePrereq",false,pT0,0,"cave_enter_fail");return false end
 end
-end local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.9,518.0,393.2)state.statusText="Heading to Yellow Springs Arch..."state._portalDangerBypass=true local okArch=travelTo(pPos+Vector3.new(0,1.5,0),stopCond,true)local saTries=0
-if okArch then local function inYSNow()local _,_,rChk=getChar()return rChk~=nil and isYellowSpringsPos(rChk.Position)end
+end local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.3,518.0,387.0)state.statusText="Heading to Yellow Springs Arch..."state._portalDangerBypass=true local function nearSpringsArch()local _,_,hA=getChar()if not hA then return false end
+ local saL=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local prL=saL and saL:FindFirstChildWhichIsA("ProximityPrompt",true)local lpPos=getPromptPos(prL)or pPos
+return(hA.Position-lpPos).Magnitude<=9.5
+end local function saStop()return(stopCond and stopCond())or nearSpringsArch()end local okArch=nearSpringsArch()or travelTo(pPos+Vector3.new(0,1.5,0),saStop,true)if not okArch and not(stopCond and stopCond())and nearSpringsArch()then okArch=true end local saTries=0
+if okArch then local function inYSNow()local _,_,rChk=getChar()return rChk~=nil and isYellowSpringsPos(rChk.Position)end local function inYSOrCrossing()return inYSNow()or isTravelScreenLoading()or not ProximityPromptService.Enabled
+end
 for _tryA =1,3 do
 if inYSNow()or not state.running or not state.autoQuest then break end
 sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)if not pr then break end
 saTries=_tryA
-if triggerPrompt(pr,Vector3.new(0,1.5,0),true,inYSNow)then
+if triggerPrompt(pr,Vector3.new(0,1.5,0),true,inYSOrCrossing)then
 state._portalDangerBypass=nil
 state.statusText="Descending to Yellow Springs..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<(isTravelScreenLoading()and 25 or 6.5)do
 touchLoopBeat()local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isTravelScreenLoading()and isYellowSpringsPos(hrpN.Position)then
@@ -202,13 +195,17 @@ task.wait(0.25)end
 end
 end
 state._portalDangerBypass=nil local _,_,hrpF=getChar()local okF=hrpF~=nil and isYellowSpringsPos(hrpF.Position)logPortalTransit("YellowSprings","enter","SpringsArch",okF,pT0,math.max(0,saTries-1),okF and "ok"or(not okArch and "travel_fail"or(pr and "fade_timeout"or "no_prompt")))return okF
-else local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local okGate=travelTo(pPos+Vector3.new(0,1.5,6.5),stopCond,true,true)local tries=0
-if okGate then local function leftYSNow()local _,_,rChk=getChar()return rChk~=nil and not isYellowSpringsPos(rChk.Position)end
+else local sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-25500.0,525.8,420.4)state.statusText="Heading to Yellow Springs Exit..."state._portalDangerBypass=true local function nearSpringsGate()local _,_,hG=getChar()if not hG then return false end
+ local sgL=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")local prL=sgL and sgL:FindFirstChildWhichIsA("ProximityPrompt",true)local lpPos=getPromptPos(prL)or pPos
+return(hG.Position-lpPos).Magnitude<=9.5
+end local function sgStop()return(stopCond and stopCond())or nearSpringsGate()end local okGate=nearSpringsGate()or travelTo(pPos+Vector3.new(0,1.5,6.5),sgStop,true,true)if not okGate and not(stopCond and stopCond())and nearSpringsGate()then okGate=true end local tries=0
+if okGate then local function leftYSNow()local _,_,rChk=getChar()return rChk~=nil and not isYellowSpringsPos(rChk.Position)end local function leftYSOrCrossing()return leftYSNow()or isTravelScreenLoading()or not ProximityPromptService.Enabled
+end
 for _tryG =1,3 do
 if leftYSNow()or not state.running or not state.autoQuest then break end
 sg=w1 and w1:FindFirstChild("YellowSprings")and w1.YellowSprings:FindFirstChild("SpringsGate")pr=sg and sg:FindFirstChildWhichIsA("ProximityPrompt",true)if not pr then break end
 tries=_tryG
-if triggerPrompt(pr,Vector3.new(0,1.5,4.5),true,leftYSNow)then
+if triggerPrompt(pr,Vector3.new(0,1.5,4.5),true,leftYSOrCrossing)then
 state._portalDangerBypass=nil
 state.statusText="Returning to Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<(isTravelScreenLoading()and 25 or 6.5)do
 touchLoopBeat()local _,_,hrpN=getChar()if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isTravelScreenLoading()and not isYellowSpringsPos(hrpN.Position)then
@@ -253,8 +250,11 @@ return isCavePos(hrp.Position)==expected
 end
 if wantInCave then
 state.statusText="Heading to Nine Bends Grotto entrance..."local pr=findCaveArchPrompt(false)local enterPos=getPromptPos(pr)or CAVE_ENTRANCE_POS local _,_,hrpGate=getChar()if hrpGate and((hrpGate.Position-enterPos).Magnitude>22 or hrpGate.Position.Y>enterPos.Y+14)then
-travelTo(enterPos+Vector3.new(0,2,22),stopCond,true)ensureFlight(false)end
-if not travelTo(enterPos+Vector3.new(0,1.5,0),stopCond,true)then
+travelTo(enterPos+Vector3.new(0,2,22),stopCond,true)ensureFlight(false)end local function nearEnterArch()local _,_,hEn=getChar()if not hEn then return false end local prEn=findCaveArchPrompt(false)
+ local ep=getPromptPos(prEn)or enterPos
+return(hEn.Position-ep).Magnitude<=9.5
+end local function enterStopCond()return(stopCond and stopCond())or nearEnterArch()end local okEn=nearEnterArch()or travelTo(enterPos+Vector3.new(0,1.5,0),enterStopCond,true)if not okEn and not(stopCond and stopCond())and nearEnterArch()then okEn=true end
+if not okEn then
 logPortalTransit("NineBendsGrotto","enter","CaveArch",false,cT0,0,"travel_fail")return false
 end
 pr=findCaveArchPrompt(false)if pr and triggerPrompt(pr,Vector3.new(0,1.5,0))then
@@ -265,16 +265,19 @@ end
 task.wait(0.10)end
 end local okC=caveReady(true)logPortalTransit("NineBendsGrotto","enter","CaveArch",okC,cT0,0,okC and "ok"or(pr and "fade_timeout"or "no_prompt"))return okC
 else
-state.statusText="Exiting Nine Bends Grotto..."local _,_,hrpEx=getChar()local preferAbyss=isDeepAbyssCavePos(hrpEx and hrpEx.Position)local pr=findCaveArchPrompt(true)local exitPos=getPromptPos(pr)or(preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)state._portalDangerBypass=true local function nearExitArch()local _,_,hE=getChar()return hE~=nil and(hE.Position-exitPos).Magnitude<=8.5
+state.statusText="Exiting Nine Bends Grotto..."local _,_,hrpEx=getChar()local preferAbyss=isDeepAbyssCavePos(hrpEx and hrpEx.Position)local pr=findCaveArchPrompt(true)local exitPos=getPromptPos(pr)or(preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)state._portalDangerBypass=true local function nearExitArch()local _,_,hE=getChar()if not hE then return false end local prLive=findCaveArchPrompt(true)
+ local livePos=getPromptPos(prLive)if livePos and(hE.Position-livePos).Magnitude<=9.5 then return true end
+return(hE.Position-exitPos).Magnitude<=9.5
 end local function exitStopCond()if stopCond and stopCond()then return true end
 return nearExitArch()end local okEx=nearExitArch()or travelTo(exitPos,exitStopCond,true)if not okEx and not(stopCond and stopCond())and nearExitArch()then okEx=true end local exTries=0
 if okEx then
-safeRequestStreamAround(exitPos,0.35)local function leftCaveNow()local _,_,rChk=getChar()return rChk~=nil and not isCavePos(rChk.Position)end
+safeRequestStreamAround(exitPos,0.35)local function leftCaveNow()local _,_,rChk=getChar()return rChk~=nil and not isCavePos(rChk.Position)end local function leftCaveOrCrossing()return leftCaveNow()or isTravelScreenLoading()or not ProximityPromptService.Enabled
+end
 for _tryC =1,2 do
 if leftCaveNow()or not state.running or not state.autoQuest then break end
 pr=findCaveArchPrompt(true)if not pr then break end
 exTries=_tryC
-if triggerPrompt(pr,Vector3.new(0,1.5,0),true,leftCaveNow)then
+if triggerPrompt(pr,Vector3.new(0,1.5,0),true,leftCaveOrCrossing)then
 state._portalDangerBypass=nil
 state.statusText="Leaving Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<(isTravelScreenLoading()and 25 or 8.0)do
 if caveReady(false)then
@@ -867,4 +870,4 @@ return math.max(cQi,cPhys)>maxHyb
 end
 E.MANUAL_BUY_PRIORITY,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots=MANUAL_BUY_PRIORITY,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots
 E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots=autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureYellowSpringsState,equipBestManual,equipBestRoots
-E.finishDialogue,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=finishDialogue,maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing
+E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing
