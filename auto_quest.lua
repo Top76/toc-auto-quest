@@ -719,42 +719,9 @@ local function touchLoopBeat()
 end
 
 local function safeRequestStreamAround(pos, timeout)
-    if not pos then return false end
-    local lim = tonumber(timeout) or 0
-    if lim <= 0 then
-        task.spawn(function()
-            pcall(function() lp:RequestStreamAroundAsync(pos) end)
-        end)
-        return false
-    end
-    if not state.running then return false end
-    local co = coroutine.running()
-    local done, yielded, resumed, timedOut = false, false, false, false
-    local timeoutThread = nil
-    local function wake()
-        if yielded and not resumed then
-            resumed = true
-            if coroutine.status(co) == "suspended" then
-                task.spawn(co)
-            end
-        end
-    end
-    task.spawn(function()
-        pcall(function() lp:RequestStreamAroundAsync(pos) end)
-        done = true
-        if timeoutThread and not timedOut then pcall(task.cancel, timeoutThread) end
-        wake()
-    end)
-    if not done then
-        timeoutThread = task.delay(lim, function()
-            timedOut = true
-            wake()
-        end)
-        yielded = true
-        coroutine.yield()
-        if timeoutThread and not timedOut then pcall(task.cancel, timeoutThread) end
-    end
-    return done
+    -- Update 2 client note: LocalPlayer:RequestStreamAroundAsync is server-only and yields forever on client,
+    -- leaking suspended threads and burning timeout budgets. Roblox Streaming streams around HRP automatically.
+    return false
 end
 
 local function safeInvoke(remote, timeout, ...)
@@ -7564,7 +7531,7 @@ ensureCaveState = function(wantInCave, stopCond)
     if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrpChk = getChar()
     local startedInYS = (hrpChk ~= nil and isYellowSpringsPos(hrpChk.Position))
-    if not startedInYS and isInCaveNow() == wantInCave and ProximityPromptService.Enabled then
+    if not startedInYS and isInCaveNow() == wantInCave and ProximityPromptService.Enabled and not isTravelScreenLoading() then
         return true
     end
     local cT0 = os.clock()
@@ -19653,6 +19620,120 @@ local function runAlchemyFocusStep()
     )
     task.wait(0.6)
 end
+
+-- Update 2 Client Loading Fix:
+-- ReplicatedStorage.Modules.WorldReady.wait() calls LocalPlayer:RequestStreamAroundAsync(pos, 5)
+-- from a client LocalScript, which yields forever on Roblox client so `v4` stays false for the
+-- entire 42s (CaveClient) or 60s (ArrivalHoldClient) timeout, freezing TravelScreen at 12% and
+-- triggering CaveTravel:FireServer("loadFailed") bounce-backs.
+-- Patch WorldReady.wait in-place with the exact same ground/proximity/TravelScreen safety checks
+-- without blocking on client-side RequestStreamAroundAsync.
+local function patchWorldReadyClient()
+    local rs = game:GetService("ReplicatedStorage")
+    local mods = rs:FindFirstChild("Modules")
+    local wrMs = mods and mods:FindFirstChild("WorldReady")
+    if not wrMs then return false end
+    local okR, wr = pcall(require, wrMs)
+    if not okR or type(wr) ~= "table" or type(wr.wait) ~= "function" then return false end
+    if wr._tocPatchVer == 1 then return true end
+    wr._origWait = wr._origWait or wr.wait
+    local dirs = { Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(0, 0, -1) }
+    local function supported(pos, rp, depth, spread, allowWater)
+        local function floor(pt)
+            local hit = workspace:Raycast(pt + Vector3.new(0, 2, 0), Vector3.new(0, -1, 0) * (depth + 2), rp)
+            if hit and hit.Normal.Y >= 0.35 then
+                if hit.Material == Enum.Material.Water then return allowWater end
+                local inst = hit.Instance
+                if hit.Position.Y < pt.Y then
+                    return inst == workspace.Terrain or inst.Anchored
+                end
+            end
+            return false
+        end
+        if not floor(pos) then return false end
+        local cnt = 0
+        for _, d in ipairs(dirs) do
+            if floor(pos + d * spread) then
+                cnt = cnt + 1
+                if cnt >= 2 then return true end
+            end
+        end
+        return false
+    end
+    wr.wait = function(a1)
+        local opts = (type(a1) == "table") and a1 or {}
+        local t0 = os.clock()
+        local char = lp.Character
+        local rp = RaycastParams.new()
+        rp.FilterType = Enum.RaycastFilterType.Exclude
+        rp.RespectCanCollide = true
+        rp.IgnoreWater = (opts.dry == true)
+        local travel = opts.travel
+        local ownScr = nil
+        local shown = false
+        local okOut = false
+        local lastTarget = nil
+        local targetStart = t0
+        local groundSince = nil
+        local lim = opts.limit or wr.CAP or 60
+        local gFor = wr.GROUND_FOR or 0.4
+        local sAfter = wr.SCREEN_AFTER or 0.8
+        while true do
+            local now = os.clock()
+            local el = now - t0
+            if el >= lim or lp.Character ~= char then break end
+            if opts.cancelled and opts.cancelled() then break end
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp then break end
+            local target = opts.target or hrp.Position
+            if not lastTarget or (target - lastTarget).Magnitude > 16 then
+                lastTarget = target
+                targetStart = now
+                groundSince = nil
+            end
+            local near = (not opts.target) or (hrp.Position - target).Magnitude <= 8
+            rp.FilterDescendantsInstances = { char }
+            rp.CollisionGroup = hrp.CollisionGroup
+            local age = now - targetStart
+            local spread = (age < 1.5) and 5 or 0.8
+            local okG = near and supported(target, rp, opts.depth or 14, spread, not opts.dry)
+            if near and not okG and not opts.strict and age >= 5 then
+                okG = supported(target, rp, 512, 1, true)
+            end
+            if okG then
+                groundSince = groundSince or now
+                if now - groundSince >= gFor then
+                    okOut = true
+                    break
+                end
+            else
+                groundSince = nil
+            end
+            if not travel and not shown and opts.screen ~= false and el >= sAfter then
+                shown = true
+                local tsM = mods:FindFirstChild("TravelScreen")
+                local okT, tsT = pcall(function() return tsM and require(tsM) end)
+                if okT and type(tsT) == "table" and type(tsT.show) == "function" then
+                    local okS, scr = pcall(tsT.show, { status = opts.status or "Returning" })
+                    ownScr = okS and scr or nil
+                end
+            end
+            local scr = travel or ownScr
+            if scr and type(scr.setProgress) == "function" then
+                pcall(scr.setProgress, scr, okG and 0.9 or 0.65)
+            end
+            task.wait(0.08)
+        end
+        if ownScr then
+            pcall(ownScr.setProgress, ownScr, 1)
+            task.spawn(function() pcall(ownScr.finish, ownScr) end)
+        end
+        return okOut
+    end
+    wr._tocPatchVer = 1
+    return true
+end
+pcall(patchWorldReadyClient)
 
 local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()
