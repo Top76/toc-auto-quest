@@ -326,7 +326,7 @@ if not hasWell and p.watered~=true then return true end
 growingCnt+=1
 end
 end
-if growingCnt>0 and(tonumber(g.dewLeft)or 0)>0 then
+if state.autoAlchemyGardenDew==true and growingCnt>0 and(tonumber(g.dewLeft)or 0)>0 then
 return true
 end
 return false
@@ -417,7 +417,7 @@ end
 else
 if not hasWell and p.watered~=true then local okW=invokeAlchemy("Water",idx)if okW then watered+=1;passAct+=1;task.wait(0.15)end
 end local hId=p.herb or p.seed or p.crop or p.id local h=hId and ac.HerbById and ac.HerbById[hId]table.insert(growingList,{idx=idx,grade=(h and h.grade)or 1})end
-end local dewLeft=tonumber(g.dewLeft)or 0
+end local dewLeft=(state.autoAlchemyGardenDew==true)and(tonumber(g.dewLeft)or 0)or 0
 if dewLeft>0 and #growingList>0 then
 table.sort(growingList,function(a,b)return a.grade>b.grade end)for _,gPlot in ipairs(growingList)do
 if dewLeft<=0 then break end local okDew=invokeAlchemy("Dew",gPlot.idx)if okDew then
