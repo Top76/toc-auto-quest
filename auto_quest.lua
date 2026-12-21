@@ -4071,6 +4071,7 @@ local function ensureSectBaseExit(stopCond)
                 task.wait(0.25)
                 continue
             end
+            if hrp.Anchored then pcall(unstickAnchor, hum, hrp) end
             local nowS = os.clock()
             local cur = hrp.Position
             if not lastP or (cur - lastP).Magnitude >= 2.2 then
@@ -19060,6 +19061,12 @@ local function enterInServerSectBase(stopCond)
     if isInSmithyNow() then pcall(ensureSmithyState, false) end
     if isInCaveNow() then pcall(ensureCaveState, false) end
     if isFlyingNow() then pcall(ensureFlight, false) end
+    pcall(leaveStation)
+    do
+        local _, humPre, hrpPre = getChar()
+        if humPre then pcall(function() humPre:UnequipTools() end) end
+        if hrpPre and hrpPre.Anchored then pcall(unstickAnchor, humPre, hrpPre) end
+    end
 
     local function findGateVeil()
         local tg = sw:FindFirstChild("TokenGate_" .. tostring(lp.UserId))
