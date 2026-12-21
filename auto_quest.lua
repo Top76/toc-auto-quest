@@ -219,6 +219,7 @@ local state = {
     autoAlchemyUsePills = not (_prevSt and _prevSt.autoAlchemyUsePills == false),
     autoAlchemyGarden = not (_prevSt and _prevSt.autoAlchemyGarden == false),
     autoAlchemyGardenMerit = not (_prevSt and _prevSt.autoAlchemyGardenMerit == false),
+    autoAlchemyGardenDew = (_prevSt and _prevSt.autoAlchemyGardenDew == true) or false,
     autoAlchemyShelf = (_prevSt and _prevSt.autoAlchemyShelf == true) or false,
     autoAlchemyJadeShop = (_prevSt and _prevSt.autoAlchemyJadeShop == true) or false,
     _alchemySnap = nil,
@@ -15665,7 +15666,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "alchemyOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
     "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyRefine", "autoAlchemyUsePills",
-    "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyShelf", "autoAlchemyJadeShop",
+    "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyGardenDew", "autoAlchemyShelf", "autoAlchemyJadeShop",
 }
 
 local function ensureBossFilterDefaults()
@@ -18917,7 +18918,7 @@ local function hasPendingGardenWork(st, forceCheck)
             growingCnt += 1
         end
     end
-    if growingCnt > 0 and (tonumber(g.dewLeft) or 0) > 0 then
+    if state.autoAlchemyGardenDew == true and growingCnt > 0 and (tonumber(g.dewLeft) or 0) > 0 then
         return true
     end
     return false
@@ -19138,8 +19139,8 @@ local function runAlchemyGardenCycle(forceRun)
             end
         end
 
-        -- 3. Apply free daily Growth Dew to highest-grade growing plots (instant-finishes Grade 1!)
-        local dewLeft = tonumber(g.dewLeft) or 0
+        -- 3. Opt-in Growth Dew instant-finish (SPENDS JADE! Strictly OFF by default)
+        local dewLeft = (state.autoAlchemyGardenDew == true) and (tonumber(g.dewLeft) or 0) or 0
         if dewLeft > 0 and #growingList > 0 then
             table.sort(growingList, function(a, b) return a.grade > b.grade end)
             for _, gPlot in ipairs(growingList) do
@@ -23380,9 +23381,17 @@ local function createGui()
         addU1Toggle("Auto Gather Wild Herbs / Herb Isle", "autoAlchemyGather", function() state.lastAlchemyGatherCheck = 0 end)
         addU1Toggle("Auto Cauldron Refine & Trials (100% Perfect)", "autoAlchemyRefine", function() state.lastAlchemyCheck = 0 end)
         addU1Toggle("Auto Use Best Alchemy Pills (Training)", "autoAlchemyUsePills")
-        addU1Toggle("Sect Base Garden (Harvest/Plant/Water/Dew)", "autoAlchemyGarden", function() state.lastAlchemyGardenCheck = 0 end)
+        addU1Toggle("Sect Base Garden (Harvest/Plant/Water)", "autoAlchemyGarden", function() state.lastAlchemyGardenCheck = 0 end)
         addU1Toggle("Sect Base Garden Merit Upgrades", "autoAlchemyGardenMerit", function() state.lastAlchemyGardenCheck = 0 end)
         do
+            local dwOn = state.autoAlchemyGardenDew == true
+            local bDew = mkBtn(pg, nxt(), "Garden Growth Dew Finish (SPENDS JADE): " .. (dwOn and "ON" or "OFF"), 22,
+                dwOn and Color3.fromRGB(168, 104, 38) or Color3.fromRGB(64, 62, 74), nil, 10)
+            bDew.Activated:Connect(function()
+                state.autoAlchemyGardenDew = not dwOn
+                state.lastAlchemyGardenCheck = 0
+                saveUserSettings(); buildUpdate1Tab(false)
+            end)
             local shOn = state.autoAlchemyShelf == true
             local bShelf = mkBtn(pg, nxt(), "Alchemist's Shelf G10-14 (SPENDS JADE): " .. (shOn and "ON" or "OFF"), 22,
                 shOn and Color3.fromRGB(168, 104, 38) or Color3.fromRGB(64, 62, 74), nil, 10)
