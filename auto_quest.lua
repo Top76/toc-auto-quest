@@ -7415,8 +7415,13 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
     local _, _, hrp0 = getChar()
     if not hrp0 then return false end
     local curYS = isYellowSpringsPos(hrp0.Position)
-    if curYS == wantInYS and ProximityPromptService.Enabled and not isTravelScreenLoading() then
-        return true
+    if curYS == wantInYS then
+        local tW = os.clock()
+        while state.running and os.clock() - tW < 15 and (not ProximityPromptService.Enabled or isTravelScreenLoading()) do
+            touchLoopBeat(); task.wait(0.12)
+        end
+        local _, _, hW = getChar()
+        if hW and isYellowSpringsPos(hW.Position) == wantInYS then return true end
     end
     local pT0 = os.clock()
     local w1 = workspace:FindFirstChild("World1")
@@ -7456,6 +7461,8 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
                 if not ensureCaveState(true, stopCond) then logPortalTransit("YellowSprings", "enter", "CavePrereq", false, pT0, 0, "cave_enter_fail"); return false end
             end
         end
+        local _, _, hChkYS = getChar()
+        if hChkYS and isYellowSpringsPos(hChkYS.Position) then return true end
         local sa = w1 and w1:FindFirstChild("Cave") and w1.Cave:FindFirstChild("Arches") and w1.Cave.Arches:FindFirstChild("SpringsArch")
         local pr = sa and sa:FindFirstChildWhichIsA("ProximityPrompt", true)
         local pPos = getPromptPos(pr) or Vector3.new(-24496.3, 518.0, 387.0)
@@ -7579,8 +7586,12 @@ ensureCaveState = function(wantInCave, stopCond)
     if lp:GetAttribute("InFallenRift") == true then return false end
     local _, _, hrpChk = getChar()
     local startedInYS = (hrpChk ~= nil and isYellowSpringsPos(hrpChk.Position))
-    if not startedInYS and isInCaveNow() == wantInCave and ProximityPromptService.Enabled and not isTravelScreenLoading() then
-        return true
+    if not startedInYS and isInCaveNow() == wantInCave then
+        local tW = os.clock()
+        while state.running and os.clock() - tW < 15 and (not ProximityPromptService.Enabled or isTravelScreenLoading()) do
+            touchLoopBeat(); task.wait(0.12)
+        end
+        if isInCaveNow() == wantInCave then return true end
     end
     local cT0 = os.clock()
     if not wantInCave and startedInYS then
