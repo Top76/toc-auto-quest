@@ -4045,6 +4045,10 @@ local function ensureSectBaseExit(stopCond)
                 task.wait(0.1)
             end
         end
+        local gBr = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.walkSectBaseBridgeRoute
+        if gBr then
+            pcall(gBr, false, stopCond)
+        end
         local exitPos = findSectBaseExitVeilPos()
         local centerPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z - 46)
         local throughPos = Vector3.new(exitPos.X, exitPos.Y - 2, exitPos.Z + 5)
@@ -18613,6 +18617,8 @@ local function pickAlchemyRecipe(ac, st)
         if bRec and canAffordAlchemyRecipe(st, bRec) then
             return bRec.id, true, 1
         end
+        -- Save herbs for Breakthrough Trial instead of burning them on lower/infuse crafts
+        return nil, false, 0
     end
     -- 2. Preferred stat order for regular pill recipes (current rank -> recent ranks)
     local prefPhys = (state.endgameStatMode == "Physique")
@@ -18736,21 +18742,37 @@ local function runAlchemyCauldronCycle(forceVisit)
     local _, _, hrp = getChar()
     if not hrp or (hrp.Position - cPos).Magnitude > 16 then
         state.statusText = "Alchemy: Traveling to Cauldron..."
-        if not isSectBaseServer() then
+        if isInSectBaseNow() then
+            -- Walk cleanly across the HerbIsle Bridge instead of flying over IsleWall/CloudSea chasm!
+            local gBr = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.walkSectBaseBridgeRoute
+            if gBr then
+                pcall(gBr, true, function() return not state.running or not state.autoQuest end)
+            end
+            local _, humC, hrpC = getChar()
+            if humC and hrpC and (hrpC.Position - cPos).Magnitude > 12 then
+                local tWalk = os.clock()
+                while state.running and state.autoQuest and isInSectBaseNow() and os.clock() - tWalk < 6 do
+                    local _, h2, r2 = getChar()
+                    if not h2 or not r2 or (r2.Position - cPos).Magnitude <= 10 then break end
+                    h2:MoveTo(cPos)
+                    task.wait(0.1)
+                end
+            end
+        else
             if isInSmithyNow() then pcall(ensureSmithyState, false) end
             if isInCaveNow() then pcall(ensureCaveState, false) end
+            local wallEx, groundEx = buildNavExcludes()
+            local standPos = pickClearApproachPos(cPos, 5.5, wallEx, groundEx, Vector3.new(0, 0, 1))
+            if not travelTo(standPos, function()
+                return not state.running or not state.autoQuest
+                    or lp:GetAttribute("InFallenRift") == true
+            end) then
+                state.statusText = prevStatus
+                state.lastAlchemyCheck = os.clock()
+                return false
+            end
+            if isFlyingNow() then pcall(ensureFlight, false) end
         end
-        local wallEx, groundEx = buildNavExcludes()
-        local standPos = pickClearApproachPos(cPos, 5.5, wallEx, groundEx, Vector3.new(0, 0, 1))
-        if not travelTo(standPos, function()
-            return not state.running or not state.autoQuest
-                or (not isSectBaseServer() and lp:GetAttribute("InFallenRift") == true)
-        end) then
-            state.statusText = prevStatus
-            state.lastAlchemyCheck = os.clock()
-            return false
-        end
-        if isFlyingNow() then pcall(ensureFlight, false) end
     end
 
     -- Refresh live state at Cauldron
@@ -18922,6 +18944,76 @@ local function hasPendingGardenWork(st, forceCheck)
         return true
     end
     return false
+end
+
+local function getSectBaseRootPos()
+    local sw = workspace:FindFirstChild("SectWorld")
+    local sbId = tostring(lp:GetAttribute("InSectBase") or lp:GetAttribute("SectId") or "")
+    if sw and sbId ~= "" then
+        local sb = sw:FindFirstChild("SectBase_" .. sbId)
+        local rt = sb and sb:FindFirstChild("Root")
+        if rt and rt:IsA("BasePart") then return rt.Position end
+    end
+    local ev = findSectBaseExitVeilPos()
+    return Vector3.new(ev.X, ev.Y - 6.6, ev.Z - 96)
+end
+
+local function walkSectBaseBridgeRoute(toHerbIsle, stopCond)
+    if not isInSectBaseNow() then return false end
+    local r = getSectBaseRootPos()
+    local _, _, hrp0 = getChar()
+    if not hrp0 then return false end
+    if not toHerbIsle and not (hrp0.Position.X < r.X - 50 and hrp0.Position.Z < r.Z - 50) then
+        return true
+    end
+    if toHerbIsle and (hrp0.Position.X < r.X - 150 and hrp0.Position.Z < r.Z - 150) then
+        return true
+    end
+    local pts = toHerbIsle and {
+        r + Vector3.new(0, 3, 66),
+        r + Vector3.new(-16, 3, 16),
+        r + Vector3.new(-56.6, 3, -56.6),
+        r + Vector3.new(-103.3, 3, -103.3),
+        r + Vector3.new(-135.1, 3, -135.1),
+        r + Vector3.new(-164.8, 3, -164.8),
+        r + Vector3.new(-178, 3, -178),
+    } or {
+        r + Vector3.new(-164.8, 3, -164.8),
+        r + Vector3.new(-135.1, 3, -135.1),
+        r + Vector3.new(-103.3, 3, -103.3),
+        r + Vector3.new(-56.6, 3, -56.6),
+        r + Vector3.new(-16, 3, 16),
+        r + Vector3.new(0, 3, 66),
+    }
+    state.statusText = toHerbIsle and "SectBase: Crossing Bridge to HerbIsle..." or "SectBase: Crossing HerbIsle Bridge to Gate..."
+    if isFlyingNow() then pcall(ensureFlight, false) end
+    local startIdx, bestD = 1, math.huge
+    for i, p in ipairs(pts) do
+        local d = Vector2.new(hrp0.Position.X - p.X, hrp0.Position.Z - p.Z).Magnitude
+        if d < bestD then bestD = d; startIdx = i end
+    end
+    for i = startIdx, #pts do
+        local wp = pts[i]
+        local tWp = os.clock()
+        local lastP, stillAt = nil, tWp
+        while state.running and isInSectBaseNow() and os.clock() - tWp < 12 do
+            if stopCond and stopCond() then return false end
+            touchLoopBeat()
+            local _, hum, hrp = getChar()
+            if not hum or not hrp or hum.Health <= 0 then task.wait(0.2); continue end
+            local d = Vector2.new(hrp.Position.X - wp.X, hrp.Position.Z - wp.Z).Magnitude
+            if d <= 7.5 then break end
+            if not lastP or (hrp.Position - lastP).Magnitude >= 1.8 then
+                lastP = hrp.Position; stillAt = os.clock()
+            elseif os.clock() - stillAt >= 1.0 then
+                hum.Jump = true; stillAt = os.clock()
+            end
+            hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
+            hum:MoveTo(wp)
+            task.wait(0.1)
+        end
+    end
+    return true
 end
 
 local function enterInServerSectBase(stopCond)

@@ -54,7 +54,7 @@ DYNAMIC_EXPORTS = {
     "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial", "findMySoulBodyPos", "trySoulShortSnap",
     "redeemKnownCodes", "getAlchemyConfig", "invokeAlchemy", "getAlchemyStateCached", "findNearestAlchemyHerb",
     "gatherNearbyAlchemyHerbs", "solveAlchemyFirePresses", "playAlchemyRefineSession", "hasReadyAlchemyCauldronWork",
-    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "hasPendingGardenWork", "enterInServerSectBase", "visitSectBaseForGardenAndCauldron", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "runAlchemyFocusStep", "isSectBaseServer", "ensureSectBaseExit",
+    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "hasPendingGardenWork", "enterInServerSectBase", "visitSectBaseForGardenAndCauldron", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "runAlchemyFocusStep", "isSectBaseServer", "ensureSectBaseExit", "walkSectBaseBridgeRoute",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
