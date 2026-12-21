@@ -1212,6 +1212,7 @@ local function getFlightSkillId(_forCave)
 end
 
 local function isTravelScreenLoading()
+    if lp:GetAttribute("CaveTrip") == true then return true end
     local ts = lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("TravelScreen")
     local rt = ts and ts.Enabled and ts:FindFirstChild("Root")
     return rt ~= nil and rt.Visible == true
@@ -7616,7 +7617,16 @@ ensureCaveState = function(wantInCave, stopCond)
         local pr = findCaveArchPrompt(true)
         local exitPos = getPromptPos(pr) or (preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)
         state._portalDangerBypass = true
-        local okEx = travelTo(exitPos, stopCond, true)
+        local function nearExitArch()
+            local _, _, hE = getChar()
+            return hE ~= nil and (hE.Position - exitPos).Magnitude <= 8.5
+        end
+        local function exitStopCond()
+            if stopCond and stopCond() then return true end
+            return nearExitArch()
+        end
+        local okEx = nearExitArch() or travelTo(exitPos, exitStopCond, true)
+        if not okEx and not (stopCond and stopCond()) and nearExitArch() then okEx = true end
         local exTries = 0
         if okEx then
             safeRequestStreamAround(exitPos, 0.35)
@@ -7633,7 +7643,7 @@ ensureCaveState = function(wantInCave, stopCond)
                     state._portalDangerBypass = nil
                     state.statusText = "Leaving Nine Bends Grotto..."
                     local t0 = os.clock()
-                    while state.running and state.autoQuest and os.clock() - t0 < 8.0 do
+                    while state.running and state.autoQuest and os.clock() - t0 < (isTravelScreenLoading() and 25 or 8.0) do
                         if caveReady(false) then
                             task.wait(0.08)
                             state.statusText = "Returned to Surface"
