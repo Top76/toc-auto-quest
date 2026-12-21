@@ -18985,6 +18985,7 @@ local function walkSectBaseBridgeRoute(toHerbIsle, stopCond)
         r + Vector3.new(0, 3, 66),
         r + Vector3.new(4, 3, 30),
         r + Vector3.new(-16, 3, 12),
+        r + Vector3.new(-32, 3, -32),
         r + Vector3.new(-56.6, 3, -56.6),
         r + Vector3.new(-103.3, 3, -103.3),
         r + Vector3.new(-135.1, 3, -135.1),
@@ -18995,6 +18996,7 @@ local function walkSectBaseBridgeRoute(toHerbIsle, stopCond)
         r + Vector3.new(-135.1, 3, -135.1),
         r + Vector3.new(-103.3, 3, -103.3),
         r + Vector3.new(-56.6, 3, -56.6),
+        r + Vector3.new(-32, 3, -32),
         r + Vector3.new(-16, 3, 12),
         r + Vector3.new(4, 3, 30),
         r + Vector3.new(0, 3, 66),
@@ -19006,24 +19008,40 @@ local function walkSectBaseBridgeRoute(toHerbIsle, stopCond)
         local d = Vector2.new(hrp0.Position.X - p.X, hrp0.Position.Z - p.Z).Magnitude
         if d < bestD then bestD = d; startIdx = i end
     end
+    local sideSign = 1
     for i = startIdx, #pts do
         local wp = pts[i]
         local tWp = os.clock()
         local lastP, stillAt = nil, tWp
+        local sidestepPt, sidestepUntil = nil, 0
         while state.running and isInSectBaseNow() and os.clock() - tWp < 12 do
             if stopCond and stopCond() then return false end
             touchLoopBeat()
             local _, hum, hrp = getChar()
             if not hum or not hrp or hum.Health <= 0 then task.wait(0.2); continue end
+            local nowS = os.clock()
             local d = Vector2.new(hrp.Position.X - wp.X, hrp.Position.Z - wp.Z).Magnitude
             if d <= 7.5 then break end
             if not lastP or (hrp.Position - lastP).Magnitude >= 1.8 then
-                lastP = hrp.Position; stillAt = os.clock()
-            elseif os.clock() - stillAt >= 1.0 then
-                hum.Jump = true; stillAt = os.clock()
+                lastP = hrp.Position; stillAt = nowS
+            elseif nowS - stillAt >= 0.9 then
+                -- Jump + perpendicular sidestep around LanternPedestal / railing corners
+                sideSign = -sideSign
+                local fwd = Vector3.new(wp.X - hrp.Position.X, 0, wp.Z - hrp.Position.Z)
+                fwd = fwd.Magnitude > 0.1 and fwd.Unit or Vector3.new(1, 0, 0)
+                local rt = Vector3.new(-fwd.Z, 0, fwd.X) * sideSign
+                sidestepPt = hrp.Position + rt * 10 - fwd * 4
+                sidestepUntil = nowS + 0.65
+                hum.Jump = true
+                stillAt = nowS
             end
             hum.WalkSpeed = math.max(hum.WalkSpeed, 42)
-            hum:MoveTo(wp)
+            if sidestepPt and nowS < sidestepUntil then
+                hum:MoveTo(sidestepPt)
+            else
+                sidestepPt = nil
+                hum:MoveTo(wp)
+            end
             task.wait(0.1)
         end
     end
@@ -19297,16 +19315,12 @@ local function visitSectBaseForGardenAndCauldron(forceVisit)
         end
     end
     local didG = runAlchemyGardenCycle(true)
-    local didC = false
-    if state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(true) then
-        didC = runAlchemyCauldronCycle(true)
-    end
-    -- Walk cleanly back out to Main World so wild herb spawns / normal farming resume!
+    -- Exit straight out ExitVeil (3s) and refine at Main World VillageCauldron instead of crossing Bridge inside SectBase!
     local gEx = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.ensureSectBaseExit
     if gEx and isInSectBaseNow() then
         pcall(gEx, function() return not state.running or not state.autoQuest end)
     end
-    return didG or didC
+    return didG
 end
 
 local function pickBestAlchemyPillForStat(statType, minMult)
