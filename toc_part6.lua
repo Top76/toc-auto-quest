@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local MANUAL_BUY_PRIORITY,R,Remotes,buildNavExcludes,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,equipBestManual,firePillPause=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.firePillPause
-local getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation
-local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
+local MANUAL_BUY_PRIORITY,PILL_BY_ID,R,Remotes,buildNavExcludes,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,equipBestManual=E.MANUAL_BUY_PRIORITY,E.PILL_BY_ID,E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.equipBestManual
+local firePillPause,getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough=E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough
+local leaveStation,lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3=E.leaveStation,E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3
+local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function checkMerchantForManuals(forceVisit)if lp:GetAttribute("InFallenRift")==true then return false end
 if(not state.autoManuals and not state.autoBuySupplies and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats)or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
 if stones<20000 then return end local function getMp()
@@ -900,6 +900,14 @@ end
 end
 end
 if bestPausedName and R.SetPillPaused then
+if state.autoAlchemyUsePills and R.AlchemyRequest then local gA0=getgenv and getgenv().__TocEnv local pickFn0=gA0 and gA0.pickBestAlchemyPillForStat local invFn0=gA0 and gA0.invokeAlchemy
+if pickFn0 and invFn0 then local okAP0,bestAP0=pcall(pickFn0,statType,bestPausedMult)if okAP0 and type(bestAP0)=="table"and bestAP0.key then local okU0=pcall(invFn0,"Use",bestAP0.key)if okU0 then
+state._alchemySnapAt=0
+task.wait(0.2)return
+end
+end
+end
+end
 if firePillPause(bestPausedName,false)then
 state.autoPausedByScript[bestPausedName]=nil
 task.wait(0.15)end
@@ -912,7 +920,20 @@ if saveFortune then
 order=statType=="Physique"and{"MysticPill","FirePill","IcePill","FortunePill"}or{"MysticPill","LightningPill","JadePill","FortunePill"}else
 order=statType=="Physique"and{"FortunePill","MysticPill","FirePill","IcePill"}or{"FortunePill","MysticPill","LightningPill","JadePill"}end
 else
-order=statType=="Physique"and{"FirePill","IcePill","MysticPill","FortunePill"}or{"LightningPill","JadePill","MysticPill","FortunePill"}end
+order=statType=="Physique"and{"FirePill","IcePill","MysticPill","FortunePill"}or{"LightningPill","JadePill","MysticPill","FortunePill"}end local bestBaseMult=0
+for _,pillId in ipairs(order)do
+if(tonumber(inv.owned[pillId])or 0)>0 then local pd=PILL_BY_ID[pillId]local bm=pd and tonumber(pd.mult)or 1.5
+if bm>bestBaseMult then bestBaseMult=bm end
+end
+end
+if state.autoAlchemyUsePills and R.AlchemyRequest then local gA=getgenv and getgenv().__TocEnv local pickFn=gA and gA.pickBestAlchemyPillForStat local invFn=gA and gA.invokeAlchemy
+if pickFn and invFn then local okAP,bestAP=pcall(pickFn,statType,math.max(1.5,bestBaseMult))if okAP and type(bestAP)=="table"and bestAP.key then local okU=pcall(invFn,"Use",bestAP.key)if okU then
+state._alchemySnapAt=0
+task.wait(0.2)return
+end
+end
+end
+end
 for _,pillId in ipairs(order)do
 if(tonumber(inv.owned[pillId])or 0)>0 then
 R.ActivatePill:FireServer(pillId)task.wait(0.2)return

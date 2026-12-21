@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="488b317"end
+if getgenv then getgenv().__TocBuildVer="c4f01ab"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -38,7 +38,11 @@ RequestBossSummon=Remotes:FindFirstChild("RequestBossSummon"),YanluoArena=Remote
 MiningRequest=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningRequest")or nil,MiningEvent=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mining:FindFirstChild("MiningEvent")or nil,ForgeRequest=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeRequest")or nil,
 ForgeEvent=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeEvent")or nil,SoulRequest=ReplicatedStorage:FindFirstChild("SoulProjection")and ReplicatedStorage.SoulProjection:FindFirstChild("Request")or nil,SoulEvent=ReplicatedStorage:FindFirstChild("SoulProjection")and ReplicatedStorage.SoulProjection:FindFirstChild("Event")or nil,GhostMarketRequest=Remotes:FindFirstChild("GhostMarketRequest"),
 OpenGhostMarket=Remotes:FindFirstChild("OpenGhostMarket"),WinterRequest=ReplicatedStorage:FindFirstChild("WinterFortune")and ReplicatedStorage.WinterFortune:FindFirstChild("Request")or nil,FallenRiftRequest=ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request")or nil,FallenRiftEvent=ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Event")or nil,
-SoulCultRequest=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Request")or nil,SoulCultEvent=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Event")or nil,VoidTear=Remotes:FindFirstChild("VoidTear"),RelicRequest=Remotes:FindFirstChild("RelicRequest"),}
+SoulCultRequest=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Request")or nil,SoulCultEvent=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Event")or nil,VoidTear=Remotes:FindFirstChild("VoidTear"),RelicRequest=Remotes:FindFirstChild("RelicRequest"),RedeemCode=Remotes:FindFirstChild("RedeemCode"),
+AlchemyRequest=ReplicatedStorage:FindFirstChild("Alchemy")and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyRequest")or nil,AlchemyEvent=ReplicatedStorage:FindFirstChild("Alchemy")and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyEvent")or nil,}
+local UPDATE2_CODES={"5kLikes","SorryForDelay","Update2"}
+local SECT_BASE_PLACE_IDS={[93071535724337]=true,[132172068877206]=true}
+local VILLAGE_CAULDRON_POS=Vector3.new(-1100,143.1,610)
 local RARITY_RANK={Common=1,Uncommon=2,Rare=3,Epic=4,Legendary=5,Mythic=6,Secret=6,Divine=7}
 local PILL_DEFS={{id="JadePill",name="Jade Pill",rarity="Common",mult=1.5,stat="Qi",dur=300},{id="IcePill",name="Ice Pill",rarity="Uncommon",mult=1.5,stat="Physique",dur=300},{id="FirePill",name="Fire Pill",rarity="Rare",mult=2,stat="Physique",dur=300},{id="LightningPill",name="Lightning Pill",rarity="Epic",mult=2,stat="Qi",dur=300},{id="MysticPill",name="Mystic Pill",rarity="Legendary",mult=2.5,stat="Both",dur=600},
 {id="FortunePill",name="Fortune Pill",rarity="Mythic",mult=3,stat="Both",dur=900},}
@@ -57,8 +61,10 @@ autoBuySupplies=not(_prevSt and _prevSt.autoBuySupplies==false),autoGhostMarket=
 and _prevSt.ghostMarketBuyMode or((_prevSt and _prevSt.ghostMarketAllowDemonic==false)and "Safe"or "Essentials"),autoWinterFortune=not(_prevSt and _prevSt.autoWinterFortune==false),autoSectShop=not(_prevSt and _prevSt.autoSectShop==false),autoFallenRift=(_prevSt==nil)and true or(_prevSt.autoFallenRift==true),fallenRiftStayAfterBoss=(_prevSt==nil)and true or(_prevSt.fallenRiftStayAfterBoss~=false),
 autoDiagLog=(_prevSt==nil)and true or(_prevSt.autoDiagLog~=false),autoSoulCultivation=(_prevSt and _prevSt.autoSoulCultivation==true)or false,soulOnlyFocusMode=(_prevSt and _prevSt.soulOnlyFocusMode==true)or false,miningOnlyMode=(_prevSt and _prevSt.miningOnlyMode==true)or false,soulNoclipSnap=not(_prevSt and _prevSt.soulNoclipSnap==false),soulDualTask=not(_prevSt and _prevSt.soulDualTask==false),
 soulDualTaskPath=not(_prevSt and _prevSt.soulDualTaskPath==false),autoVoidTear=not(_prevSt and _prevSt.autoVoidTear==false),autoRelics=not(_prevSt and _prevSt.autoRelics==false),autoEvolveBloodlines=(_prevSt and _prevSt.autoEvolveBloodlines==true)or false,autoMendWeapon=not(_prevSt and _prevSt.autoMendWeapon==false),
-forgeRunePreset=(_prevSt and(_prevSt.forgeRunePreset=="Balanced"or _prevSt.forgeRunePreset=="Cultivation"or _prevSt.forgeRunePreset=="Combat"))and _prevSt.forgeRunePreset or "Balanced",autoBossTickets=(_prevSt and _prevSt.autoBossTickets==true)or false,autoSoulProj=(_prevSt and _prevSt.autoSoulProj==true)or false,_wearUrgent=nil,_mineSession=nil,_forgeSnap=nil,_pathSnap=nil,_activeGearSet=nil,_lastGearSwapAt=0,_activeRelicCtx=nil,
-_lastRelicSwapAt=0,_soulDiveSession=nil,_soulTrialState=nil,_soulEchoQueue={},_soulFerryQueue={},lastForgeMatGatherCheck=0,lastMerchantSuppliesAt=0,merchantSuppliesResetAt=0,_needLooseGate=false,_needUndyingGate=false,_needLawThunder=false,lastPathCheck=0,lastTicketCheck=0,lastForgeCheck=0,lastMiningCheck=0,lastSoulProjCheck=0,lastGhostMarketCheck=0,lastWinterCheck=0,lastSectShopCheck=0,lastFallenRiftCheck=0,lastSoulCultCheck=0,
+forgeRunePreset=(_prevSt and(_prevSt.forgeRunePreset=="Balanced"or _prevSt.forgeRunePreset=="Cultivation"or _prevSt.forgeRunePreset=="Combat"))and _prevSt.forgeRunePreset or "Balanced",autoBossTickets=(_prevSt and _prevSt.autoBossTickets==true)or false,autoSoulProj=(_prevSt and _prevSt.autoSoulProj==true)or false,autoRedeemCodes=not(_prevSt and _prevSt.autoRedeemCodes==false),autoAlchemy=not(_prevSt and _prevSt.autoAlchemy==false),
+autoAlchemyGather=not(_prevSt and _prevSt.autoAlchemyGather==false),autoAlchemyRefine=not(_prevSt and _prevSt.autoAlchemyRefine==false),autoAlchemyUsePills=not(_prevSt and _prevSt.autoAlchemyUsePills==false),autoAlchemyGarden=not(_prevSt and _prevSt.autoAlchemyGarden==false),autoAlchemyGardenMerit=not(_prevSt and _prevSt.autoAlchemyGardenMerit==false),autoAlchemyShelf=(_prevSt and _prevSt.autoAlchemyShelf==true)or false,
+autoAlchemyJadeShop=(_prevSt and _prevSt.autoAlchemyJadeShop==true)or false,_alchemySnap=nil,_alchemySnapAt=0,_codesRedeemed=(_prevSt and type(_prevSt._codesRedeemed)=="table")and _prevSt._codesRedeemed or{},lastAlchemyCheck=0,lastAlchemyGatherCheck=0,lastAlchemyGardenCheck=0,_wearUrgent=nil,_mineSession=nil,_forgeSnap=nil,_pathSnap=nil,_activeGearSet=nil,_lastGearSwapAt=0,_activeRelicCtx=nil,_lastRelicSwapAt=0,_soulDiveSession=nil,
+_soulTrialState=nil,_soulEchoQueue={},_soulFerryQueue={},lastForgeMatGatherCheck=0,lastMerchantSuppliesAt=0,merchantSuppliesResetAt=0,_needLooseGate=false,_needUndyingGate=false,_needLawThunder=false,lastPathCheck=0,lastTicketCheck=0,lastForgeCheck=0,lastMiningCheck=0,lastSoulProjCheck=0,lastGhostMarketCheck=0,lastWinterCheck=0,lastSectShopCheck=0,lastFallenRiftCheck=0,lastSoulCultCheck=0,
 chestCfgVer=(_prevSt and tonumber(_prevSt.chestCfgVer))or 2,bossHuntMode=(_prevSt and(_prevSt.bossHuntMode=="Selected"or _prevSt.bossHuntMode=="Missing"))and _prevSt.bossHuntMode or "Selected",bossIncludeCave=not(_prevSt and _prevSt.bossIncludeCave==false),bossFilter=_prevSt and type(_prevSt.bossFilter)=="table"and _prevSt.bossFilter or nil,_bossSpawnDirty=false,_chestSpawnDirty=false,qiPillChoice=_prevSt and _prevSt.qiPillChoice or "Auto",
 bodyPillChoice=_prevSt and _prevSt.bodyPillChoice or "Auto",pillFallbackAuto=(_prevSt and _prevSt.pillFallbackAuto==true)or false,pillInvCache=_prevSt and _prevSt.pillInvCache or nil,pillInvCacheAt=0,pillFallbackActive={},endgameStatMode=_prevSt and _prevSt.endgameStatMode or "Auto",endgameQiStation=_prevSt and _prevSt.endgameQiStation or "Auto",endgameBodyStation=_prevSt and _prevSt.endgameBodyStation or "Auto",endgameConfigRev=0,
 chestCollectAll=not(_prevSt and _prevSt.chestCollectAll==false),chestIncludeGuarded=not(_prevSt and _prevSt.chestIncludeGuarded==false),chestFilter={T1=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T1==false),T2=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T2==false),T3=not(_prevSt and type(_prevSt.chestFilter)=="table"and _prevSt.chestFilter.T3==false),
@@ -375,9 +381,11 @@ local function isCavePos(v)return v~=nil and v.X<-10000
 end
 local function isYellowSpringsPos(pos)return pos~=nil and pos.X<=-25100
 end
+local function isSectBaseServer()return SECT_BASE_PLACE_IDS[game.PlaceId]==true
+end
 local function isSectBasePos(v)return v~=nil and v.X>22000 and v.Z>22000
 end
-local function isInSectBaseNow()local sbAttr=lp:GetAttribute("InSectBase")if sbAttr~=nil and sbAttr~=false and sbAttr~=""then return true end local _,_,hrp=getChar()return hrp~=nil and isSectBasePos(hrp.Position)end
+local function isInSectBaseNow()if isSectBaseServer()then return true end local sbAttr=lp:GetAttribute("InSectBase")if sbAttr~=nil and sbAttr~=false and sbAttr~=""then return true end local _,_,hrp=getChar()return hrp~=nil and isSectBasePos(hrp.Position)end
 local function isFallenRiftPos(v)return v~=nil and v.X>14000 and not isSectBasePos(v)end
 local function getCaveConfig()if state._caveCfg==nil then local mods=ReplicatedStorage:FindFirstChild("Modules")local cc=mods and mods:FindFirstChild("CaveConfig")local okC,resC=pcall(function()return cc and require(cc)end)state._caveCfg=(okC and type(resC)=="table"and resC.crawlAt)and resC or false
 end
@@ -765,7 +773,7 @@ end
 return nativeHit
 end
 getgenv().__TocEnv={
-CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
+CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,UPDATE2_CODES=UPDATE2_CODES,VILLAGE_CAULDRON_POS=VILLAGE_CAULDRON_POS,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isSectBaseServer=isSectBaseServer,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
 }
 
 end)()
@@ -4410,10 +4418,10 @@ end)()
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local MANUAL_BUY_PRIORITY,R,Remotes,buildNavExcludes,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,equipBestManual,firePillPause=E.MANUAL_BUY_PRIORITY,E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.equipBestManual,E.firePillPause
-local getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough,leaveStation=E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.leaveStation
-local lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local travelTo,triggerPrompt=E.travelTo,E.triggerPrompt
+local MANUAL_BUY_PRIORITY,PILL_BY_ID,R,Remotes,buildNavExcludes,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,equipBestManual=E.MANUAL_BUY_PRIORITY,E.PILL_BY_ID,E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.equipBestManual
+local firePillPause,getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough=E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough
+local leaveStation,lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3=E.leaveStation,E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3
+local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function checkMerchantForManuals(forceVisit)if lp:GetAttribute("InFallenRift")==true then return false end
 if(not state.autoManuals and not state.autoBuySupplies and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats)or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
 if stones<20000 then return end local function getMp()
@@ -5310,6 +5318,14 @@ end
 end
 end
 if bestPausedName and R.SetPillPaused then
+if state.autoAlchemyUsePills and R.AlchemyRequest then local gA0=getgenv and getgenv().__TocEnv local pickFn0=gA0 and gA0.pickBestAlchemyPillForStat local invFn0=gA0 and gA0.invokeAlchemy
+if pickFn0 and invFn0 then local okAP0,bestAP0=pcall(pickFn0,statType,bestPausedMult)if okAP0 and type(bestAP0)=="table"and bestAP0.key then local okU0=pcall(invFn0,"Use",bestAP0.key)if okU0 then
+state._alchemySnapAt=0
+task.wait(0.2)return
+end
+end
+end
+end
 if firePillPause(bestPausedName,false)then
 state.autoPausedByScript[bestPausedName]=nil
 task.wait(0.15)end
@@ -5322,7 +5338,20 @@ if saveFortune then
 order=statType=="Physique"and{"MysticPill","FirePill","IcePill","FortunePill"}or{"MysticPill","LightningPill","JadePill","FortunePill"}else
 order=statType=="Physique"and{"FortunePill","MysticPill","FirePill","IcePill"}or{"FortunePill","MysticPill","LightningPill","JadePill"}end
 else
-order=statType=="Physique"and{"FirePill","IcePill","MysticPill","FortunePill"}or{"LightningPill","JadePill","MysticPill","FortunePill"}end
+order=statType=="Physique"and{"FirePill","IcePill","MysticPill","FortunePill"}or{"LightningPill","JadePill","MysticPill","FortunePill"}end local bestBaseMult=0
+for _,pillId in ipairs(order)do
+if(tonumber(inv.owned[pillId])or 0)>0 then local pd=PILL_BY_ID[pillId]local bm=pd and tonumber(pd.mult)or 1.5
+if bm>bestBaseMult then bestBaseMult=bm end
+end
+end
+if state.autoAlchemyUsePills and R.AlchemyRequest then local gA=getgenv and getgenv().__TocEnv local pickFn=gA and gA.pickBestAlchemyPillForStat local invFn=gA and gA.invokeAlchemy
+if pickFn and invFn then local okAP,bestAP=pcall(pickFn,statType,math.max(1.5,bestBaseMult))if okAP and type(bestAP)=="table"and bestAP.key then local okU=pcall(invFn,"Use",bestAP.key)if okU then
+state._alchemySnapAt=0
+task.wait(0.2)return
+end
+end
+end
+end
 for _,pillId in ipairs(order)do
 if(tonumber(inv.owned[pillId])or 0)>0 then
 R.ActivatePill:FireServer(pillId)task.wait(0.2)return
@@ -7890,7 +7919,8 @@ return cur>=target
 end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
 "autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoForgeMinigame","autoBiSForge","autoJadeRefine","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoBuySupplies","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop",
-"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","miningOnlyMode","soulNoclipSnap","soulDualTask","soulDualTaskPath","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",}
+"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","miningOnlyMode","soulNoclipSnap","soulDualTask","soulDualTaskPath","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog","autoRedeemCodes","autoAlchemy","autoAlchemyGather","autoAlchemyRefine","autoAlchemyUsePills",
+"autoAlchemyGarden","autoAlchemyGardenMerit","autoAlchemyShelf","autoAlchemyJadeShop",}
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
@@ -8712,11 +8742,12 @@ end)()
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
-local BIS_CORE_SETS,BIS_GEAR_SETS,BIS_REFINE_SLOTS_COMBAT,BIS_SET_ORDER,BIS_SLOTS,R,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,buildProtectedGearSet=E.BIS_CORE_SETS,E.BIS_GEAR_SETS,E.BIS_REFINE_SLOTS_COMBAT,E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.buildProtectedGearSet
-local checkAndMendGear,ensureBestPickaxe,ensureCaveState,ensureSmithyState,equipBestGearSet,fightMobs,findSmithyPrompt,getChar,getForgeGradeMap,getMobPos=E.checkAndMendGear,E.ensureBestPickaxe,E.ensureCaveState,E.ensureSmithyState,E.equipBestGearSet,E.fightMobs,E.findSmithyPrompt,E.getChar,E.getForgeGradeMap,E.getMobPos
-local getQualityRank,getUpdate1Snapshot,hasSatisfiedBiSSlot,isActivelyTraining,isCavePos,isInCaveNow,isInTrialOrBreakthrough,isItemRelevantForSet,isSetAlreadyAtCap,lp=E.getQualityRank,E.getUpdate1Snapshot,E.hasSatisfiedBiSSlot,E.isActivelyTraining,E.isCavePos,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isItemRelevantForSet,E.isSetAlreadyAtCap,E.lp
-local pickForgeSnap,playForgeWorkSession,refreshForgeSnap,runAutoMining,safeInvoke,safeRequestStreamAround,salvageRedundantGear,scoreItemForSet,state,touchLoopBeat=E.pickForgeSnap,E.playForgeWorkSession,E.refreshForgeSnap,E.runAutoMining,E.safeInvoke,E.safeRequestStreamAround,E.salvageRedundantGear,E.scoreItemForSet,E.state,E.touchLoopBeat
-local travelTo,triggerPrompt,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local BIS_CORE_SETS,BIS_GEAR_SETS,BIS_REFINE_SLOTS_COMBAT,BIS_SET_ORDER,BIS_SLOTS,R,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS,UPDATE2_CODES=E.BIS_CORE_SETS,E.BIS_GEAR_SETS,E.BIS_REFINE_SLOTS_COMBAT,E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS,E.UPDATE2_CODES
+local VILLAGE_CAULDRON_POS,buildNavExcludes,buildProtectedGearSet,checkAndMendGear,ensureBestPickaxe,ensureCaveState,ensureFlight,ensureSmithyState,equipBestGearSet,fightMobs=E.VILLAGE_CAULDRON_POS,E.buildNavExcludes,E.buildProtectedGearSet,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.equipBestGearSet,E.fightMobs
+local findSmithyPrompt,getChar,getForgeGradeMap,getMobPos,getQualityRank,getUpdate1Snapshot,hasSatisfiedBiSSlot,isActivelyTraining,isCavePos,isFlyingNow=E.findSmithyPrompt,E.getChar,E.getForgeGradeMap,E.getMobPos,E.getQualityRank,E.getUpdate1Snapshot,E.hasSatisfiedBiSSlot,E.isActivelyTraining,E.isCavePos,E.isFlyingNow
+local isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isItemRelevantForSet,isSectBaseServer,isSetAlreadyAtCap,lp,pickClearApproachPos,pickForgeSnap,playForgeWorkSession=E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isItemRelevantForSet,E.isSectBaseServer,E.isSetAlreadyAtCap,E.lp,E.pickClearApproachPos,E.pickForgeSnap,E.playForgeWorkSession
+local refreshForgeSnap,runAutoMining,safeInvoke,safeRequestStreamAround,salvageRedundantGear,scoreItemForSet,state,touchLoopBeat,travelTo,triggerPrompt=E.refreshForgeSnap,E.runAutoMining,E.safeInvoke,E.safeRequestStreamAround,E.salvageRedundantGear,E.scoreItemForSet,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local unpackRemoteOk=E.unpackRemoteOk
 local function refineBiSItem(it,hasJadePick,gradeMap,mats,targetCap,minJadeForBless)if type(it)~="table"or not it.uid or not R.ForgeRequest then return false end local g=gradeMap[it.grade]or tonumber(it.grade)or 0
  local q=getQualityRank(it.quality)local curRef=tonumber(it.refine)or 0 local isChaosFlawless=(g>=6 and q>=5)local targetRef=tonumber(targetCap)or(isChaosFlawless and 10 or((tonumber(mats.TemperingStone)or 0)>=20 and 6 or 3))if state.autoJadeRefine~=true then targetRef=math.min(targetRef,6)end local jadeFloor=tonumber(minJadeForBless)or 12
 if curRef>=targetRef then return false end local didRefine=false
@@ -9181,7 +9212,398 @@ unpackRemoteOk(safeInvoke(R.SoulRequest,5.5,"Return"))task.wait(0.25)end
 end
 return true
 end
-E.ensurePathWeaponReady,E.gatherSpiritWood,E.runForgeUpgradeCycle,E.stepSoulProjection=ensurePathWeaponReady,gatherSpiritWood,runForgeUpgradeCycle,stepSoulProjection
+local function redeemKnownCodes(force)if not R.RedeemCode then return 0 end
+if not force and not state.autoRedeemCodes then return 0 end
+state._codesRedeemed=type(state._codesRedeemed)=="table"and state._codesRedeemed or{}local redeemed=0
+for _,code in ipairs(UPDATE2_CODES)do
+if force or not state._codesRedeemed[code]then local okCall,okSrv,msg=safeInvoke(R.RedeemCode,5.5,code)state._codesRedeemed[code]=true local isOk=okCall and(okSrv==true)if isOk then redeemed+=1 end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"SYS","CODE_REDEEM",{code=code,ok=isOk,msg=tostring(msg or okSrv or ""):sub(1,80),})end
+task.wait(0.35)end
+end
+return redeemed
+end
+local function getAlchemyConfig()if state._alchemyCfg==nil then local alchF=ReplicatedStorage:FindFirstChild("Alchemy")local mod=alchF and alchF:FindFirstChild("AlchemyConfig")local okC,cfg=pcall(function()return mod and require(mod)end)state._alchemyCfg=(okC and type(cfg)=="table"and type(cfg.Recipes)=="table")and cfg or false
+end
+return state._alchemyCfg~=false and state._alchemyCfg or nil
+end
+local function invokeAlchemy(action,...)if not R.AlchemyRequest then return false,"No AlchemyRequest",nil end local okCall,r1,r2,r3=safeInvoke(R.AlchemyRequest,6.0,action,...)if not okCall then
+return false,tostring(r1 or "InvokeFailed"),nil
+end
+return r1==true,r2,r3
+end
+local function getAlchemyStateCached(forceFetch,ttl)local now=os.clock()if not forceFetch and type(state._alchemySnap)=="table"and(now-(state._alchemySnapAt or 0)<(ttl or 20))then
+return state._alchemySnap
+end local ok,_,data=invokeAlchemy("State")if ok and type(data)=="table"then
+state._alchemySnap=data
+state._alchemySnapAt=now
+return data
+end
+return state._alchemySnap
+end
+local function findNearestAlchemyHerb(maxDist)local alchLoc=workspace:FindFirstChild("AlchemyLocal")if not alchLoc then return nil end local _,_,hrp=getChar()if not hrp then return nil end local curPos=hrp.Position
+ local best,bestD=nil,maxDist or 220
+for _,mdl in ipairs(alchLoc:GetChildren())do local id=string.match(mdl.Name,"^Herb_(.+)$")if id then local pp=mdl:FindFirstChild("GatherPrompt",true)if pp and pp:IsA("ProximityPrompt")and pp.Enabled~=false then local pPos
+if pp.Parent and pp.Parent:IsA("BasePart")then
+pPos=pp.Parent.Position
+elseif mdl:IsA("Model")then local okP,cf=pcall(function()return mdl:GetPivot()end)if okP and typeof(cf)=="CFrame"then pPos=cf.Position end
+end
+if pPos then local d=(pPos-curPos).Magnitude
+if d<=bestD then
+bestD=d
+best={id=id,model=mdl,prompt=pp,pos=pPos,hold=tonumber(pp.HoldDuration)or 2.5,dist=d,name=tostring(pp.ObjectText or "Wild Herb"),}end
+end
+end
+end
+end
+return best
+end
+local function gatherNearbyAlchemyHerbs(inSectBase,forceGather)if not R.AlchemyRequest then return false end
+if not forceGather and(not state.autoAlchemy or not state.autoAlchemyGather)then return false end
+if not inSectBase and(isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true)then return false end local now=os.clock()if not forceGather and not inSectBase and now-(state.lastAlchemyGatherCheck or 0)<12 then
+return false
+end local maxRadius=inSectBase and 2500 or(forceGather and 360 or 200)local firstNode=findNearestAlchemyHerb(maxRadius)if not firstNode then
+state.lastAlchemyGatherCheck=now
+return false
+end local st=getAlchemyStateCached(false,30)local ac=getAlchemyConfig()local dailyG=tonumber(st and st.daily and st.daily.gathers)or 0 local softCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.SoftCap)or 150 local hardCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300 local capLimit=(inSectBase or forceGather)and hardCap or softCap
+if dailyG>=capLimit then
+state.lastAlchemyGatherCheck=now
+return false
+end local gathered=0 local maxPerPass=inSectBase and 6 or 3
+for _ =1,maxPerPass do
+if not state.running or not state.autoQuest then break end
+if not inSectBase and lp:GetAttribute("InFallenRift")==true then break end local node=findNearestAlchemyHerb(maxRadius)if not node then break end local prevStatus=state.statusText
+state.statusText=string.format("Alchemy: Gathering %s (%.0fm)...",node.name,node.dist)local gT0=os.clock()local arrived=travelTo(node.pos,function()return not state.running or not state.autoQuest
+or not node.model or not node.model.Parent
+or(not inSectBase and lp:GetAttribute("InFallenRift")==true)end)if arrived and node.model and node.model.Parent then
+if isFlyingNow()then pcall(ensureFlight,false)end local _,_,hrpG=getChar()if hrpG and(hrpG.Position-node.pos).Magnitude<=14.5 then local holdSec=math.clamp(node.hold,0.5,4.0)invokeAlchemy("GatherStart",node.id)local w0=os.clock()while state.running and state.autoQuest and os.clock()-w0<holdSec+0.18 do
+touchLoopBeat()task.wait(0.08)end local okG,gMsg,gRes=invokeAlchemy("Gather",node.id)if okG then
+gathered+=1
+state._alchemySnapAt=0
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"ACT","ALCHEMY_GATHER",{herb=node.name,ok=okG,sec=math.floor((os.clock()-gT0)*100)/100,seed=type(gRes)=="table"and gRes.seed==true or false,msg=(not okG)and tostring(gMsg or ""):sub(1,60)or nil,})end
+end
+end
+state.statusText=prevStatus
+task.wait(0.15)end
+state.lastAlchemyGatherCheck=os.clock()return gathered>0
+end
+local function solveAlchemyFirePresses(ac,seed,grade,widen,seconds)local Fire=ac and ac.Tuning and ac.Tuning.Fire
+if not ac or not Fire or type(ac.fireNew)~="function"or type(ac.fireStep)~="function"then
+return{},0
+end local stepDt=tonumber(Fire.Step)or(1/60)local totalSteps=math.floor((tonumber(seconds)or tonumber(Fire.Seconds)or 6)/stepDt+0.5)local sim=ac.fireNew(seed,grade,widen)local presses={}local held=false local lastToggle=-10 local half=tonumber(sim.half)or 0.11 local eps=math.min(0.012,half*0.14)for i =1,totalSteps do local tAhead=math.min(totalSteps,i+2)*stepDt local target=ac.fireBand(seed,tAhead)
+ local curErr=math.abs((sim.heat or 0.3)-ac.fireBand(seed,i*stepDt))local canToggle=(i-lastToggle>=3)or(curErr>half*0.45)if canToggle then
+if not held and sim.heat<target-eps then
+held=true
+lastToggle=i
+table.insert(presses,i)elseif held and sim.heat>target+eps then
+held=false
+lastToggle=i
+table.insert(presses,i)end
+end
+ac.fireStep(sim,held)end local score=type(ac.fireScore)=="function"and ac.fireScore(sim)or 0
+return presses,score
+end
+local function playAlchemyRefineSession(ac,sess,stopCond)if type(sess)~="table"or not sess.session then
+return false,nil,"No session"end local rec=ac.RecipeById and ac.RecipeById[sess.recipe]
+ local rawGrade=(rec and rec.grade)or 1 local effGrade=(rec and rec.trial)and math.min(rawGrade+1,#(ac.Grades or{}))or rawGrade local winClose,winPerf=ac.window(effGrade)local closeTime=tonumber(sess.close)or tonumber(winClose)or 0.95 local perfHalf=tonumber(sess.perfect)or tonumber(winPerf)or 0.05 local between=tonumber(sess.between)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between)or 0.55 local sessionId=sess.session
+ local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local function highPrecWait(waitSec)local target=os.clock()+waitSec
+while os.clock()<target do
+if not state.running or(stopCond and stopCond())then return false end local rem=target-os.clock()if rem>0.05 then
+touchLoopBeat()task.wait(math.min(rem-0.025,0.2))else
+task.wait()end
+end
+return true
+end local result=nil local okSession=false local errMsg=nil local tStart=os.clock()for _ =1,32 do
+if not state.running or(stopCond and stopCond())or(os.clock()-tStart>55)then
+errMsg="Aborted"break
+end
+if pendingFire then local fSec=tonumber(pendingFire.seconds)or(ac.Tuning and ac.Tuning.Fire and ac.Tuning.Fire.Seconds)or 6 local presses,simScore=solveAlchemyFirePresses(ac,pendingFire.seed or 0,effGrade,widen,fSec)state.statusText=string.format("Alchemy: Controlling Fire (%s | %.0f%%)...",tostring(sess.recipe),simScore*100)if not highPrecWait(fSec+0.16)then
+errMsg="FireAborted"break
+end local okF,fMsg,fData=invokeAlchemy("Fire",sessionId,presses)if not okF or type(fData)~="table"then
+errMsg=tostring(fMsg or "FireFail")break
+end
+pendingFire=nil
+if fData.index then curIndex=tonumber(fData.index)or curIndex end
+if fData.between then between=tonumber(fData.between)or between end
+if fData.done then
+result=fData.result or fData
+okSession=true
+break
+end
+else local jitter=(math.random()*2-1)*math.min(0.006,perfHalf*0.15)local sendTime=math.max(0.05,closeTime+jitter)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)if not highPrecWait(between+sendTime)then
+errMsg="PulseAborted"break
+end local okP,pMsg,pData=invokeAlchemy("Pulse",sessionId,curIndex,sendTime)if not okP or type(pData)~="table"then
+errMsg=tostring(pMsg or "PulseFail")break
+end
+if pData.index then curIndex=tonumber(pData.index)or(curIndex+1)end
+if pData.between then between=tonumber(pData.between)or between end
+if pData.done then
+result=pData.result or pData
+okSession=true
+break
+end
+if type(pData.fire)=="table"then
+pendingFire=pData.fire
+end
+end
+end
+if not okSession then
+pcall(invokeAlchemy,"Abandon")end
+state._alchemySnapAt=0
+return okSession,result,errMsg
+end
+local function canAffordAlchemyRecipe(st,rec)if type(st)~="table"or type(rec)~="table"or rec.shelf then return false end local herbs=type(st.herbs)=="table"and st.herbs or{}if type(rec.cost)=="table"then
+for hId,need in pairs(rec.cost)do
+if(tonumber(herbs[hId])or 0)<(tonumber(need)or 0)then
+return false
+end
+end
+end
+if not rec.trial then local fuel=tonumber(st.fuel and st.fuel[rec.grade])or 0
+if(tonumber(st.stones)or 0)<fuel then
+return false
+end
+end
+if type(rec.infuse)=="table"and rec.infuse.pill then local owned=type(st.owned)=="table"and st.owned or{}if(tonumber(owned[rec.infuse.pill])or 0)<1 then
+return false
+end
+end
+return true
+end
+local function countCraftableRecipes(st,rec)if not canAffordAlchemyRecipe(st,rec)then return 0 end local herbs=type(st.herbs)=="table"and st.herbs or{}
+ local maxN=99
+if type(rec.cost)=="table"then
+for hId,need in pairs(rec.cost)do local n=tonumber(need)or 0
+if n>0 then
+maxN=math.min(maxN,math.floor((tonumber(herbs[hId])or 0)/n))end
+end
+end
+if not rec.trial then local fuel=tonumber(st.fuel and st.fuel[rec.grade])or 0
+if fuel>0 then
+maxN=math.min(maxN,math.floor((tonumber(st.stones)or 0)/fuel))end
+end
+return math.max(0,maxN)end
+local function pickAlchemyRecipe(ac,st)if not ac or type(st)~="table"or type(st.alchemy)~="table"then return nil,false,0 end local lv=math.max(1,tonumber(st.alchemy.level)or 1)if st.alchemy.ready==true then
+ local bRec=ac.RecipeById and ac.RecipeById["B"..lv]if bRec and canAffordAlchemyRecipe(st,bRec)then
+return bRec.id,true,1
+end
+end local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
+if st.open and st.open[g]==true then
+for _,pfx in ipairs(laneOrder)do local rec=ac.RecipeById and ac.RecipeById[pfx..g]if rec and canAffordAlchemyRecipe(st,rec)then
+return rec.id,false,countCraftableRecipes(st,rec)end
+end
+end
+end
+if lv<=6 then
+for _,infId in ipairs({"IFortune","IMystic","ILightning","IFire","IJade","IIce"})do local rec=ac.RecipeById and ac.RecipeById[infId]if rec and(rec.grade or 1)<=lv and canAffordAlchemyRecipe(st,rec)then
+return rec.id,false,countCraftableRecipes(st,rec)end
+end
+end
+return nil,false,0
+end
+local function findAlchemyCauldronPos()local okCS,cs=pcall(function()return game:GetService("CollectionService")end)
+ local _,_,hrp=getChar()local curPos=hrp and hrp.Position or nil
+if okCS and cs then local bestPos,bestD=nil,math.huge
+for _,inst in ipairs(cs:GetTagged("AlchemyStation"))do
+if inst:IsDescendantOf(workspace)then local p=inst:IsA("BasePart")and inst.Position
+or(inst:IsA("Model")and inst:GetPivot().Position)if p then local d=curPos and(p-curPos).Magnitude or 0
+if d<bestD then bestD=d;bestPos=p end
+end
+end
+end
+if bestPos then return bestPos end
+end local cst=workspace:FindFirstChild("CauldronStation")if cst then local root=cst:FindFirstChild("Root")if root and root:IsA("BasePart")then return root.Position end local okP,cf=pcall(function()return cst:GetPivot()end)if okP and typeof(cf)=="CFrame"then return cf.Position end
+end
+if not isSectBaseServer()then
+return VILLAGE_CAULDRON_POS
+end
+return nil
+end
+local function hasReadyAlchemyCauldronWork(forceCheck)if not R.AlchemyRequest or not state.autoAlchemy or not state.autoAlchemyRefine then return false end local st=getAlchemyStateCached(forceCheck==true,25)
+ local ac=getAlchemyConfig()if not st or not ac then return false end local fn=st.furnaceNext
+if type(fn)=="table"and(tonumber(st.stones)or 0)>=(tonumber(fn.stones)or math.huge)and(tonumber(st.herbs and st.herbs.LotusSeed)or 0)>=(tonumber(fn.seeds)or math.huge)then
+return true
+end local recId,isTrial,cnt=pickAlchemyRecipe(ac,st)if not recId then return false end
+if isTrial or forceCheck then return true end local _,_,hrp=getChar()
+ local cPos=findAlchemyCauldronPos()if hrp and cPos and(hrp.Position-cPos).Magnitude<=110 then
+return cnt>=1
+end
+return cnt>=3
+end
+local function runAlchemyCauldronCycle(forceVisit)if not R.AlchemyRequest then return false end
+if not forceVisit and(not state.autoAlchemy or not state.autoAlchemyRefine)then return false end
+if not isSectBaseServer()and(isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true)then return false end
+if not forceVisit and os.clock()-(state.lastAlchemyCheck or 0)<35 then return false end local ac=getAlchemyConfig()
+ local st=getAlchemyStateCached(true,0)if not ac or type(st)~="table"then
+state.lastAlchemyCheck=os.clock()return false
+end local fn=st.furnaceNext local canUpgradeFurnace=type(fn)=="table"and(tonumber(st.stones)or 0)>=(tonumber(fn.stones)or math.huge)and(tonumber(st.herbs and st.herbs.LotusSeed)or 0)>=(tonumber(fn.seeds)or math.huge)local firstRec,isFirstTrial,firstCnt=pickAlchemyRecipe(ac,st)local wantShelf=(state.autoAlchemyShelf==true)and((tonumber(st.alchemy and st.alchemy.level)or 1)>=10)local wantJadeShop=(state.autoAlchemyJadeShop==true)
+if not forceVisit and not canUpgradeFurnace and not firstRec and not wantShelf and not wantJadeShop then
+state.lastAlchemyCheck=os.clock()return false
+end
+if not forceVisit and not canUpgradeFurnace and not isFirstTrial and firstCnt<3 then local _,_,hrp0=getChar()local cPos0=findAlchemyCauldronPos()if not(hrp0 and cPos0 and(hrp0.Position-cPos0).Magnitude<=110)then
+state.lastAlchemyCheck=os.clock()return false
+end
+end local cPos=findAlchemyCauldronPos()if not cPos then
+state.lastAlchemyCheck=os.clock()return false
+end local prevStatus=state.statusText local _,_,hrp=getChar()if not hrp or(hrp.Position-cPos).Magnitude>16 then
+state.statusText="Alchemy: Traveling to Cauldron..."if not isSectBaseServer()then
+if isInSmithyNow()then pcall(ensureSmithyState,false)end
+if isInCaveNow()then pcall(ensureCaveState,false)end
+end local wallEx,groundEx=buildNavExcludes()local standPos=pickClearApproachPos(cPos,5.5,wallEx,groundEx,Vector3.new(0,0,1))if not travelTo(standPos,function()return not state.running or not state.autoQuest
+or(not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true)end)then
+state.statusText=prevStatus
+state.lastAlchemyCheck=os.clock()return false
+end
+if isFlyingNow()then pcall(ensureFlight,false)end
+end
+st=getAlchemyStateCached(true,0)if not st then
+state.statusText=prevStatus
+state.lastAlchemyCheck=os.clock()return false
+end
+if type(st.refining)=="table"and st.refining.session then
+playAlchemyRefineSession(ac,st.refining,function()return not state.autoQuest end)st=getAlchemyStateCached(true,0)or st
+end local didWork=false
+if type(st.furnaceNext)=="table"and(tonumber(st.stones)or 0)>=(tonumber(st.furnaceNext.stones)or math.huge)and(tonumber(st.herbs and st.herbs.LotusSeed)or 0)>=(tonumber(st.furnaceNext.seeds)or math.huge)then local okU,uMsg=invokeAlchemy("Upgrade")if okU then
+didWork=true
+st=getAlchemyStateCached(true,0)or st
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"ACT","ALCHEMY_FURNACE",{ok=okU,tier=st.furnace,msg=(not okU)and tostring(uMsg or ""):sub(1,50)or nil})end
+end local maxCrafts=(isSectBaseServer()or forceVisit)and 10 or 5
+for _ =1,maxCrafts do
+if not state.running or not state.autoQuest then break end
+if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)if not okB or type(sess)~="table"then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"ACT","ALCHEMY_REFINE",{recipe=recId,trial=isTrial,ok=false,msg=tostring(bMsg or ""):sub(1,60)})end
+break
+end local okPlay,res,pErr=playAlchemyRefineSession(ac,sess,function()return not state.autoQuest or(not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true)end)if okPlay then didWork=true end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"ACT",isTrial and "ALCHEMY_TRIAL"or "ALCHEMY_REFINE",{recipe=recId,ok=okPlay,purity=type(res)=="table"and res.purity or nil,quality=type(res)=="table"and res.quality or nil,won=type(res)=="table"and type(res.trial)=="table"and res.trial.won or nil,sec=math.floor((os.clock()-rT0)*100)/100,err=pErr,})end
+task.wait(0.25)st=getAlchemyStateCached(true,0)if not st then break end
+end
+if state.autoAlchemyJadeShop==true and st.starter~=true then local starterJade=tonumber(ac.Shop and ac.Shop.Starter and ac.Shop.Starter.jade)or 75
+if(tonumber(st.jade)or 0)>=starterJade then local okSt=invokeAlchemy("BuyStarter")if okSt then
+didWork=true
+st=getAlchemyStateCached(true,0)or st
+end
+end
+end
+if state.autoAlchemyShelf==true then local lv=tonumber(st.alchemy and st.alchemy.level)or 1
+if lv>=10 and type(ac.Shelf)=="table"then local topG=math.min(14,lv)local sh=ac.Shelf[topG]if sh and(tonumber(st.jade)or 0)>=(tonumber(sh.jade)or math.huge)then local hasShelf=false
+for _,p in ipairs(st.pills or{})do
+if type(p)=="table"and(p.recipe==("S"..topG)or tostring(p.key or ""):find("S"..topG,1,true))then
+hasShelf=true;break
+end
+end
+if not hasShelf then local okSh=invokeAlchemy("BuyPill",topG)if okSh then
+didWork=true
+st=getAlchemyStateCached(true,0)or st
+end
+end
+end
+end
+end
+state.statusText=prevStatus
+state.lastAlchemyCheck=os.clock()return didWork
+end
+local function pickBestPlantableSeed(ac,st)if not ac or type(st)~="table"or type(st.seeds)~="table"then return nil end local bestId,bestGrade=nil,-1
+for seedId,cnt in pairs(st.seeds)do
+if(tonumber(cnt)or 0)>0 then local h=ac.HerbById and ac.HerbById[seedId]local g=(h and tonumber(h.grade))or 1
+if g>bestGrade then
+bestGrade=g
+bestId=seedId
+end
+end
+end
+return bestId
+end
+local function runAlchemyGardenCycle(forceRun)if not R.AlchemyRequest then return false end
+if not forceRun and(not state.autoAlchemy or not state.autoAlchemyGarden)then return false end
+if not forceRun and os.clock()-(state.lastAlchemyGardenCheck or 0)<25 then return false end local ac=getAlchemyConfig()
+ local st=getAlchemyStateCached(true,0)local g=type(st)=="table"and st.garden or nil
+if not ac or type(g)~="table"or g.atBase~=true then
+state.lastAlchemyGardenCheck=os.clock()return false
+end local gCfg=ac.Tuning and ac.Tuning.Garden or{}local raised,harvested,planted,watered,dewed=0,0,0,0,0
+if state.autoAlchemyGardenMerit==true then local levels=gCfg.Levels or{}for _ =1,5 do local curLv=tonumber(g.level)or 0 local nextLv=levels[curLv+1]if not nextLv or(tonumber(g.merit)or 0)<(tonumber(nextLv.merit)or math.huge)then break end local okR=invokeAlchemy("Raise",curLv+1)if not okR then break end
+raised+=1
+task.wait(0.25)st=getAlchemyStateCached(true,0)g=st and st.garden or g
+end local extras=gCfg.Extras or{}for _,exId in ipairs({"Scarecrow","Well"})do local ex=extras[exId]local ownedEx=type(g.extras)=="table"and g.extras[exId]==true
+if ex and not ownedEx and(tonumber(g.level)or 0)>=(tonumber(ex.level)or 1)and(tonumber(g.merit)or 0)>=(tonumber(ex.merit)or math.huge)then local okE=invokeAlchemy("BuyExtra",exId)if okE then
+raised+=1
+task.wait(0.25)st=getAlchemyStateCached(true,0)g=st and st.garden or g
+end
+end
+end
+end local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.id~=nil)if hasCrop then local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)
+or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then local okH=invokeAlchemy("Harvest",idx)if okH then
+harvested+=1
+hasCrop=false
+task.wait(0.2)st=getAlchemyStateCached(true,0)or st
+g=st.garden or g
+end
+end
+end
+if not hasCrop then local seedId=pickBestPlantableSeed(ac,st)if seedId then local okPl=invokeAlchemy("Plant",idx,seedId)if okPl then
+planted+=1
+hasCrop=true
+if type(st.seeds)=="table"then
+st.seeds[seedId]=math.max(0,(tonumber(st.seeds[seedId])or 1)-1)end
+task.wait(0.2)if not hasWell then local okW=invokeAlchemy("Water",idx)if okW then watered+=1;task.wait(0.15)end
+end local h=ac.HerbById and ac.HerbById[seedId]table.insert(growingList,{idx=idx,grade=(h and h.grade)or 1})end
+end
+else
+if not hasWell and p.watered~=true then local okW=invokeAlchemy("Water",idx)if okW then watered+=1;task.wait(0.15)end
+end local hId=p.herb or p.seed or p.id local h=hId and ac.HerbById and ac.HerbById[hId]table.insert(growingList,{idx=idx,grade=(h and h.grade)or 1})end
+end local dewLeft=tonumber(g.dewLeft)or 0
+if dewLeft>0 and #growingList>0 then
+table.sort(growingList,function(a,b)return a.grade>b.grade end)for _,gPlot in ipairs(growingList)do
+if dewLeft<=0 then break end local okDew=invokeAlchemy("Dew",gPlot.idx)if okDew then
+dewed+=1
+dewLeft-=1
+task.wait(0.2)end
+end
+end
+state._alchemySnapAt=0
+state.lastAlchemyGardenCheck=os.clock()if raised+harvested+planted+watered+dewed>0 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"ACT","ALCHEMY_GARDEN",{raised=raised,harvested=harvested,planted=planted,watered=watered,dewed=dewed,})end
+return true
+end
+return false
+end
+local function pickBestAlchemyPillForStat(statType,minMult)if not R.AlchemyRequest or not state.autoAlchemyUsePills then return nil end local ac=getAlchemyConfig()
+ local st=getAlchemyStateCached(false,25)if not ac or type(st)~="table"or type(st.pills)~="table"then return nil end local best,bestMult=nil,tonumber(minMult)or 0
+for _,p in ipairs(st.pills)do
+if type(p)=="table"and type(p.key)=="string"then local cnt=tonumber(p.count)or tonumber(p.n)or 1
+if cnt>0 then local rId,qual,traits=p.recipe,tonumber(p.quality),p.traits
+if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=pcall(ac.parseKey,p.key)if okK and pr then
+rId=rId or pr
+qual=qual or tonumber(pq)traits=traits or pt
+end
+end
+if rId and type(ac.effect)=="function"then local okE,eff=pcall(ac.effect,rId,qual or 4,traits or "")if okE and type(eff)=="table"then local lane=tostring(eff.lane or "")local matches=(statType==nil)or(lane=="Both")or(lane==statType)local m=tonumber(eff.mult)or 0
+if matches and m>bestMult then
+bestMult=m
+best={key=p.key,recipe=rId,mult=m,seconds=tonumber(eff.seconds)or 600,lane=lane}end
+end
+end
+end
+end
+end
+return best
+end
+local function runSectBaseSoloStep()state.questText="Sect Base Solo Mode (Update 2)"state.objText="Spirit Field + Herb Isle + Sect Cauldron"pcall(redeemKnownCodes,false)pcall(runAlchemyGardenCycle,false)if gatherNearbyAlchemyHerbs(true,false)then
+task.wait(0.25)return
+end
+if runAlchemyCauldronCycle(false)then
+task.wait(0.25)return
+end local st=getAlchemyStateCached(false,25)local lv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local gPlots=tonumber(st and st.garden and st.garden.unlocked)or 0 local gLv=tonumber(st and st.garden and st.garden.level)or 0
+state.statusText=string.format("Sect Base Solo: Alch Lv.%d/14 | Garden Lv.%d (%d plots) | Waiting Herb Isle...",lv,gLv,gPlots)task.wait(1.5)end
+E.ensurePathWeaponReady,E.findNearestAlchemyHerb,E.gatherNearbyAlchemyHerbs,E.gatherSpiritWood,E.getAlchemyConfig,E.getAlchemyStateCached,E.hasReadyAlchemyCauldronWork,E.invokeAlchemy=ensurePathWeaponReady,findNearestAlchemyHerb,gatherNearbyAlchemyHerbs,gatherSpiritWood,getAlchemyConfig,getAlchemyStateCached,hasReadyAlchemyCauldronWork,invokeAlchemy
+E.pickBestAlchemyPillForStat,E.playAlchemyRefineSession,E.redeemKnownCodes,E.runAlchemyCauldronCycle,E.runAlchemyGardenCycle,E.runForgeUpgradeCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses=pickBestAlchemyPillForStat,playAlchemyRefineSession,redeemKnownCodes,runAlchemyCauldronCycle,runAlchemyGardenCycle,runForgeUpgradeCycle,runSectBaseSoloStep,solveAlchemyFirePresses
+E.stepSoulProjection=stepSoulProjection
 
 end)()
 -- ===== part 12: toc_part12.lua =====
@@ -10638,11 +11060,11 @@ __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,HttpService,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("HttpService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,checkAndMendGear,checkMerchantForManuals,clearFlightAttrs,diagLog,diagSafeStr=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.checkAndMendGear,E.checkMerchantForManuals,E.clearFlightAttrs,E.diagLog,E.diagSafeStr
-local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,ensureSmithyState,equipBestGearSet,findMySoulBodyPos,fmtMult,getBiSProgressSummary,getChar=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.ensureSmithyState,E.equipBestGearSet,E.findMySoulBodyPos,E.fmtMult,E.getBiSProgressSummary,E.getChar
-local getMobPos,getNextSoulUpgradeBuy,getReplayCount,getUnlockedStations,getUpdate1Snapshot,isActivelyTraining,isBossSelected,isFallenRiftOpenNow,isFlyingNow,isInCaveNow=E.getMobPos,E.getNextSoulUpgradeBuy,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow
-local isInSmithyNow,isSoulDiveSupported,leaveStation,loadUserSettings,lp,needsMoreSoulEssence,returnSoulToBody,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle=E.isInSmithyNow,E.isSoulDiveSupported,E.leaveStation,E.loadUserSettings,E.lp,E.needsMoreSoulEssence,E.returnSoulToBody,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle
-local runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke,saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3=E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3
-local touchLoopBeat,travelTo=E.touchLoopBeat,E.travelTo
+local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,ensureSmithyState,equipBestGearSet,findMySoulBodyPos,fmtMult,gatherNearbyAlchemyHerbs,getAlchemyStateCached=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.ensureSmithyState,E.equipBestGearSet,E.findMySoulBodyPos,E.fmtMult,E.gatherNearbyAlchemyHerbs,E.getAlchemyStateCached
+local getBiSProgressSummary,getChar,getMobPos,getNextSoulUpgradeBuy,getReplayCount,getUnlockedStations,getUpdate1Snapshot,isActivelyTraining,isBossSelected,isFallenRiftOpenNow=E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getNextSoulUpgradeBuy,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow
+local isFlyingNow,isInCaveNow,isInSmithyNow,isSectBaseServer,isSoulDiveSupported,leaveStation,loadUserSettings,lp,needsMoreSoulEssence,redeemKnownCodes=E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isSectBaseServer,E.isSoulDiveSupported,E.leaveStation,E.loadUserSettings,E.lp,E.needsMoreSoulEssence,E.redeemKnownCodes
+local returnSoulToBody,runAlchemyCauldronCycle,runAlchemyGardenCycle,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle=E.returnSoulToBody,E.runAlchemyCauldronCycle,E.runAlchemyGardenCycle,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle
+local safeInvoke,saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo=E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo
 local function createGui()local parentGui=(gethui and gethui())or CoreGui local existing=parentGui:FindFirstChild("TocAutoQuestGui")if existing then existing:Destroy()end local sg=Instance.new("ScreenGui")sg.Name="TocAutoQuestGui"sg.ResetOnSpawn=false
 sg.ZIndexBehavior=Enum.ZIndexBehavior.Sibling local okP=pcall(function()sg.Parent=parentGui end)if not okP or not sg.Parent then
 parentGui=lp:WaitForChild("PlayerGui")local ex2=parentGui:FindFirstChild("TocAutoQuestGui")if ex2 then ex2:Destroy()end
@@ -10672,7 +11094,7 @@ tabBar.Parent=frame local tabLay=Instance.new("UIListLayout",tabBar)tabLay.FillD
 tabLay.Padding=UDim.new(0,4)local bodyWrap=Instance.new("Frame")bodyWrap.Size=UDim2.new(1,-16,1,-138)bodyWrap.Position=UDim2.fromOffset(8,130)bodyWrap.BackgroundTransparency=1
 bodyWrap.Parent=frame local tabNames={"Main","Pills","Train","Bosses","Chests","Update1"}local tabButtons,tabPages={},{}local activeTab="Main"for _,tName in ipairs(tabNames)do local tb=Instance.new("TextButton")tb.Size=UDim2.new(1/#tabNames,-3,1,0)tb.Font=Enum.Font.GothamBold
 tb.TextSize=10
-tb.Text=tName
+tb.Text=(tName=="Update1")and "Updates"or tName
 tb.Parent=tabBar
 Instance.new("UICorner",tb).CornerRadius=UDim.new(0,6)tabButtons[tName]=tb local sf=Instance.new("ScrollingFrame")sf.Size=UDim2.fromScale(1,1)sf.BackgroundTransparency=1
 sf.BorderSizePixel=0
@@ -10958,11 +11380,23 @@ bBis.Activated:Connect(function()runManualU1(function()local prevB=state.autoBiS
 state.autoBiSForge=true
 runForgeUpgradeCycle(true)state.autoBiSForge=prevB
 end)end)local bShop=mkBtn(rAct2,2,"Smart Shops",24,Color3.fromRGB(54,122,134),nil,10)bShop.Size=UDim2.new(0.333,-3,1,0)bShop.Activated:Connect(function()runManualU1(function()pcall(checkMerchantForManuals,true)pcall(autoClaimSectFree)pcall(runGhostMarketBuyer,true)pcall(runWinterFortuneCycle,true)end)end)local bSoul=mkBtn(rAct2,3,"Soul Cult",24,Color3.fromRGB(92,74,152),nil,10)bSoul.Size=UDim2.new(0.333,-3,1,0)
-bSoul.Activated:Connect(function()runManualU1(function()runSoulCultivationCycle(true)end)end)local rAct3=mkRow(pg,nxt(),24)local bGather=mkBtn(rAct3,1,"Gather Forge Mats Now (Silk/Wood/Hide/Smelt)",24,Color3.fromRGB(48,126,94),nil,10)bGather.Size=UDim2.new(1,0,1,0)bGather.Activated:Connect(function()runManualU1(function()runForgeMatGatherCycle(true)end)end)local dSt=state._diag local dc=(dSt and dSt.counts)or{}
- local szKB=math.floor((((dSt and dSt.fileBytes)or 0)/1024)*10)/10 local szStr=szKB>=1024 and string.format("%.2fMB",szKB/1024)or string.format("%.1fKB",szKB)mkLbl(pg,nxt(),"Movement & Diagnostics Log (JSONL 100MB Auto-Rotate):",20,nil,Color3.fromRGB(245,214,145),true)local diagSummaryTxt=string.format("Stuck: %d | Stall: %d | Fail: %d | Err: %d | File: %s\nLast: %s",dc.STUCK_POCKET or 0,dc.IDLE_STALL or 0,dc.TRAVEL_FAIL or 0,
-(dc.LUA_ERR or 0)+(dc.REMOTE_ERR or 0)+(dc.REMOTE_TIMEOUT or 0),szStr,tostring((dSt and dSt.lastEventText)or "Ready"):sub(1,60))mkLbl(pg,nxt(),diagSummaryTxt,32,Color3.fromRGB(30,32,42),Color3.fromRGB(195,225,255),true)local rDiag=mkRow(pg,nxt(),24)local logOn=state.autoDiagLog~=false local bLogTog=mkBtn(rDiag,1,"Log: "..(logOn and "ON"or "OFF"),24,logOn and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82),nil,10)
-bLogTog.Size=UDim2.new(0.30,-2,1,0)bLogTog.Activated:Connect(function()state.autoDiagLog=not(state.autoDiagLog~=false)saveUserSettings();buildUpdate1Tab(false)end)local bLogCopy=mkBtn(rDiag,2,"Copy Summary",24,Color3.fromRGB(58,96,142),nil,10)bLogCopy.Size=UDim2.new(0.42,-2,1,0)bLogCopy.Activated:Connect(function()local gD=getgenv and getgenv().__TocEnv local txt=(gD and gD.diagBuildSummary and gD.diagBuildSummary())or "No log data yet"
-if setclipboard then
+bSoul.Activated:Connect(function()runManualU1(function()runSoulCultivationCycle(true)end)end)local rAct3=mkRow(pg,nxt(),24)local bGather=mkBtn(rAct3,1,"Gather Forge Mats Now (Silk/Wood/Hide/Smelt)",24,Color3.fromRGB(48,126,94),nil,10)bGather.Size=UDim2.new(1,0,1,0)bGather.Activated:Connect(function()runManualU1(function()runForgeMatGatherCycle(true)end)end)
+mkLbl(pg,nxt(),"Update 2 — Alchemy & Codes (Solo Only):",20,nil,Color3.fromRGB(150,238,198),true)do local alchSt=getAlchemyStateCached and getAlchemyStateCached(forceFetch==true,20)or nil local aLv=tonumber(alchSt and alchSt.alchemy and alchSt.alchemy.level)or tonumber(lp:GetAttribute("AlchemyLevel"))or 1 local aInto=tonumber(alchSt and alchSt.alchemy and alchSt.alchemy.into)or 0
+ local aNeed=tonumber(alchSt and alchSt.alchemy and alchSt.alchemy.need)or 0 local hLv=tonumber(alchSt and alchSt.herbalism and alchSt.herbalism.level)or 1 local fTier=tonumber(alchSt and alchSt.furnace)or 1 local gInfo=type(alchSt)=="table"and alchSt.garden or nil local gStr=(type(gInfo)=="table"and gInfo.atBase==true)
+and string.format("Base Lv.%d (%d plots, Dew %d)",tonumber(gInfo.level)or 0,tonumber(gInfo.unlocked)or 0,tonumber(gInfo.dewLeft)or 0)or string.format("MainWorld (Merit %d)",tonumber(gInfo and gInfo.merit)or tonumber(lp:GetAttribute("SectMerit"))or 0)local pCnt=type(alchSt and alchSt.pills)=="table"and #alchSt.pills or 0 local alchTxt=string.format("Rank %d/14 (%d/%d%s) | Herb Lv.%d | Furnace T%d | Pouch %d\nField: %s",
+aLv,aInto,aNeed,(alchSt and alchSt.alchemy and alchSt.alchemy.ready)and " READY!"or "",hLv,fTier,pCnt,gStr)mkLbl(pg,nxt(),alchTxt,30,Color3.fromRGB(28,38,38),Color3.fromRGB(165,244,212),true)end
+addU1Toggle("Auto Redeem Update 2 Codes","autoRedeemCodes")addU1Toggle("Auto Alchemy (Master — Solo)","autoAlchemy",function()state.lastAlchemyCheck=0;state.lastAlchemyGatherCheck=0 end)addU1Toggle("Auto Gather Wild Herbs / Herb Isle","autoAlchemyGather",function()state.lastAlchemyGatherCheck=0 end)addU1Toggle("Auto Cauldron Refine & Trials (100% Perfect)","autoAlchemyRefine",function()state.lastAlchemyCheck=0 end)
+addU1Toggle("Auto Use Best Alchemy Pills (Training)","autoAlchemyUsePills")addU1Toggle("Sect Base Garden (Harvest/Plant/Water/Dew)","autoAlchemyGarden",function()state.lastAlchemyGardenCheck=0 end)addU1Toggle("Sect Base Garden Merit Upgrades","autoAlchemyGardenMerit",function()state.lastAlchemyGardenCheck=0 end)do local shOn=state.autoAlchemyShelf==true
+ local bShelf=mkBtn(pg,nxt(),"Alchemist's Shelf G10-14 (SPENDS JADE): "..(shOn and "ON"or "OFF"),22,shOn and Color3.fromRGB(168,104,38)or Color3.fromRGB(64,62,74),nil,10)bShelf.Activated:Connect(function()state.autoAlchemyShelf=not shOn
+state.lastAlchemyCheck=0
+saveUserSettings();buildUpdate1Tab(false)end)local jsOn=state.autoAlchemyJadeShop==true local bJShop=mkBtn(pg,nxt(),"Alchemy Starter Pack (75 JADE): "..(jsOn and "ON"or "OFF"),22,jsOn and Color3.fromRGB(168,104,38)or Color3.fromRGB(64,62,74),nil,10)bJShop.Activated:Connect(function()state.autoAlchemyJadeShop=not jsOn
+state.lastAlchemyCheck=0
+saveUserSettings();buildUpdate1Tab(false)end)end local rU2Act=mkRow(pg,nxt(),24)local bRedeem=mkBtn(rU2Act,1,"Redeem U2 Codes",24,Color3.fromRGB(58,128,92),nil,10)bRedeem.Size=UDim2.new(0.333,-3,1,0)bRedeem.Activated:Connect(function()runManualU1(function()local n=redeemKnownCodes and redeemKnownCodes(true)or 0
+state.statusText="Codes checked ("..tostring(n).." newly redeemed)"end)end)local bAlchNow=mkBtn(rU2Act,2,"Alchemy Now",24,Color3.fromRGB(48,122,138),nil,10)bAlchNow.Size=UDim2.new(0.333,-3,1,0)bAlchNow.Activated:Connect(function()runManualU1(function()pcall(runAlchemyGardenCycle,true)pcall(gatherNearbyAlchemyHerbs,isSectBaseServer(),true)pcall(runAlchemyCauldronCycle,true)end)end)
+ local bHerbNow=mkBtn(rU2Act,3,"Gather Herbs",24,Color3.fromRGB(66,134,78),nil,10)bHerbNow.Size=UDim2.new(0.333,-3,1,0)bHerbNow.Activated:Connect(function()runManualU1(function()pcall(gatherNearbyAlchemyHerbs,isSectBaseServer(),true)end)end)local dSt=state._diag local dc=(dSt and dSt.counts)or{}local szKB=math.floor((((dSt and dSt.fileBytes)or 0)/1024)*10)/10
+ local szStr=szKB>=1024 and string.format("%.2fMB",szKB/1024)or string.format("%.1fKB",szKB)mkLbl(pg,nxt(),"Movement & Diagnostics Log (JSONL 100MB Auto-Rotate):",20,nil,Color3.fromRGB(245,214,145),true)local diagSummaryTxt=string.format("Stuck: %d | Stall: %d | Fail: %d | Err: %d | File: %s\nLast: %s",dc.STUCK_POCKET or 0,dc.IDLE_STALL or 0,dc.TRAVEL_FAIL or 0,(dc.LUA_ERR or 0)+(dc.REMOTE_ERR or 0)+(dc.REMOTE_TIMEOUT or 0),szStr,
+tostring((dSt and dSt.lastEventText)or "Ready"):sub(1,60))mkLbl(pg,nxt(),diagSummaryTxt,32,Color3.fromRGB(30,32,42),Color3.fromRGB(195,225,255),true)local rDiag=mkRow(pg,nxt(),24)local logOn=state.autoDiagLog~=false local bLogTog=mkBtn(rDiag,1,"Log: "..(logOn and "ON"or "OFF"),24,logOn and Color3.fromRGB(52,140,82)or Color3.fromRGB(70,70,82),nil,10)bLogTog.Size=UDim2.new(0.30,-2,1,0)bLogTog.Activated:Connect(function()
+state.autoDiagLog=not(state.autoDiagLog~=false)saveUserSettings();buildUpdate1Tab(false)end)local bLogCopy=mkBtn(rDiag,2,"Copy Summary",24,Color3.fromRGB(58,96,142),nil,10)bLogCopy.Size=UDim2.new(0.42,-2,1,0)bLogCopy.Activated:Connect(function()local gD=getgenv and getgenv().__TocEnv local txt=(gD and gD.diagBuildSummary and gD.diagBuildSummary())or "No log data yet"if setclipboard then
 pcall(setclipboard,txt)bLogCopy.Text="Copied!"task.delay(1.2,function()if bLogCopy and bLogCopy.Parent then bLogCopy.Text="Copy Summary"end end)end
 end)local bLogClr=mkBtn(rDiag,3,"Clear Log",24,Color3.fromRGB(125,58,62),nil,10)bLogClr.Size=UDim2.new(0.28,-2,1,0)bLogClr.Activated:Connect(function()local gD=getgenv and getgenv().__TocEnv
 if gD and gD.diagClear then pcall(gD.diagClear)end
@@ -11105,13 +11539,14 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians=E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians
 local autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,ensureCaveState,ensureFlight,ensurePillBuff=E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff
-local ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos,getBreakthroughInfoCached,getChar,getQuestById=E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos,E.getBreakthroughInfoCached,E.getChar,E.getQuestById
-local getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isCavePos=E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isCavePos
-local isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos,leaveFallenRiftNow=E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveFallenRiftNow
-local leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,pillMatchesStat,processQuest,recoverForBoss,refreshForgeSnap,rescueIfUnderground=E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.refreshForgeSnap,E.rescueIfUnderground
-local returnSoulToBody,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle=E.returnSoulToBody,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle
-local safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim,shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation=E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim,E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation
-local travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
+local ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos,gatherNearbyAlchemyHerbs,getBreakthroughInfoCached,getChar=E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos,E.gatherNearbyAlchemyHerbs,E.getBreakthroughInfoCached,E.getChar
+local getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasReadyAlchemyCauldronWork,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops=E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasReadyAlchemyCauldronWork,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops
+local isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,isSoulNightNow=E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.isSoulNightNow
+local isSoulNightWorkReady,isYellowSpringsPos,leaveFallenRiftNow,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,pillMatchesStat,processQuest=E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveFallenRiftNow,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.pillMatchesStat,E.processQuest
+local recoverForBoss,redeemKnownCodes,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAlchemyCauldronCycle,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle=E.recoverForBoss,E.redeemKnownCodes,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAlchemyCauldronCycle,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle
+local runForgeUpgradeCycle,runGhostMarketBuyer,runSectBaseSoloStep,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim=E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSectBaseSoloStep,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim
+local shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing=E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing
+local trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
 local function runDaytimeSoulProjBossCycle(isAllInOne)local gEnv=getgenv and getgenv().__TocEnv or{}local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
 if soulStage<5 or not R.SoulRequest or not R.SoulCultRequest then return false end
 if lp:GetAttribute("InFallenRift")==true or isInTrialOrBreakthrough()then return false end local getClk=gEnv.getSoulClockHour
@@ -11569,11 +12004,15 @@ if gD then
 pcall(gD,"SYS","MAINT_SLOW",{sec=math.floor(mTot*100)/100,task=tostring(slowName or "unknown"),taskSec=math.floor(slowSec*100)/100,})end
 end
 end
-if state.autoQuest and not state.soulOnlyFocusMode and lp:GetAttribute("InFallenRift")~=true and not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())then
+if state.autoRedeemCodes and R.RedeemCode then
+pcall(redeemKnownCodes,false)end
+if state.autoQuest and not isSectBaseServer()and not state.soulOnlyFocusMode and lp:GetAttribute("InFallenRift")~=true and not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())then
 runLoopMaintenance(false)end
 while state.running and state.loopGen==myGen do local loopTick0=os.clock()touchLoopBeat()if state._manualU1Task then
 task.wait(0.3)elseif not state.autoQuest then
-state.statusText="Paused"task.wait(0.4)elseif isInSectBaseNow()then
+state.statusText="Paused"task.wait(0.4)elseif isSectBaseServer()then local okSb,errSb=pcall(runSectBaseSoloStep)if not okSb then
+state.statusText="SectBase Solo Err: "..tostring(errSb):sub(1,55)task.wait(1.0)end
+elseif isInSectBaseNow()then
 pcall(ensureSectBaseExit,function()return not state.running or not state.autoQuest end)task.wait(0.3)elseif state.miningOnlyMode then
 pcall(rescueIfUnderground,nil)if lp:GetAttribute("SoulProjected")==true then
 pcall(returnSoulToBody,nil)end
@@ -11661,7 +12100,13 @@ pcall(collectMapChests,false,true)end
 if os.clock()-(state.lastMaintAt or 0)>=10 then
 state.lastMaintAt=os.clock()runLoopMaintenance(true)end
 if not state.bossRecovery and not isInTrialOrBreakthrough()then
-pcall(checkMerchantForManuals,false)end
+pcall(checkMerchantForManuals,false)if state.autoAlchemy and not urgentBoss and not urgentSuperBoss then
+if state.autoAlchemyGather then
+pcall(gatherNearbyAlchemyHerbs,false,false)end
+if state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(false)then
+pcall(runAlchemyCauldronCycle,false)end
+end
+end
 if not state.savedShrineId then
 pcall(autoSaveNearestShrine,nil,650)end
 if state.autoBreakthrough and os.clock()-(state.lastAutoBtCheck or 0)>10 then

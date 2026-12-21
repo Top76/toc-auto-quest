@@ -2,13 +2,14 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians=E.R,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians
 local autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,ensureCaveState,ensureFlight,ensurePillBuff=E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff
-local ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos,getBreakthroughInfoCached,getChar,getQuestById=E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos,E.getBreakthroughInfoCached,E.getChar,E.getQuestById
-local getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops,isActivelyTraining,isCavePos=E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops,E.isActivelyTraining,E.isCavePos
-local isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos,leaveFallenRiftNow=E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveFallenRiftNow
-local leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,pillMatchesStat,processQuest,recoverForBoss,refreshForgeSnap,rescueIfUnderground=E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.refreshForgeSnap,E.rescueIfUnderground
-local returnSoulToBody,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle=E.returnSoulToBody,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle
-local safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim,shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation=E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim,E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation
-local travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
+local ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos,gatherNearbyAlchemyHerbs,getBreakthroughInfoCached,getChar=E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos,E.gatherNearbyAlchemyHerbs,E.getBreakthroughInfoCached,E.getChar
+local getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasReadyAlchemyCauldronWork,hasReadyMapChest,hasReadyOpBossHunt,huntOpBossDrops=E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasReadyAlchemyCauldronWork,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.huntOpBossDrops
+local isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,isSoulNightNow=E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.isSoulNightNow
+local isSoulNightWorkReady,isYellowSpringsPos,leaveFallenRiftNow,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm,pillMatchesStat,processQuest=E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveFallenRiftNow,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm,E.pillMatchesStat,E.processQuest
+local recoverForBoss,redeemKnownCodes,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAlchemyCauldronCycle,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle=E.recoverForBoss,E.redeemKnownCodes,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAlchemyCauldronCycle,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle
+local runForgeUpgradeCycle,runGhostMarketBuyer,runSectBaseSoloStep,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim=E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSectBaseSoloStep,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim
+local shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing=E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing
+local trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk=E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk
 local function runDaytimeSoulProjBossCycle(isAllInOne)local gEnv=getgenv and getgenv().__TocEnv or{}local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
 if soulStage<5 or not R.SoulRequest or not R.SoulCultRequest then return false end
 if lp:GetAttribute("InFallenRift")==true or isInTrialOrBreakthrough()then return false end local getClk=gEnv.getSoulClockHour
@@ -466,11 +467,15 @@ if gD then
 pcall(gD,"SYS","MAINT_SLOW",{sec=math.floor(mTot*100)/100,task=tostring(slowName or "unknown"),taskSec=math.floor(slowSec*100)/100,})end
 end
 end
-if state.autoQuest and not state.soulOnlyFocusMode and lp:GetAttribute("InFallenRift")~=true and not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())then
+if state.autoRedeemCodes and R.RedeemCode then
+pcall(redeemKnownCodes,false)end
+if state.autoQuest and not isSectBaseServer()and not state.soulOnlyFocusMode and lp:GetAttribute("InFallenRift")~=true and not(state.autoFallenRift and isFallenRiftOpenNow and isFallenRiftOpenNow())then
 runLoopMaintenance(false)end
 while state.running and state.loopGen==myGen do local loopTick0=os.clock()touchLoopBeat()if state._manualU1Task then
 task.wait(0.3)elseif not state.autoQuest then
-state.statusText="Paused"task.wait(0.4)elseif isInSectBaseNow()then
+state.statusText="Paused"task.wait(0.4)elseif isSectBaseServer()then local okSb,errSb=pcall(runSectBaseSoloStep)if not okSb then
+state.statusText="SectBase Solo Err: "..tostring(errSb):sub(1,55)task.wait(1.0)end
+elseif isInSectBaseNow()then
 pcall(ensureSectBaseExit,function()return not state.running or not state.autoQuest end)task.wait(0.3)elseif state.miningOnlyMode then
 pcall(rescueIfUnderground,nil)if lp:GetAttribute("SoulProjected")==true then
 pcall(returnSoulToBody,nil)end
@@ -558,7 +563,13 @@ pcall(collectMapChests,false,true)end
 if os.clock()-(state.lastMaintAt or 0)>=10 then
 state.lastMaintAt=os.clock()runLoopMaintenance(true)end
 if not state.bossRecovery and not isInTrialOrBreakthrough()then
-pcall(checkMerchantForManuals,false)end
+pcall(checkMerchantForManuals,false)if state.autoAlchemy and not urgentBoss and not urgentSuperBoss then
+if state.autoAlchemyGather then
+pcall(gatherNearbyAlchemyHerbs,false,false)end
+if state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(false)then
+pcall(runAlchemyCauldronCycle,false)end
+end
+end
 if not state.savedShrineId then
 pcall(autoSaveNearestShrine,nil,650)end
 if state.autoBreakthrough and os.clock()-(state.lastAutoBtCheck or 0)>10 then
