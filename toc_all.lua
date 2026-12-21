@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="139b54d"end
+if getgenv then getgenv().__TocBuildVer="63de41e"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9319,8 +9319,8 @@ return presses,score
 end
 local function playAlchemyRefineSession(ac,sess,stopCond)if type(sess)~="table"or not sess.session then
 return false,nil,"No session"end local rec=ac.RecipeById and ac.RecipeById[sess.recipe]
- local rawGrade=(rec and rec.grade)or 1 local effGrade=(rec and rec.trial)and math.min(rawGrade+1,#(ac.Grades or{}))or rawGrade local winClose,winPerf=ac.window(effGrade)local closeTime=tonumber(sess.close)or tonumber(winClose)or 0.95 local perfHalf=tonumber(sess.perfect)or tonumber(winPerf)or 0.05 local between=tonumber(sess.between)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between)or 0.55 local sessionId=sess.session
- local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local function highPrecWait(waitSec)local target=os.clock()+waitSec
+ local rawGrade=(rec and rec.grade)or 1 local effGrade=(rec and rec.trial)and math.min(rawGrade+1,#(ac.Grades or{}))or rawGrade local winClose,winPerf=ac.window(effGrade)local closeTime=tonumber(sess.close)or tonumber(winClose)or 0.95 local perfHalf=tonumber(sess.perfect)or tonumber(winPerf)or 0.05 local baseBetween=tonumber(sess.between)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between)or 0.55
+ local nextDelay=tonumber(sess.ringIn)or tonumber(sess.lead)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Lead)or 1.2 local sessionId=sess.session local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local function highPrecWait(waitSec)local target=os.clock()+waitSec
 while os.clock()<target do
 if not state.running or(stopCond and stopCond())then return false end local rem=target-os.clock()if rem>0.05 then
 touchLoopBeat()task.wait(math.min(rem-0.025,0.2))else
@@ -9338,19 +9338,19 @@ errMsg=tostring(fMsg or "FireFail")break
 end
 pendingFire=nil
 if fData.index then curIndex=tonumber(fData.index)or curIndex end
-if fData.between then between=tonumber(fData.between)or between end
+nextDelay=tonumber(fData.between)or 1.6
 if fData.done then
 result=fData.result or fData
 okSession=true
 break
 end
-else local jitter=(math.random()*2-1)*math.min(0.006,perfHalf*0.15)local sendTime=math.max(0.05,closeTime+jitter)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)if not highPrecWait(between+sendTime)then
+else local jitter=(math.random()*2-1)*math.min(0.004,perfHalf*0.1)local sendTime=math.max(0.05,closeTime+jitter)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)if not highPrecWait(nextDelay+sendTime)then
 errMsg="PulseAborted"break
 end local okP,pMsg,pData=invokeAlchemy("Pulse",sessionId,curIndex,sendTime)if not okP or type(pData)~="table"then
 errMsg=tostring(pMsg or "PulseFail")break
 end
 if pData.index then curIndex=tonumber(pData.index)or(curIndex+1)end
-if pData.between then between=tonumber(pData.between)or between end
+nextDelay=tonumber(pData.between)or baseBetween
 if pData.done then
 result=pData.result or pData
 okSession=true
@@ -9548,11 +9548,12 @@ return true
 end
 end
 end local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local hasSeed=pickBestPlantableSeed(ac,st)~=nil local growingCnt=0
-for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]local hasCrop=type(p)=="table"and(p.open==false or p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if not hasCrop then
+for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)~="table"or p.open~=false then local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if not hasCrop then
 if hasSeed then return true end
 else local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then return true end
 if not hasWell and p.watered~=true then return true end
 growingCnt+=1
+end
 end
 end
 if state.autoAlchemyGardenDew==true and growingCnt>0 and(tonumber(g.dewLeft)or 0)>0 then
@@ -9650,8 +9651,8 @@ end
 end
 end
 for _pass =1,10 do
-if not state.running then break end local passAct=0 local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]local hasCrop=type(p)=="table"and(p.open==false or p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if hasCrop then
- local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then local okH=invokeAlchemy("Harvest",idx)if okH then
+if not state.running then break end local passAct=0 local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)=="table"and p.open==false then continue end
+ local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if hasCrop then local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then local okH=invokeAlchemy("Harvest",idx)if okH then
 harvested+=1
 passAct+=1
 hasCrop=false
@@ -9759,7 +9760,8 @@ if hasReadyAlchemyCauldronWork(true)then
 if runAlchemyCauldronCycle(true)then
 task.wait(0.2)return
 end
-end local _,hmA,hrpA=getChar()if hrpA and(hrpA.Position-ALCHEMY_WILD_MEADOW_POS).Magnitude>22 then
+end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>290
+if curPos and(inVilSafe or tooFarFromCauldron)then
 state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,ALCHEMY_WILD_MEADOW_POS,function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
 or(dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return
 end
