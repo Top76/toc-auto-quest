@@ -15,7 +15,7 @@ except Exception:
     BUILD_VER = "dev"
 
 markers = [
-    "\nlocal function rayFloor(",
+    "\nlocal function pickClearApproachPos(",
     "\nlocal function maybeAutoCaveFlightFloatingSword(",
     "\nlocal function tryShrineFastTravel(",
     "\nlocal function finishDialogue(",

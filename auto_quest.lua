@@ -110,10 +110,7 @@ local R = {
     AlchemyEvent = ReplicatedStorage:FindFirstChild("Alchemy") and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyEvent") or nil,
 }
 
-local UPDATE2_CODES = { "5kLikes", "SorryForDelay", "Update2" }
 local SECT_BASE_PLACE_IDS = { [93071535724337] = true, [132172068877206] = true }
-local VILLAGE_CAULDRON_POS = Vector3.new(-1100, 143.1, 610)
-local ALCHEMY_WILD_MEADOW_POS = Vector3.new(-1100, 134, 780)
 
 local RARITY_RANK = {Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Secret = 6, Divine = 7}
 local PILL_DEFS = {
@@ -18277,6 +18274,7 @@ end
 
 -- ===== Update 2: Solo Codes & Alchemy Engine (No PvP / No Multiplayer) =====
 local function redeemKnownCodes(force)
+    local UPDATE2_CODES = { "5kLikes", "SorryForDelay", "Update2" }
     if not R.RedeemCode then return 0 end
     if not force and not state.autoRedeemCodes then return 0 end
     state._codesRedeemed = type(state._codesRedeemed) == "table" and state._codesRedeemed or {}
@@ -18791,7 +18789,7 @@ local function findAlchemyCauldronPos()
         if okP and typeof(cf) == "CFrame" then return cf.Position end
     end
     if not isSectBaseServer() then
-        return VILLAGE_CAULDRON_POS
+        return Vector3.new(-1100, 143.1, 610)
     end
     return nil
 end
@@ -19625,10 +19623,10 @@ local function runAlchemyFocusStep()
     local _, hmA, hrpA = getChar()
     local curPos = hrpA and hrpA.Position or nil
     local inVilSafe = curPos ~= nil and curPos.X >= -1218 and curPos.X <= -1052 and curPos.Z >= 510 and curPos.Z <= 685
-    local tooFarFromCauldron = curPos ~= nil and (curPos - VILLAGE_CAULDRON_POS).Magnitude > 375
+    local tooFarFromCauldron = curPos ~= nil and (curPos - Vector3.new(-1100, 143.1, 610)).Magnitude > 375
     if curPos and (inVilSafe or tooFarFromCauldron) then
         state.statusText = "Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."
-        pcall(travelTo, ALCHEMY_WILD_MEADOW_POS, function()
+        pcall(travelTo, Vector3.new(-1100, 134, 780), function()
             return not state.running or not state.autoQuest or not state.alchemyOnlyMode
                 or (dailyG < hardCap and findNearestAlchemyHerb(380) ~= nil)
         end)
