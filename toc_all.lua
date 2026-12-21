@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="63de41e"end
+if getgenv then getgenv().__TocBuildVer="757a978"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -2117,6 +2117,7 @@ local function diagClassifyPhase()if not state.autoQuest then return "Paused"end
 if isInTrialOrBreakthrough()then return "Breakthrough"end
 if lp:GetAttribute("InFallenRift")==true then return "FallenRift"end local st=tostring(state.statusText or ""):lower()if st:find("training")or st:find("pre-farming")or st:find("meditating")or st:find("recovering")or st:find("settling")or isActivelyTraining()then return "Train"end
 if st:find("fighting")or st:find("boss")or st:find("hunting")or st:find("replay")or st:find("grind:")or state.activeFightMob then return "Boss/Combat"end
+if st:find("alchemy")or st:find("cauldron")then return "Alchemy"end
 if st:find("smithy")or st:find("forge")or st:find("smelt")or st:find("refine")or st:find("mend")then return "Smithy"end
 if st:find("mining")or st:find("vein")or st:find("ore")then return "Mining"end
 if st:find("chest")then return "Chests"end
@@ -9402,16 +9403,15 @@ local function pickAlchemyRecipe(ac,st)if not ac or type(st)~="table"or type(st.
 return bRec.id,true,1
 end
 return nil,false,0
-end local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
-if st.open and st.open[g]==true then
+end local infuseByGrade={[1]={"IJade","IIce"},[2]={"ILightning","IFire"},[4]={"IMystic"},[6]={"IFortune"},}local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
+if st.open and st.open[g]==true then local infList=infuseByGrade[g]if infList then
+for _,infId in ipairs(infList)do local iRec=ac.RecipeById and ac.RecipeById[infId]if iRec and canAffordAlchemyRecipe(st,iRec)then
+return iRec.id,false,countCraftableRecipes(st,iRec)end
+end
+end
 for _,pfx in ipairs(laneOrder)do local rec=ac.RecipeById and ac.RecipeById[pfx..g]if rec and canAffordAlchemyRecipe(st,rec)then
 return rec.id,false,countCraftableRecipes(st,rec)end
 end
-end
-end
-if lv<=6 then
-for _,infId in ipairs({"IFortune","IMystic","ILightning","IFire","IJade","IIce"})do local rec=ac.RecipeById and ac.RecipeById[infId]if rec and(rec.grade or 1)<=lv and canAffordAlchemyRecipe(st,rec)then
-return rec.id,false,countCraftableRecipes(st,rec)end
 end
 end
 return nil,false,0

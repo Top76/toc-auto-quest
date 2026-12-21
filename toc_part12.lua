@@ -181,16 +181,15 @@ local function pickAlchemyRecipe(ac,st)if not ac or type(st)~="table"or type(st.
 return bRec.id,true,1
 end
 return nil,false,0
-end local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
-if st.open and st.open[g]==true then
+end local infuseByGrade={[1]={"IJade","IIce"},[2]={"ILightning","IFire"},[4]={"IMystic"},[6]={"IFortune"},}local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
+if st.open and st.open[g]==true then local infList=infuseByGrade[g]if infList then
+for _,infId in ipairs(infList)do local iRec=ac.RecipeById and ac.RecipeById[infId]if iRec and canAffordAlchemyRecipe(st,iRec)then
+return iRec.id,false,countCraftableRecipes(st,iRec)end
+end
+end
 for _,pfx in ipairs(laneOrder)do local rec=ac.RecipeById and ac.RecipeById[pfx..g]if rec and canAffordAlchemyRecipe(st,rec)then
 return rec.id,false,countCraftableRecipes(st,rec)end
 end
-end
-end
-if lv<=6 then
-for _,infId in ipairs({"IFortune","IMystic","ILightning","IFire","IJade","IIce"})do local rec=ac.RecipeById and ac.RecipeById[infId]if rec and(rec.grade or 1)<=lv and canAffordAlchemyRecipe(st,rec)then
-return rec.id,false,countCraftableRecipes(st,rec)end
 end
 end
 return nil,false,0

@@ -517,6 +517,7 @@ local function diagClassifyPhase()if not state.autoQuest then return "Paused"end
 if isInTrialOrBreakthrough()then return "Breakthrough"end
 if lp:GetAttribute("InFallenRift")==true then return "FallenRift"end local st=tostring(state.statusText or ""):lower()if st:find("training")or st:find("pre-farming")or st:find("meditating")or st:find("recovering")or st:find("settling")or isActivelyTraining()then return "Train"end
 if st:find("fighting")or st:find("boss")or st:find("hunting")or st:find("replay")or st:find("grind:")or state.activeFightMob then return "Boss/Combat"end
+if st:find("alchemy")or st:find("cauldron")then return "Alchemy"end
 if st:find("smithy")or st:find("forge")or st:find("smelt")or st:find("refine")or st:find("mend")then return "Smithy"end
 if st:find("mining")or st:find("vein")or st:find("ore")then return "Mining"end
 if st:find("chest")then return "Chests"end
