@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="7b11eca"end
+if getgenv then getgenv().__TocBuildVer="130959a"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -1930,7 +1930,7 @@ if cur.Z<exitPos.Z-52 and math.abs(cur.X-exitPos.X)>16 then
 goal=centerPos
 elseif(Vector2.new(cur.X-exitPos.X,cur.Z-exitPos.Z).Magnitude)<=10 then
 osc=osc+1
-goal=(osc%4==0)and backPos or throughPos
+goal=(math.floor(osc/5)%2==1)and backPos or throughPos
 end local toG=Vector3.new(goal.X-cur.X,0,goal.Z-cur.Z)local fwd=toG.Magnitude>0.2 and toG.Unit or Vector3.new(0,0,1)rp.FilterDescendantsInstances={ch}local hitFwd=workspace:Raycast(cur+Vector3.new(0,1.5,0),fwd*7.5,rp)local blockedFwd=hitFwd~=nil and hitFwd.Instance and hitFwd.Instance.CanCollide
 if detourPt and(nowS>=detourUntil or(Vector2.new(cur.X-detourPt.X,cur.Z-detourPt.Z).Magnitude)<3.5)then
 detourPt=nil
@@ -9768,7 +9768,7 @@ if hasReadyAlchemyCauldronWork(true)then
 if runAlchemyCauldronCycle(true)then
 task.wait(0.2)return
 end
-end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>290
+end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>375
 if curPos and(inVilSafe or tooFarFromCauldron)then
 state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,ALCHEMY_WILD_MEADOW_POS,function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
 or(dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return

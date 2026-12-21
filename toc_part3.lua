@@ -330,7 +330,7 @@ if cur.Z<exitPos.Z-52 and math.abs(cur.X-exitPos.X)>16 then
 goal=centerPos
 elseif(Vector2.new(cur.X-exitPos.X,cur.Z-exitPos.Z).Magnitude)<=10 then
 osc=osc+1
-goal=(osc%4==0)and backPos or throughPos
+goal=(math.floor(osc/5)%2==1)and backPos or throughPos
 end local toG=Vector3.new(goal.X-cur.X,0,goal.Z-cur.Z)local fwd=toG.Magnitude>0.2 and toG.Unit or Vector3.new(0,0,1)rp.FilterDescendantsInstances={ch}local hitFwd=workspace:Raycast(cur+Vector3.new(0,1.5,0),fwd*7.5,rp)local blockedFwd=hitFwd~=nil and hitFwd.Instance and hitFwd.Instance.CanCollide
 if detourPt and(nowS>=detourUntil or(Vector2.new(cur.X-detourPt.X,cur.Z-detourPt.Z).Magnitude)<3.5)then
 detourPt=nil

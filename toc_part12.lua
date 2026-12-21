@@ -546,7 +546,7 @@ if hasReadyAlchemyCauldronWork(true)then
 if runAlchemyCauldronCycle(true)then
 task.wait(0.2)return
 end
-end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>290
+end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>375
 if curPos and(inVilSafe or tooFarFromCauldron)then
 state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,ALCHEMY_WILD_MEADOW_POS,function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
 or(dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return
