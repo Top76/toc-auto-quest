@@ -2,9 +2,9 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BIS_SET_ORDER,BIS_SLOTS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight=E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight
 local ensurePathWeaponReady,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findNearestAlchemyHerb,findSmithyPrompt,gatherSpiritWood,getAlchemyStateCached,getBiSProgressSummary,getChar=E.ensurePathWeaponReady,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findNearestAlchemyHerb,E.findSmithyPrompt,E.gatherSpiritWood,E.getAlchemyStateCached,E.getBiSProgressSummary,E.getChar
-local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isAtPeakRealms,isCavePos,isFallenRiftPos=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isAtPeakRealms,E.isCavePos,E.isFallenRiftPos
-local isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap=E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap
-local runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isAlchemyDailyCappedIdle,isAtPeakRealms,isCavePos=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isAlchemyDailyCappedIdle,E.isAtPeakRealms,E.isCavePos
+local isFallenRiftPos,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isYellowSpringsPos,leaveStation,lp,rayFloor=E.isFallenRiftPos,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor
+local refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
 if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
@@ -16,6 +16,9 @@ return true
 end
 if state.autoWinterFortune and(tonumber(lp:GetAttribute("AuspiciousSnowEndsAt"))or 0)>workspace:GetServerTimeNow()then return true end local snwFn=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
 if state.autoSoulCultivation and snwFn and snwFn()then return true end
+if state.alchemyOnlyMode and lp:GetAttribute("InFallenRift")~=true and not isAlchemyDailyCappedIdle()then
+return true
+end
 if state.autoAlchemy and not state.miningOnlyMode and lp:GetAttribute("InFallenRift")~=true then
 if state.autoAlchemyGather and findNearestAlchemyHerb(185)~=nil then local stA=getAlchemyStateCached(false,45)local dG=tonumber(stA and stA.daily and stA.daily.gathers)or 0
 if dG<150 then return true end

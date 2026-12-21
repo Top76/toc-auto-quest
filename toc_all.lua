@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="ed6e812"end
+if getgenv then getgenv().__TocBuildVer="813708e"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9883,6 +9883,12 @@ if toolA.Parent~=cA then pcall(function()hmA:EquipTool(toolA)end)end
 pcall(function()toolA:Activate()end)end
 end local st=getAlchemyStateCached(false,25)local aLv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local aInto=tonumber(st and st.alchemy and st.alchemy.into)or 0 local aNeed=tonumber(st and st.alchemy and st.alchemy.need)or 0 local hLv=tonumber(st and st.herbalism and st.herbalism.level)or 1 local dG=tonumber(st and st.daily and st.daily.gathers)or dailyG
 state.statusText=string.format("Alchemy Focus: Rank %d/14 (%d/%d) | Herb Lv.%d | Today %d/%d | Waiting Wild Herb...",aLv,aInto,aNeed,hLv,dG,hardCap)task.wait(0.6)end
+local function isAlchemyDailyCappedIdle()local stA=getAlchemyStateCached(false,25)local ac=getAlchemyConfig()local dailyG=tonumber(stA and stA.daily and stA.daily.gathers)or 0 local hardCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
+if dailyG<hardCap then return false end
+if state.autoAlchemyGarden and hasPendingGardenWork(nil,false)then return false end
+if hasReadyAlchemyCauldronWork(true)then return false end
+return true
+end
 local function patchWorldReadyClient()local rs=game:GetService("ReplicatedStorage")local mods=rs:FindFirstChild("Modules")local wrMs=mods and mods:FindFirstChild("WorldReady")if not wrMs then return false end local okR,wr=pcall(require,wrMs)if not okR or type(wr)~="table"or type(wr.wait)~="function"then return false end
 if wr._tocPatchVer==2 then return true end
 wr._origWait=wr._origWait or wr.wait local dirs={Vector3.new(1,0,0),Vector3.new(-1,0,0),Vector3.new(0,0,1),Vector3.new(0,0,-1)}local function supported(pos,rp,depth,spread,allowWater)local function floor(pt)local hit=workspace:Raycast(pt+Vector3.new(0,2,0),Vector3.new(0,-1,0)*(depth+2),rp)if hit and hit.Normal.Y>=0.35 then
@@ -9945,8 +9951,8 @@ return true
 end
 pcall(patchWorldReadyClient)
 E.ensureAlchemyPouchRoom,E.enterInServerSectBase,E.findNearestAlchemyHerb,E.gatherNearbyAlchemyHerbs,E.getAlchemyConfig,E.getAlchemyStateCached,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork=ensureAlchemyPouchRoom,enterInServerSectBase,findNearestAlchemyHerb,gatherNearbyAlchemyHerbs,getAlchemyConfig,getAlchemyStateCached,hasPendingGardenWork,hasReadyAlchemyCauldronWork
-E.invokeAlchemy,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession,E.redeemKnownCodes,E.runAlchemyCauldronCycle=invokeAlchemy,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession,redeemKnownCodes,runAlchemyCauldronCycle
-E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
+E.invokeAlchemy,E.isAlchemyDailyCappedIdle,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession,E.redeemKnownCodes=invokeAlchemy,isAlchemyDailyCappedIdle,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession,redeemKnownCodes
+E.runAlchemyCauldronCycle,E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=runAlchemyCauldronCycle,runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
 
 end)()
 -- ===== part 13: toc_part13.lua =====
@@ -9955,9 +9961,9 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BIS_SET_ORDER,BIS_SLOTS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight=E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight
 local ensurePathWeaponReady,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findNearestAlchemyHerb,findSmithyPrompt,gatherSpiritWood,getAlchemyStateCached,getBiSProgressSummary,getChar=E.ensurePathWeaponReady,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findNearestAlchemyHerb,E.findSmithyPrompt,E.gatherSpiritWood,E.getAlchemyStateCached,E.getBiSProgressSummary,E.getChar
-local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isAtPeakRealms,isCavePos,isFallenRiftPos=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isAtPeakRealms,E.isCavePos,E.isFallenRiftPos
-local isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap=E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap
-local runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isAlchemyDailyCappedIdle,isAtPeakRealms,isCavePos=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isAlchemyDailyCappedIdle,E.isAtPeakRealms,E.isCavePos
+local isFallenRiftPos,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isYellowSpringsPos,leaveStation,lp,rayFloor=E.isFallenRiftPos,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor
+local refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
 if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
@@ -9969,6 +9975,9 @@ return true
 end
 if state.autoWinterFortune and(tonumber(lp:GetAttribute("AuspiciousSnowEndsAt"))or 0)>workspace:GetServerTimeNow()then return true end local snwFn=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
 if state.autoSoulCultivation and snwFn and snwFn()then return true end
+if state.alchemyOnlyMode and lp:GetAttribute("InFallenRift")~=true and not isAlchemyDailyCappedIdle()then
+return true
+end
 if state.autoAlchemy and not state.miningOnlyMode and lp:GetAttribute("InFallenRift")~=true then
 if state.autoAlchemyGather and findNearestAlchemyHerb(185)~=nil then local stA=getAlchemyStateCached(false,45)local dG=tonumber(stA and stA.daily and stA.daily.gathers)or 0
 if dG<150 then return true end
@@ -11915,12 +11924,12 @@ local R,autoClaimSectFree,autoCombineMapFragments,autoEquipBestTitle,autoOptimiz
 local autoUpgradePathsAndLaws,canEntryBreakthrough,checkAndMendGear,checkMerchantForManuals,claimAllRewards,clearFlightAttrs,collectMapChests,ensureCaveState,ensureFlight,ensurePillBuff=E.autoUpgradePathsAndLaws,E.canEntryBreakthrough,E.checkAndMendGear,E.checkMerchantForManuals,E.claimAllRewards,E.clearFlightAttrs,E.collectMapChests,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff
 local ensureSectBaseExit,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,farmStonesForManual,fightMobs,findMySoulBodyPos,gatherNearbyAlchemyHerbs,getBreakthroughInfoCached,getChar=E.ensureSectBaseExit,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.farmStonesForManual,E.fightMobs,E.findMySoulBodyPos,E.gatherNearbyAlchemyHerbs,E.getBreakthroughInfoCached,E.getChar
 local getQuestById,getQuestStateCached,getUnlockedStations,grindPathAndLaw,hasActiveSoulGaze,hasAffordableManualUpgrade,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyMapChest,hasReadyOpBossHunt=E.getQuestById,E.getQuestStateCached,E.getUnlockedStations,E.grindPathAndLaw,E.hasActiveSoulGaze,E.hasAffordableManualUpgrade,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyMapChest,E.hasReadyOpBossHunt
-local huntOpBossDrops,isActivelyTraining,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer=E.huntOpBossDrops,E.isActivelyTraining,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer
-local isSoulNightNow,isSoulNightWorkReady,isTravelScreenLoading,isYellowSpringsPos,leaveFallenRiftNow,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing,pickFastestStatToFarm=E.isSoulNightNow,E.isSoulNightWorkReady,E.isTravelScreenLoading,E.isYellowSpringsPos,E.leaveFallenRiftNow,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing,E.pickFastestStatToFarm
-local pillMatchesStat,processQuest,recoverForBoss,redeemKnownCodes,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAlchemyCauldronCycle,runAlchemyFocusStep,runAlchemyGardenCycle=E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.redeemKnownCodes,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAlchemyCauldronCycle,E.runAlchemyFocusStep,E.runAlchemyGardenCycle
-local runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSectBaseSoloStep,runSoulCultivationCycle,runSoulEchoBossHunt,runWinterFortuneCycle=E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSectBaseSoloStep,E.runSoulCultivationCycle,E.runSoulEchoBossHunt,E.runWinterFortuneCycle
-local safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim,shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat,trainAtStation=E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim,E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat,E.trainAtStation
-local travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk,visitSectBaseForGardenAndCauldron=E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk,E.visitSectBaseForGardenAndCauldron
+local huntOpBossDrops,isActivelyTraining,isAlchemyDailyCappedIdle,isCavePos,isFallenRiftOpenNow,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough=E.huntOpBossDrops,E.isActivelyTraining,E.isAlchemyDailyCappedIdle,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough
+local isSectBaseServer,isSoulNightNow,isSoulNightWorkReady,isTravelScreenLoading,isYellowSpringsPos,leaveFallenRiftNow,leaveStation,lp,maybeMeasureStele,needsHeavensBlessing=E.isSectBaseServer,E.isSoulNightNow,E.isSoulNightWorkReady,E.isTravelScreenLoading,E.isYellowSpringsPos,E.leaveFallenRiftNow,E.leaveStation,E.lp,E.maybeMeasureStele,E.needsHeavensBlessing
+local pickFastestStatToFarm,pillMatchesStat,processQuest,recoverForBoss,redeemKnownCodes,refreshForgeSnap,rescueIfUnderground,returnSoulToBody,runAlchemyCauldronCycle,runAlchemyFocusStep=E.pickFastestStatToFarm,E.pillMatchesStat,E.processQuest,E.recoverForBoss,E.redeemKnownCodes,E.refreshForgeSnap,E.rescueIfUnderground,E.returnSoulToBody,E.runAlchemyCauldronCycle,E.runAlchemyFocusStep
+local runAlchemyGardenCycle,runAutoMining,runBossReplays,runFallenRiftCycle,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSectBaseSoloStep,runSoulCultivationCycle,runSoulEchoBossHunt=E.runAlchemyGardenCycle,E.runAutoMining,E.runBossReplays,E.runFallenRiftCycle,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSectBaseSoloStep,E.runSoulCultivationCycle,E.runSoulEchoBossHunt
+local runWinterFortuneCycle,safeInvoke,saveUserSettings,sendAntiAfkPulse,setCombatAirAim,shouldFarmStonesForManual,state,stepCombatAirSteer,syncAutoPausePills,touchLoopBeat=E.runWinterFortuneCycle,E.safeInvoke,E.saveUserSettings,E.sendAntiAfkPulse,E.setCombatAirAim,E.shouldFarmStonesForManual,E.state,E.stepCombatAirSteer,E.syncAutoPausePills,E.touchLoopBeat
+local trainAtStation,travelTo,triggerPrompt,tryBreakthrough,tryClaimHeavensBlessing,trySoulShortSnap,tryUseBossSummonTickets,unpackRemoteOk,visitSectBaseForGardenAndCauldron=E.trainAtStation,E.travelTo,E.triggerPrompt,E.tryBreakthrough,E.tryClaimHeavensBlessing,E.trySoulShortSnap,E.tryUseBossSummonTickets,E.unpackRemoteOk,E.visitSectBaseForGardenAndCauldron
 local function runDaytimeSoulProjBossCycle(isAllInOne)local gEnv=getgenv and getgenv().__TocEnv or{}local soulStage=tonumber(lp:GetAttribute("SoulStage"))or 1
 if soulStage<5 or not R.SoulRequest or not R.SoulCultRequest then return false end
 if lp:GetAttribute("InFallenRift")==true or isInTrialOrBreakthrough()then return false end local getClk=gEnv.getSoulClockHour
@@ -12393,7 +12402,7 @@ if state.autoAlchemy and state.autoAlchemyGarden and hasPendingGardenWork(nil,tr
 pcall(runAlchemyGardenCycle,true)end
 if state.autoAlchemy and state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(true)then
 pcall(runAlchemyCauldronCycle,true)end
-pcall(ensureSectBaseExit,function()return not state.running or not state.autoQuest end)task.wait(0.3)elseif state.alchemyOnlyMode then
+pcall(ensureSectBaseExit,function()return not state.running or not state.autoQuest end)task.wait(0.3)elseif state.alchemyOnlyMode and not isAlchemyDailyCappedIdle()then
  local okAf,errAf=pcall(runAlchemyFocusStep)if not okAf then
 state.statusText="Alchemy Focus Err: "..tostring(errAf):sub(1,55)task.wait(1.0)end
 elseif state.miningOnlyMode then

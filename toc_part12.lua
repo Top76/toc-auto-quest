@@ -632,6 +632,12 @@ if toolA.Parent~=cA then pcall(function()hmA:EquipTool(toolA)end)end
 pcall(function()toolA:Activate()end)end
 end local st=getAlchemyStateCached(false,25)local aLv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local aInto=tonumber(st and st.alchemy and st.alchemy.into)or 0 local aNeed=tonumber(st and st.alchemy and st.alchemy.need)or 0 local hLv=tonumber(st and st.herbalism and st.herbalism.level)or 1 local dG=tonumber(st and st.daily and st.daily.gathers)or dailyG
 state.statusText=string.format("Alchemy Focus: Rank %d/14 (%d/%d) | Herb Lv.%d | Today %d/%d | Waiting Wild Herb...",aLv,aInto,aNeed,hLv,dG,hardCap)task.wait(0.6)end
+local function isAlchemyDailyCappedIdle()local stA=getAlchemyStateCached(false,25)local ac=getAlchemyConfig()local dailyG=tonumber(stA and stA.daily and stA.daily.gathers)or 0 local hardCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
+if dailyG<hardCap then return false end
+if state.autoAlchemyGarden and hasPendingGardenWork(nil,false)then return false end
+if hasReadyAlchemyCauldronWork(true)then return false end
+return true
+end
 local function patchWorldReadyClient()local rs=game:GetService("ReplicatedStorage")local mods=rs:FindFirstChild("Modules")local wrMs=mods and mods:FindFirstChild("WorldReady")if not wrMs then return false end local okR,wr=pcall(require,wrMs)if not okR or type(wr)~="table"or type(wr.wait)~="function"then return false end
 if wr._tocPatchVer==2 then return true end
 wr._origWait=wr._origWait or wr.wait local dirs={Vector3.new(1,0,0),Vector3.new(-1,0,0),Vector3.new(0,0,1),Vector3.new(0,0,-1)}local function supported(pos,rp,depth,spread,allowWater)local function floor(pt)local hit=workspace:Raycast(pt+Vector3.new(0,2,0),Vector3.new(0,-1,0)*(depth+2),rp)if hit and hit.Normal.Y>=0.35 then
@@ -694,5 +700,5 @@ return true
 end
 pcall(patchWorldReadyClient)
 E.ensureAlchemyPouchRoom,E.enterInServerSectBase,E.findNearestAlchemyHerb,E.gatherNearbyAlchemyHerbs,E.getAlchemyConfig,E.getAlchemyStateCached,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork=ensureAlchemyPouchRoom,enterInServerSectBase,findNearestAlchemyHerb,gatherNearbyAlchemyHerbs,getAlchemyConfig,getAlchemyStateCached,hasPendingGardenWork,hasReadyAlchemyCauldronWork
-E.invokeAlchemy,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession,E.redeemKnownCodes,E.runAlchemyCauldronCycle=invokeAlchemy,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession,redeemKnownCodes,runAlchemyCauldronCycle
-E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
+E.invokeAlchemy,E.isAlchemyDailyCappedIdle,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession,E.redeemKnownCodes=invokeAlchemy,isAlchemyDailyCappedIdle,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession,redeemKnownCodes
+E.runAlchemyCauldronCycle,E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=runAlchemyCauldronCycle,runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
