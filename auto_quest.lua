@@ -4493,6 +4493,7 @@ local function diagClassifyPhase()
     local st = tostring(state.statusText or ""):lower()
     if st:find("training") or st:find("pre-farming") or st:find("meditating") or st:find("recovering") or st:find("settling") or isActivelyTraining() then return "Train" end
     if st:find("fighting") or st:find("boss") or st:find("hunting") or st:find("replay") or st:find("grind:") or state.activeFightMob then return "Boss/Combat" end
+    if st:find("alchemy") or st:find("cauldron") then return "Alchemy" end
     if st:find("smithy") or st:find("forge") or st:find("smelt") or st:find("refine") or st:find("mend") then return "Smithy" end
     if st:find("mining") or st:find("vein") or st:find("ore") then return "Mining" end
     if st:find("chest") then return "Chests" end
@@ -18621,26 +18622,34 @@ local function pickAlchemyRecipe(ac, st)
         -- Save herbs for Breakthrough Trial instead of burning them on lower/infuse crafts
         return nil, false, 0
     end
-    -- 2. Preferred stat order for regular pill recipes (current rank -> recent ranks)
+    -- 2. Current-grade Infuse recipes (6 herbs, ZERO Dew -> +33% faster mastery XP at Grades 1, 2, 4, 6!)
+    local infuseByGrade = {
+        [1] = { "IJade", "IIce" },
+        [2] = { "ILightning", "IFire" },
+        [4] = { "IMystic" },
+        [6] = { "IFortune" },
+    }
+    -- Preferred stat order for regular pill recipes (current rank -> recent ranks)
     local prefPhys = (state.endgameStatMode == "Physique")
     local laneOrder = prefPhys and { "P", "Q", "D" } or { "Q", "P", "D" }
     local minGrade = math.max(1, lv - 2)
     for g = lv, minGrade, -1 do
         if st.open and st.open[g] == true then
+            -- Prefer same-grade Infuse first (6 herbs, 0 Dew) when we have plenty of base pills!
+            local infList = infuseByGrade[g]
+            if infList then
+                for _, infId in ipairs(infList) do
+                    local iRec = ac.RecipeById and ac.RecipeById[infId]
+                    if iRec and canAffordAlchemyRecipe(st, iRec) then
+                        return iRec.id, false, countCraftableRecipes(st, iRec)
+                    end
+                end
+            end
             for _, pfx in ipairs(laneOrder) do
                 local rec = ac.RecipeById and ac.RecipeById[pfx .. g]
                 if rec and canAffordAlchemyRecipe(st, rec) then
                     return rec.id, false, countCraftableRecipes(st, rec)
                 end
-            end
-        end
-    end
-    -- 3. Optional base pill infusion fallback at early ranks if no regular recipe craftable
-    if lv <= 6 then
-        for _, infId in ipairs({ "IFortune", "IMystic", "ILightning", "IFire", "IJade", "IIce" }) do
-            local rec = ac.RecipeById and ac.RecipeById[infId]
-            if rec and (rec.grade or 1) <= lv and canAffordAlchemyRecipe(st, rec) then
-                return rec.id, false, countCraftableRecipes(st, rec)
             end
         end
     end
