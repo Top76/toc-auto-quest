@@ -348,7 +348,7 @@ return true
 end
 if toHerbIsle and(hrp0.Position.X<r.X-150 and hrp0.Position.Z<r.Z-150)then
 return true
-end local pts=toHerbIsle and{r+Vector3.new(0,3,66),r+Vector3.new(-16,3,16),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-178,3,-178),}or{r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-16,3,16),r+Vector3.new(0,3,66),}
+end local pts=toHerbIsle and{r+Vector3.new(0,3,66),r+Vector3.new(4,3,30),r+Vector3.new(-16,3,12),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-178,3,-178),}or{r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-16,3,12),r+Vector3.new(4,3,30),r+Vector3.new(0,3,66),}
 state.statusText=toHerbIsle and "SectBase: Crossing Bridge to HerbIsle..."or "SectBase: Crossing HerbIsle Bridge to Gate..."if isFlyingNow()then pcall(ensureFlight,false)end local startIdx,bestD=1,math.huge
 for i,p in ipairs(pts)do local d=Vector2.new(hrp0.Position.X-p.X,hrp0.Position.Z-p.Z).Magnitude
 if d<bestD then bestD=d;startIdx=i end
