@@ -1241,14 +1241,20 @@ local function getFlightSkillId(_forCave)
     end
     local fs = state.flightSkills
     if not fs then return nil end
-    -- Prefer hover Flight everywhere (including caves: fast lift, no STARTUP_LAND freeze); fall back to SwordFlight if Flight is unowned
+    -- Prefer hover Flight everywhere; fall back to SwordFlight if unowned
     if fs.Flight then return "Flight" end
     if fs.SwordFlight then return "SwordFlight" end
     return nil
 end
 
+local function isTravelScreenLoading()
+    local ts = lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("TravelScreen")
+    local rt = ts and ts.Enabled and ts:FindFirstChild("Root")
+    return rt ~= nil and rt.Visible == true
+end
+
 local function isLegitAnchor()
-    if isInTrialOrBreakthrough() then return true end
+    if isTravelScreenLoading() or isInTrialOrBreakthrough() then return true end
     if lp:GetAttribute("CurrentTrainingStation") ~= nil then return true end
     if lp:GetAttribute("TrainingType") ~= nil then return true end
     return false
@@ -7427,7 +7433,7 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
     local _, _, hrp0 = getChar()
     if not hrp0 then return false end
     local curYS = isYellowSpringsPos(hrp0.Position)
-    if curYS == wantInYS and ProximityPromptService.Enabled then
+    if curYS == wantInYS and ProximityPromptService.Enabled and not isTravelScreenLoading() then
         return true
     end
     local pT0 = os.clock()
@@ -7490,14 +7496,15 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
                     state._portalDangerBypass = nil
                     state.statusText = "Descending to Yellow Springs..."
                     local t0 = os.clock()
-                    while state.running and state.autoQuest and os.clock() - t0 < 4.5 do
+                    while state.running and state.autoQuest and os.clock() - t0 < (isTravelScreenLoading() and 25 or 6.5) do
+                        touchLoopBeat()
                         local _, _, hrpN = getChar()
-                        if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and isYellowSpringsPos(hrpN.Position) then
+                        if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isTravelScreenLoading() and isYellowSpringsPos(hrpN.Position) then
                             task.wait(0.08)
                             logPortalTransit("YellowSprings", "enter", "SpringsArch", true, pT0, saTries - 1, "ok")
                             return true
                         end
-                        task.wait(0.1)
+                        task.wait(0.12)
                     end
                 else
                     task.wait(0.25)
@@ -7533,14 +7540,15 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
                     state._portalDangerBypass = nil
                     state.statusText = "Returning to Nine Bends Grotto..."
                     local t0 = os.clock()
-                    while state.running and state.autoQuest and os.clock() - t0 < 3.4 do
+                    while state.running and state.autoQuest and os.clock() - t0 < (isTravelScreenLoading() and 25 or 6.5) do
+                        touchLoopBeat()
                         local _, _, hrpN = getChar()
-                        if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isYellowSpringsPos(hrpN.Position) then
+                        if hrpN and not hrpN.Anchored and ProximityPromptService.Enabled and not isTravelScreenLoading() and not isYellowSpringsPos(hrpN.Position) then
                             task.wait(0.08)
                             logPortalTransit("YellowSprings", "exit", "SpringsGate", true, pT0, tries - 1, "ok")
                             return true
                         end
-                        task.wait(0.1)
+                        task.wait(0.12)
                     end
                 else
                     task.wait(0.25)
@@ -7603,6 +7611,7 @@ ensureCaveState = function(wantInCave, stopCond)
         return true
     end
     local function caveReady(expected)
+        if isTravelScreenLoading() then return false end
         local _, _, hrp = getChar()
         if not hrp or hrp.Anchored or not ProximityPromptService.Enabled then return false end
         return isCavePos(hrp.Position) == expected
@@ -25083,6 +25092,9 @@ local function startMainLoop()
             touchLoopBeat()
             if state._manualU1Task then
                 task.wait(0.3)
+            elseif isTravelScreenLoading() then
+                state.statusText = "Waiting for TravelScreen..."
+                task.wait(0.2)
             elseif not state.autoQuest then
                 state.statusText = "Paused"
                 task.wait(0.4)
