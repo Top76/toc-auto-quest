@@ -19635,7 +19635,7 @@ local function patchWorldReadyClient()
     if not wrMs then return false end
     local okR, wr = pcall(require, wrMs)
     if not okR or type(wr) ~= "table" or type(wr.wait) ~= "function" then return false end
-    if wr._tocPatchVer == 1 then return true end
+    if wr._tocPatchVer == 2 then return true end
     wr._origWait = wr._origWait or wr.wait
     local dirs = { Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(0, 0, -1) }
     local function supported(pos, rp, depth, spread, allowWater)
@@ -19692,6 +19692,10 @@ local function patchWorldReadyClient()
                 groundSince = nil
             end
             local near = (not opts.target) or (hrp.Position - target).Magnitude <= 8
+            if not near and not opts.strict and not travel and el >= 1.5 then
+                okOut = true
+                break
+            end
             rp.FilterDescendantsInstances = { char }
             rp.CollisionGroup = hrp.CollisionGroup
             local age = now - targetStart
@@ -19730,7 +19734,7 @@ local function patchWorldReadyClient()
         end
         return okOut
     end
-    wr._tocPatchVer = 1
+    wr._tocPatchVer = 2
     return true
 end
 pcall(patchWorldReadyClient)
