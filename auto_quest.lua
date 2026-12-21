@@ -18969,46 +18969,61 @@ local function enterInServerSectBase(stopCond)
     local prevStatus = state.statusText
     state.statusText = isToken and "Sect Base: Stepping into Sect Token Gate..." or "Sect Base: Flying to Sect Mountain Gate..."
     local vPos = veil.Position
-    local arrived = travelTo(vPos, function()
-        return not state.running or not state.autoQuest or isInSectBaseNow() or (stopCond and stopCond()) or not veil.Parent
-    end)
-    if isInSectBaseNow() then
-        state.statusText = prevStatus
-        return true
-    end
-    if not arrived or not veil.Parent then
-        state.statusText = prevStatus
-        return false
+    local _, _, hrpCur = getChar()
+    if hrpCur and (hrpCur.Position - vPos).Magnitude > 22 then
+        -- Approach 16 studs in front of Veil first (avoids travelTo's anti-sect-gate detour!)
+        local appDir = (hrpCur.Position - vPos)
+        appDir = Vector3.new(appDir.X, 0, appDir.Z)
+        appDir = appDir.Magnitude > 0.1 and appDir.Unit or veil.CFrame.LookVector
+        local appPos = vPos + appDir * 16
+        local arrived = travelTo(appPos, function()
+            return not state.running or not state.autoQuest or isInSectBaseNow() or (stopCond and stopCond()) or not veil.Parent
+        end)
+        if isInSectBaseNow() then
+            state.statusText = prevStatus
+            return true
+        end
+        if not arrived or not veil.Parent then
+            state.statusText = prevStatus
+            return false
+        end
     end
     if isFlyingNow() then pcall(ensureFlight, false) end
 
-    -- Walk across Veil to trigger SectGateChoice, then select "server" (In-Server Sect Base!)
+    -- Walk DIRECTLY through Veil (bypassing travelTo's anti-gate avoidance) to trigger SectGateChoice -> gateGo("server")
     local tEnter = os.clock()
     local lastGoAt = 0
-    while state.running and not isInSectBaseNow() and os.clock() - tEnter < 8.0 do
+    while state.running and not isInSectBaseNow() and os.clock() - tEnter < 10.0 do
         if stopCond and stopCond() then break end
+        if not veil or not veil.Parent then break end
         touchLoopBeat()
         local _, hum, hrp = getChar()
-        if hum and hrp and veil.Parent then
-            local dir = veil.CFrame.LookVector
-            local off = ((math.floor((os.clock() - tEnter) * 2) % 2) == 0) and (dir * 2.5) or (-dir * 2.5)
-            hum:MoveTo(veil.Position + off)
+        if hum and hrp then
+            local toVeil = veil.Position - hrp.Position
+            local flatDist = Vector2.new(toVeil.X, toVeil.Z).Magnitude
+            if flatDist > 2.5 then
+                hum:MoveTo(veil.Position)
+            else
+                local dir = veil.CFrame.LookVector
+                local off = ((math.floor((os.clock() - tEnter) * 2) % 2) == 0) and (dir * 4.5) or (-dir * 4.5)
+                hum:MoveTo(veil.Position + off)
+            end
         end
         local sgc = lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("SectGateChoice")
         local choiceOpen = sgc and sgc.Enabled == true
-        if (choiceOpen or (os.clock() - tEnter >= 0.45)) and (os.clock() - lastGoAt >= 0.9) then
+        if (choiceOpen or (os.clock() - tEnter >= 0.7)) and (os.clock() - lastGoAt >= 0.8) then
             lastGoAt = os.clock()
             local okG, resG = safeInvoke(R.SectRequest, 5.5, "gateGo", "server")
             if sgc and sgc.Enabled then pcall(function() sgc.Enabled = false end) end
             if okG and type(resG) == "table" and resG.ok then
                 local wIn = os.clock()
-                while not isInSectBaseNow() and os.clock() - wIn < 3.0 do
+                while not isInSectBaseNow() and os.clock() - wIn < 3.5 do
                     task.wait(0.1)
                 end
                 if isInSectBaseNow() then break end
             end
         end
-        task.wait(0.15)
+        task.wait(0.12)
     end
 
     state.statusText = prevStatus
