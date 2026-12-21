@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="08403cc"end
+if getgenv then getgenv().__TocBuildVer="1bfaf6e"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9291,7 +9291,7 @@ if not inSectBase and lp:GetAttribute("InFallenRift")==true then break end local
 state.statusText=string.format("Alchemy: Gathering %s (%.0fm)...",node.name,node.dist)local gT0=os.clock()local arrived=travelTo(node.pos,function()return not state.running or not state.autoQuest
 or not node.model or not node.model.Parent
 or(not inSectBase and lp:GetAttribute("InFallenRift")==true)end)if arrived and node.model and node.model.Parent then
-if isFlyingNow()then pcall(ensureFlight,false)end local _,_,hrpG=getChar()if hrpG and(hrpG.Position-node.pos).Magnitude<=14.5 then local holdSec=math.clamp(node.hold,0.5,4.0)invokeAlchemy("GatherStart",node.id)local w0=os.clock()while state.running and state.autoQuest and os.clock()-w0<holdSec+0.18 do
+if isFlyingNow()then pcall(ensureFlight,false)end local _,_,hrpG=getChar()if hrpG and(hrpG.Position-node.pos).Magnitude<=14.5 then local holdSec=math.clamp(node.hold,0.5,4.0)local tStartG=os.clock()invokeAlchemy("GatherStart",node.id)local w0=os.clock()while state.running and state.autoQuest and os.clock()-w0<holdSec+0.28 do
 touchLoopBeat()task.wait(0.08)end local okG,gMsg,gRes=invokeAlchemy("Gather",node.id)if okG then
 gathered+=1
 state._alchemySnapAt=0
@@ -9320,12 +9320,11 @@ end
 ac.fireStep(sim,held)end local score=type(ac.fireScore)=="function"and ac.fireScore(sim)or 0
 return presses,score
 end
-local function playAlchemyRefineSession(ac,sess,stopCond)if type(sess)~="table"or not sess.session then
+local function playAlchemyRefineSession(ac,sess,stopCond,beginAt)if type(sess)~="table"or not sess.session then
 return false,nil,"No session"end local rec=ac.RecipeById and ac.RecipeById[sess.recipe]
  local rawGrade=(rec and rec.grade)or 1 local effGrade=(rec and rec.trial)and math.min(rawGrade+1,#(ac.Grades or{}))or rawGrade local winClose,winPerf=ac.window(effGrade)local closeTime=tonumber(sess.close)or tonumber(winClose)or 0.95 local perfHalf=tonumber(sess.perfect)or tonumber(winPerf)or 0.05 local baseBetween=tonumber(sess.between)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between)or 0.55
- local nextDelay=tonumber(sess.ringIn)or tonumber(sess.lead)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Lead)or 1.2 local sessionId=sess.session local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local function highPrecWait(waitSec)local target=os.clock()+waitSec
-while os.clock()<target do
-if not state.running or(stopCond and stopCond())then return false end local rem=target-os.clock()if rem>0.05 then
+ local nextDelay=tonumber(sess.ringIn)or tonumber(sess.lead)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Lead)or 1.2 local sessionId=sess.session local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local lastCallAt=tonumber(beginAt)or os.clock()local function highPrecWaitUntil(targetClock)while os.clock()<targetClock do
+if not state.running or(stopCond and stopCond())then return false end local rem=targetClock-os.clock()if rem>0.05 then
 touchLoopBeat()task.wait(math.min(rem-0.025,0.2))else
 task.wait()end
 end
@@ -9334,9 +9333,9 @@ end local result=nil local okSession=false local errMsg=nil local tStart=os.cloc
 if not state.running or(stopCond and stopCond())or(os.clock()-tStart>55)then
 errMsg="Aborted"break
 end
-if pendingFire then local fSec=tonumber(pendingFire.seconds)or(ac.Tuning and ac.Tuning.Fire and ac.Tuning.Fire.Seconds)or 6 local presses,simScore=solveAlchemyFirePresses(ac,pendingFire.seed or 0,effGrade,widen,fSec)state.statusText=string.format("Alchemy: Controlling Fire (%s | %.0f%%)...",tostring(sess.recipe),simScore*100)if not highPrecWait(fSec+0.16)then
+if pendingFire then local fSec=tonumber(pendingFire.seconds)or(ac.Tuning and ac.Tuning.Fire and ac.Tuning.Fire.Seconds)or 6 local presses,simScore=solveAlchemyFirePresses(ac,pendingFire.seed or 0,effGrade,widen,fSec)state.statusText=string.format("Alchemy: Controlling Fire (%s | %.0f%%)...",tostring(sess.recipe),simScore*100)if not highPrecWaitUntil(os.clock()+fSec+0.16)then
 errMsg="FireAborted"break
-end local okF,fMsg,fData=invokeAlchemy("Fire",sessionId,presses)if not okF or type(fData)~="table"then
+end local tFCall=os.clock()local okF,fMsg,fData=invokeAlchemy("Fire",sessionId,presses)lastCallAt=math.max(tFCall,os.clock()-0.45)if not okF or type(fData)~="table"then
 errMsg=tostring(fMsg or "FireFail")break
 end
 pendingFire=nil
@@ -9347,9 +9346,9 @@ result=fData.result or fData
 okSession=true
 break
 end
-else local jitter=(math.random()*2-1)*math.min(0.004,perfHalf*0.1)local sendTime=math.max(0.05,closeTime+jitter)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)if not highPrecWait(nextDelay+sendTime)then
+else local jitter=(math.random()*2-1)*math.min(0.004,perfHalf*0.1)local sendTime=math.max(0.05,closeTime+jitter)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)local targetAt=math.max(os.clock()+0.05,lastCallAt+nextDelay+sendTime)if not highPrecWaitUntil(targetAt)then
 errMsg="PulseAborted"break
-end local okP,pMsg,pData=invokeAlchemy("Pulse",sessionId,curIndex,sendTime)if not okP or type(pData)~="table"then
+end local tPCall=os.clock()local okP,pMsg,pData=invokeAlchemy("Pulse",sessionId,curIndex,sendTime)lastCallAt=math.max(tPCall,os.clock()-0.45)if not okP or type(pData)~="table"then
 errMsg=tostring(pMsg or "PulseFail")break
 end
 if pData.index then curIndex=tonumber(pData.index)or(curIndex+1)end
@@ -9496,11 +9495,11 @@ pcall(gD,"ACT","ALCHEMY_FURNACE",{ok=okU,tier=st.furnace,msg=(not okU)and tostri
 end local maxCrafts=(isSectBaseServer()or forceVisit)and 10 or 5
 for _ =1,maxCrafts do
 if not state.running or not state.autoQuest then break end
-if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)if not okB or type(sess)~="table"then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)local beginAnchor=math.max(rT0,os.clock()-0.45)if not okB or type(sess)~="table"then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"ACT","ALCHEMY_REFINE",{recipe=recId,trial=isTrial,ok=false,msg=tostring(bMsg or ""):sub(1,60)})end
 break
-end local okPlay,res,pErr=playAlchemyRefineSession(ac,sess,function()return not state.autoQuest or(not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true)end)if okPlay then didWork=true end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+end local okPlay,res,pErr=playAlchemyRefineSession(ac,sess,function()return not state.autoQuest or(not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true)end,beginAnchor)if okPlay then didWork=true end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"ACT",isTrial and "ALCHEMY_TRIAL"or "ALCHEMY_REFINE",{recipe=recId,ok=okPlay,purity=type(res)=="table"and res.purity or nil,quality=type(res)=="table"and res.quality or nil,won=type(res)=="table"and type(res.trial)=="table"and res.trial.won or nil,sec=math.floor((os.clock()-rT0)*100)/100,err=pErr,})end
 task.wait(0.25)st=getAlchemyStateCached(true,0)if not st then break end
