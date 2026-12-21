@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="b55e42a"end
+if getgenv then getgenv().__TocBuildVer="08a1f8c"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -504,7 +504,9 @@ if fs.Flight then return "Flight"end
 if fs.SwordFlight then return "SwordFlight"end
 return nil
 end
-local function isLegitAnchor()if isInTrialOrBreakthrough()then return true end
+local function isTravelScreenLoading()local ts=lp:FindFirstChild("PlayerGui")and lp.PlayerGui:FindFirstChild("TravelScreen")local rt=ts and ts.Enabled and ts:FindFirstChild("Root")return rt~=nil and rt.Visible==true
+end
+local function isLegitAnchor()if isTravelScreenLoading()or isInTrialOrBreakthrough()then return true end
 if lp:GetAttribute("CurrentTrainingStation")~=nil then return true end
 if lp:GetAttribute("TrainingType")~=nil then return true end
 return false
@@ -756,19 +758,6 @@ return nativeHit
 end
 rayCollidable=function(origin,vec,baseExclude)return castCollidable(origin,vec,baseExclude,nil)end
 local function sphereCollidable(origin,vec,radius,baseExclude)return castCollidable(origin,vec,baseExclude,radius or 1.35)end
-local function rayFloor(origin,depth,baseExclude)local rp=RaycastParams.new()rp.FilterType=Enum.RaycastFilterType.Exclude
-rp.IgnoreWater=false local ex=baseExclude and{table.unpack(baseExclude)}or{}local nativeHit=nil
-for _ =1,6 do
-rp.FilterDescendantsInstances=ex local hit=workspace:Raycast(origin,Vector3.new(0,depth,0),rp)if not hit then break end local nm=hit.Instance.Name
-if nm~="LocalWaterRunningSupport"and nm~="LocalAirWalkSupport"and(hit.Material==Enum.Material.Water or hit.Instance.CanCollide)then
-nativeHit=hit
-break
-end
-table.insert(ex,hit.Instance)end local noQHit=raycastCaveNoQ(origin,Vector3.new(0,depth,0),baseExclude,nil)if noQHit and(not nativeHit or noQHit.Distance<nativeHit.Distance)then
-return noQHit
-end
-return nativeHit
-end
 getgenv().__TocEnv={
-ALCHEMY_WILD_MEADOW_POS=ALCHEMY_WILD_MEADOW_POS,CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,UPDATE2_CODES=UPDATE2_CODES,VILLAGE_CAULDRON_POS=VILLAGE_CAULDRON_POS,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isSectBaseServer=isSectBaseServer,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
+ALCHEMY_WILD_MEADOW_POS=ALCHEMY_WILD_MEADOW_POS,CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,UPDATE2_CODES=UPDATE2_CODES,VILLAGE_CAULDRON_POS=VILLAGE_CAULDRON_POS,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isSectBaseServer=isSectBaseServer,isTravelScreenLoading=isTravelScreenLoading,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,raycastCaveNoQ=raycastCaveNoQ,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
 }
