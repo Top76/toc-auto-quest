@@ -175,24 +175,60 @@ if fuel>0 then
 maxN=math.min(maxN,math.floor((tonumber(st.stones)or 0)/fuel))end
 end
 return math.max(0,maxN)end
+local function respectsBreakthroughReserve(st,rec,bRec)if type(bRec)~="table"or type(bRec.cost)~="table"or type(rec)~="table"or type(rec.cost)~="table"then
+return true
+end local herbs=type(st.herbs)=="table"and st.herbs or{}for hId,bNeed in pairs(bRec.cost)do local rNeed=tonumber(rec.cost[hId])or 0
+if rNeed>0 then local have=tonumber(herbs[hId])or 0
+if(have-rNeed)<(tonumber(bNeed)or 0)then
+return false
+end
+end
+end
+return true
+end
 local function pickAlchemyRecipe(ac,st)if not ac or type(st)~="table"or type(st.alchemy)~="table"then return nil,false,0 end local lv=math.max(1,tonumber(st.alchemy.level)or 1)if st.alchemy.ready==true then
  local bRec=ac.RecipeById and ac.RecipeById["B"..lv]if bRec and canAffordAlchemyRecipe(st,bRec)then
 return bRec.id,true,1
 end
 return nil,false,0
-end local infuseByGrade={[1]={"IJade","IIce"},[2]={"ILightning","IFire"},[4]={"IMystic"},[6]={"IFortune"},}local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
+end local needXp=tonumber(st.alchemy.need)or 0 local intoXp=tonumber(st.alchemy.into)or 0 local bReserve=(lv<14 and needXp>0 and intoXp>=needXp*0.72)and(ac.RecipeById and ac.RecipeById["B"..lv])or nil local infuseByGrade={[1]={"IJade","IIce"},[2]={"ILightning","IFire"},[4]={"IMystic"},[6]={"IFortune"},}local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)
+for g =lv,minGrade,-1 do
 if st.open and st.open[g]==true then local infList=infuseByGrade[g]if infList then
-for _,infId in ipairs(infList)do local iRec=ac.RecipeById and ac.RecipeById[infId]if iRec and canAffordAlchemyRecipe(st,iRec)then
+for _,infId in ipairs(infList)do local iRec=ac.RecipeById and ac.RecipeById[infId]if iRec and canAffordAlchemyRecipe(st,iRec)and(not bReserve or respectsBreakthroughReserve(st,iRec,bReserve))then
 return iRec.id,false,countCraftableRecipes(st,iRec)end
 end
 end
-for _,pfx in ipairs(laneOrder)do local rec=ac.RecipeById and ac.RecipeById[pfx..g]if rec and canAffordAlchemyRecipe(st,rec)then
+for _,pfx in ipairs(laneOrder)do local rec=ac.RecipeById and ac.RecipeById[pfx..g]if rec and canAffordAlchemyRecipe(st,rec)and(not bReserve or respectsBreakthroughReserve(st,rec,bReserve))then
 return rec.id,false,countCraftableRecipes(st,rec)end
 end
 end
 end
 return nil,false,0
 end
+local function ensureAlchemyPouchRoom(ac,st,minFree,dryRun)if not ac or type(st)~="table"or type(st.pills)~="table"then return 0,nil end local maxStacks=tonumber(ac.Tuning and ac.Tuning.MaxStacks)or 80
+ local triggerAt=maxStacks-(minFree or 4)if #st.pills<triggerAt then return 0,nil end local cands={}for _,p in ipairs(st.pills)do
+if type(p)=="table"and type(p.key)=="string"then local rId,qual,traits=p.recipe,tonumber(p.quality),p.traits
+if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=pcall(ac.parseKey,p.key)if okK and pr then
+rId=rId or pr
+qual=qual or tonumber(pq)traits=traits or pt
+end
+end local rec=rId and ac.RecipeById and ac.RecipeById[rId]local isProtected=(rec and(rec.shelf==true or(tonumber(rec.grade)or 0)>=14))or(type(rId)=="string"and rId:sub(1,1)=="S")local eff=(rId and type(ac.effect)=="function")and select(2,pcall(ac.effect,rId,qual or 1,traits or ""))or nil local mult=(type(eff)=="table"and tonumber(eff.mult))or 1 local gr=(rec and tonumber(rec.grade))or 1
+table.insert(cands,{key=p.key,recipe=tostring(rId or "?"),mult=mult,grade=gr,qual=qual or 1,protected=isProtected==true,})end
+end
+table.sort(cands,function(a,b)if a.protected~=b.protected then return not a.protected end
+if a.mult~=b.mult then return a.mult<b.mult end
+if a.grade~=b.grade then return a.grade<b.grade end
+return a.qual<b.qual
+end)local targetFree=maxStacks-(minFree or 4)-2 local needDrop=math.max(0,#st.pills-targetFree)if dryRun then
+return needDrop,cands[1]end local dropped=0
+for i =1,math.min(needDrop,#cands)do local c=cands[i]if c.protected then break end local okD=invokeAlchemy("Discard",c.key)if okD then
+dropped+=1 local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then
+pcall(gD,"ACT","ALCHEMY_DISCARD",{recipe=c.recipe,grade=c.grade,mult=c.mult,left=#st.pills-dropped,})end
+task.wait(0.18)end
+end
+if dropped>0 then state._alchemySnapAt=0 end
+return dropped,cands[1]end
 local function findAlchemyCauldronPos()local okCS,cs=pcall(function()return game:GetService("CollectionService")end)
  local _,_,hrp=getChar()local curPos=hrp and hrp.Position or nil
 if okCS and cs then local bestPos,bestD=nil,math.huge
@@ -268,6 +304,9 @@ st=getAlchemyStateCached(true,0)or st
 end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"ACT","ALCHEMY_FURNACE",{ok=okU,tier=st.furnace,msg=(not okU)and tostring(uMsg or ""):sub(1,50)or nil})end
+end
+if ensureAlchemyPouchRoom(ac,st,4,false)>0 then
+st=getAlchemyStateCached(true,0)or st
 end local maxCrafts=(isSectBaseServer()or forceVisit)and 10 or 5
 for _ =1,maxCrafts do
 if not state.running or not state.autoQuest then break end
@@ -305,10 +344,11 @@ end
 state.statusText=prevStatus
 state.lastAlchemyCheck=os.clock()return didWork
 end
-local function pickBestPlantableSeed(ac,st)if not ac or type(st)~="table"or type(st.seeds)~="table"then return nil end local bestId,bestGrade=nil,-1
+local function pickBestPlantableSeed(ac,st,minGrade)if not ac or type(st)~="table"or type(st.seeds)~="table"then return nil end local floorG=tonumber(minGrade)or 1
+ local bestId,bestGrade=nil,-1
 for seedId,cnt in pairs(st.seeds)do
 if(tonumber(cnt)or 0)>0 then local h=ac.HerbById and ac.HerbById[seedId]local g=(h and tonumber(h.grade))or 1
-if g>bestGrade then
+if g>=floorG and g>bestGrade then
 bestGrade=g
 bestId=seedId
 end
@@ -324,14 +364,18 @@ if not ac or type(g)~="table"or g.member~=true then return false end local gCfg=
 return true
 end
 end
-end local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local hasSeed=pickBestPlantableSeed(ac,st)~=nil local growingCnt=0
+end local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)local unlocked=tonumber(g.unlocked)or 0 local reserveSlots=(lv>=4 and unlocked>=4)and((unlocked>=6)and 2 or 1)or 0 local usefulMinGrade=math.max(1,lv-2)local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local hasHighSeed=pickBestPlantableSeed(ac,st,usefulMinGrade)~=nil
+ local hasAnySeed=hasHighSeed or(pickBestPlantableSeed(ac,st,1)~=nil)local growingCnt,emptyCnt=0,0
 for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)~="table"or p.open~=false then local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if not hasCrop then
-if hasSeed then return true end
+emptyCnt+=1
 else local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then return true end
 if not hasWell and p.watered~=true then return true end
 growingCnt+=1
 end
 end
+end
+if emptyCnt>0 and(hasHighSeed or(hasAnySeed and emptyCnt>reserveSlots))then
+return true
 end
 if state.autoAlchemyGardenDew==true and growingCnt>0 and(tonumber(g.dewLeft)or 0)>0 then
 return true
@@ -441,8 +485,18 @@ end
 end
 end
 for _pass =1,10 do
-if not state.running then break end local passAct=0 local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)=="table"and p.open==false then continue end
- local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if hasCrop then local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then local okH=invokeAlchemy("Harvest",idx)if okH then
+if not state.running then break end local passAct=0 local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}local lvG=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)local reserveSlots=(lvG>=4 and unlocked>=4)and((unlocked>=6)and 2 or 1)or 0 local usefulMinGrade=math.max(1,lvG-2)
+ local emptyRemaining=0
+for idx0 =1,unlocked do local p0=plots[idx0]or plots[tostring(idx0)]if type(p0)~="table"or p0.open~=false then local hc0=type(p0)=="table"and(p0.herb~=nil or p0.seed~=nil or p0.crop~=nil or p0.id~=nil)if not hc0 then
+emptyRemaining+=1
+else local r0=tonumber(p0.left)or tonumber(p0.remaining)if(p0.ready==true)or(r0~=nil and r0<=0)or(tonumber(p0.readyAt)~=nil and tonumber(p0.readyAt)<=nowSrv)then
+emptyRemaining+=1
+end
+end
+end
+end
+for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)=="table"and p.open==false then continue end local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if hasCrop then local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then local okH=invokeAlchemy("Harvest",idx)
+if okH then
 harvested+=1
 passAct+=1
 hasCrop=false
@@ -451,10 +505,12 @@ g=st.garden or g
 end
 end
 end
-if not hasCrop then local seedId=pickBestPlantableSeed(ac,st)if seedId then local okPl=invokeAlchemy("Plant",idx,seedId)if okPl then
+if not hasCrop then local seedId=pickBestPlantableSeed(ac,st,usefulMinGrade)if not seedId and emptyRemaining>reserveSlots then
+seedId=pickBestPlantableSeed(ac,st,1)end
+if seedId then local okPl=invokeAlchemy("Plant",idx,seedId)if okPl then
 planted+=1
 passAct+=1
-hasCrop=true
+emptyRemaining=math.max(0,emptyRemaining-1)hasCrop=true
 if type(st.seeds)=="table"then
 st.seeds[seedId]=math.max(0,(tonumber(st.seeds[seedId])or 1)-1)end
 task.wait(0.2)if not hasWell then local okW=invokeAlchemy("Water",idx)if okW then watered+=1;passAct+=1;task.wait(0.15)end
@@ -526,7 +582,19 @@ if runAlchemyCauldronCycle(false)then
 task.wait(0.25)return
 end local st=getAlchemyStateCached(false,25)local lv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local gPlots=tonumber(st and st.garden and st.garden.unlocked)or 0 local gLv=tonumber(st and st.garden and st.garden.level)or 0
 state.statusText=string.format("Sect Base Solo: Alch Lv.%d/14 | Garden Lv.%d (%d plots) | Waiting Herb Isle...",lv,gLv,gPlots)task.wait(1.5)end
-local function runAlchemyFocusStep()state.questText="Alchemy Focus Mode (Rank 1->14)"state.objText="Wild Meadow Herbs -> VillageCauldron Perfect Refine"pcall(rescueIfUnderground,nil)local gE=getgenv and getgenv().__TocEnv
+local function needsAlchemyBossHunt(st,ac)if state.autoAlchemyBossHunt==false then return false,false,nil end
+ac=ac or getAlchemyConfig()st=st or getAlchemyStateCached(false,25)if not ac or type(st)~="table"then return false,false,nil end local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)
+ local herbs=type(st.herbs)=="table"and st.herbs or{}local dailyG=tonumber(st.daily and st.daily.gathers)or 0 local hardCap=tonumber(ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
+if lv>=9 then local ess=tonumber(herbs.Essence)or 0 local needEss=(lv>=13)and 150 or 60 local hasG10Herb=((tonumber(herbs.DragonLingzhi)or 0)>=8 or(tonumber(herbs.SnowLotus)or 0)>=8)if ess<needEss or(lv>=10 and not hasG10Herb)then
+return true,true,"GreatBoss Essence/G10-14 Seeds"end
+end
+if lv>=7 and(tonumber(herbs.BeastCore)or 0)<15 then
+return true,false,"Boss BeastCore"end
+if dailyG>=hardCap then
+return true,(lv>=9),"Daily 300 Cap -> Boss Hunt"end
+return false,false,nil
+end
+local function runAlchemyFocusStep()state.questText="Alchemy Focus Mode (Rank 1->14)"state.objText="Wild Herbs + Garden + Boss Supplies -> Perfect Refine"pcall(rescueIfUnderground,nil)local gE=getgenv and getgenv().__TocEnv
 if lp:GetAttribute("SoulProjected")==true and gE and gE.returnSoulToBody then
 pcall(gE.returnSoulToBody,nil)end
 if lp:GetAttribute("InFallenRift")==true and gE and gE.leaveFallenRiftNow then
@@ -548,6 +616,12 @@ if hasReadyAlchemyCauldronWork(true)then
 if runAlchemyCauldronCycle(true)then
 task.wait(0.2)return
 end
+end local wantBoss,hiOnly,bossReason=needsAlchemyBossHunt(st0,ac)if wantBoss and gE and gE.huntOpBossDrops and os.clock()-(state.lastAlchemyBossCheck or 0)>=25 then
+state.lastAlchemyBossCheck=os.clock()state.statusText="Alchemy Focus: Hunting "..tostring(bossReason or "Bosses").."..."state._alchemyBossForce=hiOnly and "Great"or "Any"local okH,killed=pcall(gE.huntOpBossDrops,true,hiOnly)state._alchemyBossForce=nil
+if okH and killed==true then
+state._alchemySnapAt=0
+task.wait(0.25)return
+end
 end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>375
 if curPos and(inVilSafe or tooFarFromCauldron)then
 state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,ALCHEMY_WILD_MEADOW_POS,function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
@@ -559,6 +633,6 @@ if toolA.Parent~=cA then pcall(function()hmA:EquipTool(toolA)end)end
 pcall(function()toolA:Activate()end)end
 end local st=getAlchemyStateCached(false,25)local aLv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local aInto=tonumber(st and st.alchemy and st.alchemy.into)or 0 local aNeed=tonumber(st and st.alchemy and st.alchemy.need)or 0 local hLv=tonumber(st and st.herbalism and st.herbalism.level)or 1 local dG=tonumber(st and st.daily and st.daily.gathers)or dailyG
 state.statusText=string.format("Alchemy Focus: Rank %d/14 (%d/%d) | Herb Lv.%d | Today %d/%d | Waiting Wild Herb...",aLv,aInto,aNeed,hLv,dG,hardCap)task.wait(0.6)end
-E.enterInServerSectBase,E.findNearestAlchemyHerb,E.gatherNearbyAlchemyHerbs,E.getAlchemyConfig,E.getAlchemyStateCached,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.invokeAlchemy=enterInServerSectBase,findNearestAlchemyHerb,gatherNearbyAlchemyHerbs,getAlchemyConfig,getAlchemyStateCached,hasPendingGardenWork,hasReadyAlchemyCauldronWork,invokeAlchemy
-E.pickBestAlchemyPillForStat,E.playAlchemyRefineSession,E.redeemKnownCodes,E.runAlchemyCauldronCycle,E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses=pickBestAlchemyPillForStat,playAlchemyRefineSession,redeemKnownCodes,runAlchemyCauldronCycle,runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses
-E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
+E.ensureAlchemyPouchRoom,E.enterInServerSectBase,E.findNearestAlchemyHerb,E.gatherNearbyAlchemyHerbs,E.getAlchemyConfig,E.getAlchemyStateCached,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork=ensureAlchemyPouchRoom,enterInServerSectBase,findNearestAlchemyHerb,gatherNearbyAlchemyHerbs,getAlchemyConfig,getAlchemyStateCached,hasPendingGardenWork,hasReadyAlchemyCauldronWork
+E.invokeAlchemy,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession,E.redeemKnownCodes,E.runAlchemyCauldronCycle=invokeAlchemy,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession,redeemKnownCodes,runAlchemyCauldronCycle
+E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute

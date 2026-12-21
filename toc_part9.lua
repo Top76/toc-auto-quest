@@ -127,7 +127,7 @@ local function huntOpBossDrops(allowCave,highTierOnly)if lp:GetAttribute("InFall
 state._bossSpawnDirty=false local gEnv=getgenv and getgenv().__TocEnv local fightFn=gEnv and gEnv.fightMobs
 if not fightFn then return false end local am=workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if not am then return false end local readyList=collectReadyBosses(allowCave)if highTierOnly then
  local hi={}for _,item in ipairs(readyList)do local m=item.def and item.def.mob
-if m=="HeartDemon"or m=="AzureDragon"or m=="YanluoKing"or m=="SwordPatriarch"then
+if m=="HeartDemon"or m=="AzureDragon"or m=="YanluoKing"or m=="SwordPatriarch"or m=="Xuemang"or m=="SwordMasterBao"then
 hi[#hi+1]=item
 end
 end
