@@ -25,6 +25,7 @@ markers = [
     "\nlocal function evadeLethalBossIfNeeded(",
     "\nlocal function isObjComplete(",
     "\nlocal function refineBiSItem(",
+    "\nlocal function redeemKnownCodes(",
     "\nlocal isFallenRiftOpenNow",
     "\nlocal function runSoulCultivationCycle(",
     "\nlocal function createGui(",
@@ -53,7 +54,7 @@ DYNAMIC_EXPORTS = {
     "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial", "findMySoulBodyPos", "trySoulShortSnap",
     "redeemKnownCodes", "getAlchemyConfig", "invokeAlchemy", "getAlchemyStateCached", "findNearestAlchemyHerb",
     "gatherNearbyAlchemyHerbs", "solveAlchemyFirePresses", "playAlchemyRefineSession", "hasReadyAlchemyCauldronWork",
-    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "runAlchemyFocusStep", "isSectBaseServer",
+    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "hasPendingGardenWork", "enterInServerSectBase", "visitSectBaseForGardenAndCauldron", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "runAlchemyFocusStep", "isSectBaseServer", "ensureSectBaseExit",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",

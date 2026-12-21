@@ -18875,6 +18875,146 @@ local function pickBestPlantableSeed(ac, st)
     return bestId
 end
 
+local function hasPendingGardenWork(st, forceCheck)
+    if not R.AlchemyRequest or not state.autoAlchemy or not state.autoAlchemyGarden then return false end
+    local ac = getAlchemyConfig()
+    st = st or getAlchemyStateCached(forceCheck == true, 25)
+    local g = type(st) == "table" and st.garden or nil
+    if not ac or type(g) ~= "table" or g.member ~= true then return false end
+    local gCfg = ac.Tuning and ac.Tuning.Garden or {}
+    if state.autoAlchemyGardenMerit == true then
+        local curLv = tonumber(g.level) or 0
+        local nextLv = (gCfg.Levels or {})[curLv + 1]
+        if nextLv and (tonumber(g.merit) or 0) >= (tonumber(nextLv.merit) or math.huge) then return true end
+        local extras = gCfg.Extras or {}
+        for _, exId in ipairs({ "Scarecrow", "Well" }) do
+            local ex = extras[exId]
+            if ex and not (type(g.extras) == "table" and g.extras[exId] == true)
+                and curLv >= (tonumber(ex.level) or 1)
+                and (tonumber(g.merit) or 0) >= (tonumber(ex.merit) or math.huge) then
+                return true
+            end
+        end
+    end
+    local unlocked = tonumber(g.unlocked) or 0
+    local plots = type(g.plots) == "table" and g.plots or {}
+    local hasWell = type(g.extras) == "table" and g.extras.Well == true
+    local nowSrv = workspace:GetServerTimeNow()
+    local hasSeed = pickBestPlantableSeed(ac, st) ~= nil
+    local growingCnt = 0
+    for idx = 1, unlocked do
+        local p = plots[idx] or plots[tostring(idx)]
+        local hasCrop = type(p) == "table" and (p.open == false or p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
+        if not hasCrop then
+            if hasSeed then return true end
+        else
+            local rem = tonumber(p.left) or tonumber(p.remaining)
+            local isReady = (p.ready == true)
+                or (rem ~= nil and rem <= 0)
+                or (tonumber(p.readyAt) ~= nil and tonumber(p.readyAt) <= nowSrv)
+            if isReady then return true end
+            if not hasWell and p.watered ~= true then return true end
+            growingCnt += 1
+        end
+    end
+    if growingCnt > 0 and (tonumber(g.dewLeft) or 0) > 0 then
+        return true
+    end
+    return false
+end
+
+local function enterInServerSectBase(stopCond)
+    if isInSectBaseNow() then return true end
+    if isSectBaseServer() or not R.SectRequest then return false end
+    local sectId = lp:GetAttribute("SectId")
+    if not sectId or sectId == "" then return false end
+    local sw = workspace:FindFirstChild("SectWorld")
+    if not sw then return false end
+
+    if lp:GetAttribute("InFallenRift") == true then return false end
+    if isInSmithyNow() then pcall(ensureSmithyState, false) end
+    if isInCaveNow() then pcall(ensureCaveState, false) end
+    if isFlyingNow() then pcall(ensureFlight, false) end
+
+    local function findGateVeil()
+        local tg = sw:FindFirstChild("TokenGate_" .. tostring(lp.UserId))
+        local tv = tg and tg:FindFirstChild("Veil")
+        if tv and tv:IsA("BasePart") then return tv, true end
+        local mg = sw:FindFirstChild("MountainGate_" .. tostring(sectId))
+        local mv = mg and mg:FindFirstChild("Veil")
+        if mv and mv:IsA("BasePart") then return mv, false end
+        return nil, false
+    end
+
+    local veil, isToken = findGateVeil()
+    local nowSrv = workspace:GetServerTimeNow()
+    local tokReady = tonumber(lp:GetAttribute("SectTokenReady")) or 0
+    if not isToken and nowSrv >= tokReady then
+        -- Summon personal Mountain Gate via Sect Token (Slot 4) right in front of us!
+        local _, _, hrp0 = getChar()
+        if hrp0 then
+            local okT, resT = safeInvoke(R.SectRequest, 5.5, "token")
+            if okT and type(resT) == "table" and resT.ok then
+                local w0 = os.clock()
+                while os.clock() - w0 < 2.5 do
+                    veil, isToken = findGateVeil()
+                    if isToken and veil then break end
+                    task.wait(0.1)
+                end
+            end
+        end
+    end
+    if not veil then return false end
+
+    local prevStatus = state.statusText
+    state.statusText = isToken and "Sect Base: Stepping into Sect Token Gate..." or "Sect Base: Flying to Sect Mountain Gate..."
+    local vPos = veil.Position
+    local arrived = travelTo(vPos, function()
+        return not state.running or not state.autoQuest or isInSectBaseNow() or (stopCond and stopCond()) or not veil.Parent
+    end)
+    if isInSectBaseNow() then
+        state.statusText = prevStatus
+        return true
+    end
+    if not arrived or not veil.Parent then
+        state.statusText = prevStatus
+        return false
+    end
+    if isFlyingNow() then pcall(ensureFlight, false) end
+
+    -- Walk across Veil to trigger SectGateChoice, then select "server" (In-Server Sect Base!)
+    local tEnter = os.clock()
+    local lastGoAt = 0
+    while state.running and not isInSectBaseNow() and os.clock() - tEnter < 8.0 do
+        if stopCond and stopCond() then break end
+        touchLoopBeat()
+        local _, hum, hrp = getChar()
+        if hum and hrp and veil.Parent then
+            local dir = veil.CFrame.LookVector
+            local off = ((math.floor((os.clock() - tEnter) * 2) % 2) == 0) and (dir * 2.5) or (-dir * 2.5)
+            hum:MoveTo(veil.Position + off)
+        end
+        local sgc = lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("SectGateChoice")
+        local choiceOpen = sgc and sgc.Enabled == true
+        if (choiceOpen or (os.clock() - tEnter >= 0.45)) and (os.clock() - lastGoAt >= 0.9) then
+            lastGoAt = os.clock()
+            local okG, resG = safeInvoke(R.SectRequest, 5.5, "gateGo", "server")
+            if sgc and sgc.Enabled then pcall(function() sgc.Enabled = false end) end
+            if okG and type(resG) == "table" and resG.ok then
+                local wIn = os.clock()
+                while not isInSectBaseNow() and os.clock() - wIn < 3.0 do
+                    task.wait(0.1)
+                end
+                if isInSectBaseNow() then break end
+            end
+        end
+        task.wait(0.15)
+    end
+
+    state.statusText = prevStatus
+    return isInSectBaseNow()
+end
+
 local function runAlchemyGardenCycle(forceRun)
     if not R.AlchemyRequest then return false end
     if not forceRun and (not state.autoAlchemy or not state.autoAlchemyGarden) then return false end
@@ -18922,75 +19062,87 @@ local function runAlchemyGardenCycle(forceRun)
         end
     end
 
-    -- 2. Harvest -> Plant -> Water across all unlocked plots
-    local unlocked = tonumber(g.unlocked) or 0
-    local plots = type(g.plots) == "table" and g.plots or {}
-    local hasWell = type(g.extras) == "table" and g.extras.Well == true
-    local nowSrv = workspace:GetServerTimeNow()
-    local growingList = {}
+    -- 2. Multi-pass Harvest -> Plant -> Water -> Dew loop (chains instant Dew harvests in one visit!)
+    for _pass = 1, 10 do
+        if not state.running then break end
+        local passAct = 0
+        local unlocked = tonumber(g.unlocked) or 0
+        local plots = type(g.plots) == "table" and g.plots or {}
+        local hasWell = type(g.extras) == "table" and g.extras.Well == true
+        local nowSrv = workspace:GetServerTimeNow()
+        local growingList = {}
 
-    for idx = 1, unlocked do
-        local p = plots[idx] or plots[tostring(idx)]
-        local hasCrop = type(p) == "table" and (p.herb ~= nil or p.seed ~= nil or p.id ~= nil)
-        if hasCrop then
-            local rem = tonumber(p.left) or tonumber(p.remaining)
-            local isReady = (p.ready == true)
-                or (rem ~= nil and rem <= 0)
-                or (tonumber(p.readyAt) ~= nil and tonumber(p.readyAt) <= nowSrv)
-            if isReady then
-                local okH = invokeAlchemy("Harvest", idx)
-                if okH then
-                    harvested += 1
-                    hasCrop = false
-                    task.wait(0.2)
-                    st = getAlchemyStateCached(true, 0) or st
-                    g = st.garden or g
+        for idx = 1, unlocked do
+            local p = plots[idx] or plots[tostring(idx)]
+            local hasCrop = type(p) == "table" and (p.open == false or p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
+            if hasCrop then
+                local rem = tonumber(p.left) or tonumber(p.remaining)
+                local isReady = (p.ready == true)
+                    or (rem ~= nil and rem <= 0)
+                    or (tonumber(p.readyAt) ~= nil and tonumber(p.readyAt) <= nowSrv)
+                if isReady then
+                    local okH = invokeAlchemy("Harvest", idx)
+                    if okH then
+                        harvested += 1
+                        passAct += 1
+                        hasCrop = false
+                        task.wait(0.2)
+                        st = getAlchemyStateCached(true, 0) or st
+                        g = st.garden or g
+                    end
+                end
+            end
+            if not hasCrop then
+                local seedId = pickBestPlantableSeed(ac, st)
+                if seedId then
+                    local okPl = invokeAlchemy("Plant", idx, seedId)
+                    if okPl then
+                        planted += 1
+                        passAct += 1
+                        hasCrop = true
+                        if type(st.seeds) == "table" then
+                            st.seeds[seedId] = math.max(0, (tonumber(st.seeds[seedId]) or 1) - 1)
+                        end
+                        task.wait(0.2)
+                        if not hasWell then
+                            local okW = invokeAlchemy("Water", idx)
+                            if okW then watered += 1; passAct += 1; task.wait(0.15) end
+                        end
+                        local h = ac.HerbById and ac.HerbById[seedId]
+                        table.insert(growingList, { idx = idx, grade = (h and h.grade) or 1 })
+                    end
+                end
+            else
+                if not hasWell and p.watered ~= true then
+                    local okW = invokeAlchemy("Water", idx)
+                    if okW then watered += 1; passAct += 1; task.wait(0.15) end
+                end
+                local hId = p.herb or p.seed or p.crop or p.id
+                local h = hId and ac.HerbById and ac.HerbById[hId]
+                table.insert(growingList, { idx = idx, grade = (h and h.grade) or 1 })
+            end
+        end
+
+        -- 3. Apply free daily Growth Dew to highest-grade growing plots (instant-finishes Grade 1!)
+        local dewLeft = tonumber(g.dewLeft) or 0
+        if dewLeft > 0 and #growingList > 0 then
+            table.sort(growingList, function(a, b) return a.grade > b.grade end)
+            for _, gPlot in ipairs(growingList) do
+                if dewLeft <= 0 then break end
+                local okDew = invokeAlchemy("Dew", gPlot.idx)
+                if okDew then
+                    dewed += 1
+                    passAct += 1
+                    dewLeft -= 1
+                    task.wait(0.22)
                 end
             end
         end
-        if not hasCrop then
-            local seedId = pickBestPlantableSeed(ac, st)
-            if seedId then
-                local okPl = invokeAlchemy("Plant", idx, seedId)
-                if okPl then
-                    planted += 1
-                    hasCrop = true
-                    if type(st.seeds) == "table" then
-                        st.seeds[seedId] = math.max(0, (tonumber(st.seeds[seedId]) or 1) - 1)
-                    end
-                    task.wait(0.2)
-                    if not hasWell then
-                        local okW = invokeAlchemy("Water", idx)
-                        if okW then watered += 1; task.wait(0.15) end
-                    end
-                    local h = ac.HerbById and ac.HerbById[seedId]
-                    table.insert(growingList, { idx = idx, grade = (h and h.grade) or 1 })
-                end
-            end
-        else
-            if not hasWell and p.watered ~= true then
-                local okW = invokeAlchemy("Water", idx)
-                if okW then watered += 1; task.wait(0.15) end
-            end
-            local hId = p.herb or p.seed or p.id
-            local h = hId and ac.HerbById and ac.HerbById[hId]
-            table.insert(growingList, { idx = idx, grade = (h and h.grade) or 1 })
-        end
-    end
 
-    -- 3. Apply free daily Growth Dew to highest-grade growing plot
-    local dewLeft = tonumber(g.dewLeft) or 0
-    if dewLeft > 0 and #growingList > 0 then
-        table.sort(growingList, function(a, b) return a.grade > b.grade end)
-        for _, gPlot in ipairs(growingList) do
-            if dewLeft <= 0 then break end
-            local okDew = invokeAlchemy("Dew", gPlot.idx)
-            if okDew then
-                dewed += 1
-                dewLeft -= 1
-                task.wait(0.2)
-            end
-        end
+        if passAct == 0 then break end
+        st = getAlchemyStateCached(true, 0)
+        g = type(st) == "table" and st.garden or nil
+        if not g or g.atBase ~= true then break end
     end
 
     state._alchemySnapAt = 0
@@ -19005,6 +19157,33 @@ local function runAlchemyGardenCycle(forceRun)
         return true
     end
     return false
+end
+
+local function visitSectBaseForGardenAndCauldron(forceVisit)
+    if isSectBaseServer() then
+        local didG = runAlchemyGardenCycle(forceVisit == true)
+        local didC = runAlchemyCauldronCycle(forceVisit == true)
+        return didG or didC
+    end
+    if not forceVisit and not hasPendingGardenWork(nil, false) then return false end
+    if not forceVisit and os.clock() - (state.lastAlchemyGardenCheck or 0) < 30 then return false end
+    if not isInSectBaseNow() then
+        if not enterInServerSectBase(function() return not state.autoQuest end) then
+            state.lastAlchemyGardenCheck = os.clock()
+            return false
+        end
+    end
+    local didG = runAlchemyGardenCycle(true)
+    local didC = false
+    if state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(true) then
+        didC = runAlchemyCauldronCycle(true)
+    end
+    -- Walk cleanly back out to Main World so wild herb spawns / normal farming resume!
+    local gEx = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.ensureSectBaseExit
+    if gEx and isInSectBaseNow() then
+        pcall(gEx, function() return not state.running or not state.autoQuest end)
+    end
+    return didG or didC
 end
 
 local function pickBestAlchemyPillForStat(statType, minMult)
@@ -19081,7 +19260,15 @@ local function runAlchemyFocusStep()
     if isInSmithyNow() then pcall(ensureSmithyState, false) end
     if isInCaveNow() then pcall(ensureCaveState, false) end
 
-    -- 1. Immediately gather ANY spawned wild herb (within 420 studs)
+    -- 1. If Spirit Field (Garden) in Sect Base has seeds/harvest/dew/merit work, pop open Slot 4 (Sect Token) -> tend Garden -> refine -> return!
+    if state.autoAlchemyGarden and hasPendingGardenWork(nil, false) then
+        if visitSectBaseForGardenAndCauldron(false) then
+            task.wait(0.2)
+            return
+        end
+    end
+
+    -- 2. Immediately gather ANY spawned wild herb (within 420 studs)
     local st0 = getAlchemyStateCached(false, 20)
     local ac = getAlchemyConfig()
     local dailyG = tonumber(st0 and st0.daily and st0.daily.gathers) or 0
@@ -19151,6 +19338,9 @@ local function hasUrgentUpdate1Work()
             local stA = getAlchemyStateCached(false, 45)
             local dG = tonumber(stA and stA.daily and stA.daily.gathers) or 0
             if dG < 150 then return true end
+        end
+        if state.autoAlchemyGarden and os.clock() - (state.lastAlchemyGardenCheck or 0) >= 35 and hasPendingGardenWork(nil, false) then
+            return true
         end
         if state.autoAlchemyRefine and os.clock() - (state.lastAlchemyCheck or 0) >= 35 and hasReadyAlchemyCauldronWork(false) then
             return true
@@ -24567,6 +24757,12 @@ local function startMainLoop()
                     task.wait(1.0)
                 end
             elseif isInSectBaseNow() then
+                if state.autoAlchemy and state.autoAlchemyGarden and hasPendingGardenWork(nil, true) then
+                    pcall(runAlchemyGardenCycle, true)
+                end
+                if state.autoAlchemy and state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(true) then
+                    pcall(runAlchemyCauldronCycle, true)
+                end
                 pcall(ensureSectBaseExit, function() return not state.running or not state.autoQuest end)
                 task.wait(0.3)
             elseif state.alchemyOnlyMode then
@@ -24792,6 +24988,9 @@ local function startMainLoop()
                 if not state.bossRecovery and not isInTrialOrBreakthrough() then
                     pcall(checkMerchantForManuals, false)
                     if state.autoAlchemy and not urgentBoss and not urgentSuperBoss then
+                        if state.autoAlchemyGarden and hasPendingGardenWork(nil, false) then
+                            pcall(visitSectBaseForGardenAndCauldron, false)
+                        end
                         if state.autoAlchemyGather then
                             pcall(gatherNearbyAlchemyHerbs, false, false)
                         end
