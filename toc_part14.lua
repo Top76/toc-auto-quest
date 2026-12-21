@@ -299,14 +299,26 @@ addU1Toggle("Auto Soul Cultivation (Stage 1->6)","autoSoulCultivation",function(
 if state.soulOnlyFocusMode then
 state.autoSoulCultivation=true
 state.miningOnlyMode=false
+state.alchemyOnlyMode=false
 end
 state.lastSoulCultCheck=0
 saveUserSettings();buildUpdate1Tab(false)end)local moOn=state.miningOnlyMode==true local bMineOnly=mkBtn(pg,nxt(),moOn and "Mining + Shop Mode: ON (Ore & Shops Only)"or "Mining + Shop Mode: OFF (Normal All-In-One)",22,moOn and Color3.fromRGB(178,122,42)or Color3.fromRGB(58,56,70),nil,10)bMineOnly.Activated:Connect(function()state.miningOnlyMode=not moOn
 if state.miningOnlyMode then
 state.soulOnlyFocusMode=false
+state.alchemyOnlyMode=false
 state.autoMining=true
 end
 state.lastMiningCheck=0
+saveUserSettings();buildUpdate1Tab(false)end)local aoOn=state.alchemyOnlyMode==true local bAlchOnly=mkBtn(pg,nxt(),aoOn and "Alchemy Focus Mode: ON (Grind Max Lv.14)"or "Alchemy Focus Mode: OFF (Normal All-In-One)",22,aoOn and Color3.fromRGB(46,152,118)or Color3.fromRGB(58,56,70),nil,10)bAlchOnly.Activated:Connect(function()state.alchemyOnlyMode=not aoOn
+if state.alchemyOnlyMode then
+state.soulOnlyFocusMode=false
+state.miningOnlyMode=false
+state.autoAlchemy=true
+state.autoAlchemyGather=true
+state.autoAlchemyRefine=true
+end
+state.lastAlchemyCheck=0
+state.lastAlchemyGatherCheck=0
 saveUserSettings();buildUpdate1Tab(false)end)end
 addU1Toggle("Soul Noclip + Short Snap (<=60m)","soulNoclipSnap")addU1Toggle("All-In-One Soul Dual-Task (Train + Farm)","soulDualTask")addU1Toggle("Dual-Task Farm Lowest Path","soulDualTaskPath")addU1Toggle("Auto VoidTear Portal Travel (24 Spots)","autoVoidTear")addU1Toggle("Auto Equip Best Relics (Qi/Phys/Luck)","autoRelics",function()state._lastRelicSwapAt=0 end)addU1Toggle("Auto Evolve Bloodlines (4/9 -> 9/9)","autoEvolveBloodlines")
  local rPre=mkRow(pg,nxt(),24)for idxP,pName in ipairs({"Balanced","Cultivation","Combat"})do local sel=(state.forgeRunePreset or "Balanced")==pName local pb=mkBtn(rPre,idxP,(sel and "▶ "or "")..pName,24,sel and Color3.fromRGB(52,120,150)or Color3.fromRGB(52,52,64),nil,10)pb.Size=UDim2.new(0.333,-3,1,0)pb.Activated:Connect(function()state.forgeRunePreset=pName
