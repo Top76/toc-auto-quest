@@ -312,7 +312,9 @@ state._exitingSectBase=true local okExit=false
 pcall(function()if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
 pcall(safeInvoke,R.SoulRequest,4.5,"Return")local wtR=os.clock()while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-wtR<2.2 do
 task.wait(0.1)end
-end local exitPos=findSectBaseExitVeilPos()local centerPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z-46)local throughPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z+5)local backPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z-4)local prevStatus=state.statusText
+end local gBr=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.walkSectBaseBridgeRoute
+if gBr then
+pcall(gBr,false,stopCond)end local exitPos=findSectBaseExitVeilPos()local centerPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z-46)local throughPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z+5)local backPos=Vector3.new(exitPos.X,exitPos.Y-2,exitPos.Z-4)local prevStatus=state.statusText
 state.statusText="SectBase: Walking out via Mountain Gate..."local t0=os.clock()local lastP,stillAt=nil,t0 local osc=0 local sideSign=1 local detourPt,detourUntil=nil,0 local rp=RaycastParams.new()rp.FilterType=Enum.RaycastFilterType.Exclude
 rp.IgnoreWater=true
 while state.running and isInSectBaseNow()and os.clock()-t0<35 do
@@ -923,5 +925,5 @@ return bestPt
 end
 E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagClear,E.diagEnsureState,E.diagFlush,E.diagGetPaths,E.diagLog=SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,closeShrinePanel,diagClear,diagEnsureState,diagFlush,diagGetPaths,diagLog
 E.diagLoopPercentiles,E.diagRecordMainLoopMs,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit=diagLoopPercentiles,diagRecordMainLoopMs,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit
-E.findEscapePoint,E.getPromptPos,E.getReplayCount,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady,E.isInsideSectGateVeil=findEscapePoint,getPromptPos,getReplayCount,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady,isInsideSectGateVeil
-E.maybeAutoCaveFlightFloatingSword,E.syncReplayDay,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=maybeAutoCaveFlightFloatingSword,syncReplayDay,trySmartRespawnReturn,tryVoidTearFastTravel
+E.findEscapePoint,E.findSectBaseExitVeilPos,E.getPromptPos,E.getReplayCount,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady=findEscapePoint,findSectBaseExitVeilPos,getPromptPos,getReplayCount,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady
+E.isInsideSectGateVeil,E.maybeAutoCaveFlightFloatingSword,E.syncReplayDay,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=isInsideSectGateVeil,maybeAutoCaveFlightFloatingSword,syncReplayDay,trySmartRespawnReturn,tryVoidTearFastTravel
