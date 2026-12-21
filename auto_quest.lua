@@ -106,6 +106,7 @@ local R = {
     VoidTear = Remotes:FindFirstChild("VoidTear"),
     RelicRequest = Remotes:FindFirstChild("RelicRequest"),
     RedeemCode = Remotes:FindFirstChild("RedeemCode"),
+    ReportActivity = Remotes:FindFirstChild("ReportActivity"),
     AlchemyRequest = ReplicatedStorage:FindFirstChild("Alchemy") and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyRequest") or nil,
     AlchemyEvent = ReplicatedStorage:FindFirstChild("Alchemy") and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyEvent") or nil,
 }
@@ -669,8 +670,13 @@ end
 bindInstantSpawnWatchers()
 
 local function sendAntiAfkPulse()
-    state.lastAntiAfkPulseAt = os.clock()
+    local nowP = os.clock()
+    state.lastAntiAfkPulseAt = nowP
     state.antiAfkPulseCount = (state.antiAfkPulseCount or 0) + 1
+    if R.ReportActivity then
+        state.lastActivityReportAt = nowP
+        pcall(function() R.ReportActivity:FireServer(true) end)
+    end
     pcall(function()
         VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F15, false, game)
         task.wait(0.03)
@@ -715,7 +721,18 @@ local function toVec3(v)
 end
 
 local function touchLoopBeat()
-    state.lastLoopBeat = os.clock()
+    local nowB = os.clock()
+    state.lastLoopBeat = nowB
+    if state.running and nowB - (state.lastActivityReportAt or 0) >= 25 then
+        state.lastActivityReportAt = nowB
+        if R.ReportActivity then
+            pcall(function() R.ReportActivity:FireServer(true) end)
+        end
+        if nowB - (state.lastAntiAfkPulseAt or 0) >= 75 then
+            state.lastAntiAfkPulseAt = nowB
+            task.spawn(sendAntiAfkPulse)
+        end
+    end
 end
 
 local function safeRequestStreamAround(pos, timeout)
@@ -8613,6 +8630,23 @@ local function autoCombineMapFragments()
         end
         task.wait(0.15)
     end
+    if type(ms.scriptures) == "table" then
+        for _, sc in ipairs(ms.scriptures) do
+            if type(sc) == "table" and sc.id and sc.maxed ~= true then
+                local scNeed = tonumber(sc.need) or 999
+                local scCnt = tonumber(sc.count) or 0
+                if scCnt >= scNeed then
+                    local okSc, scRes = safeInvoke(miscR, 5.5, "craft", sc.id)
+                    if okSc and type(scRes) == "table" and scRes.ok then
+                        state.statusText = "Crafted Mythic Scripture: " .. tostring(sc.manualName or sc.id)
+                        local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+                        if gD then pcall(gD, "PROG", "SCRIPTURE_CRAFT", { id = tostring(sc.id), ok = true }) end
+                    end
+                    task.wait(0.2)
+                end
+            end
+        end
+    end
     local gEnv = getgenv and getgenv().__TocEnv
     local allowBuried = (not gEnv or not gEnv.isChestAllowed or gEnv.isChestAllowed("Buried", false))
     if state.autoChests and allowBuried and not isInCaveNow() and (tonumber(ms.maps) or 0) > 0 and ms.hunting ~= true then
@@ -13785,6 +13819,7 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
     local lockUntil = state._meleeLockUntil or 0
     -- Fire Awakened FloatingSword (Ten Thousand Sword Manifestation) laser-aimed volleys in ALL combat whenever active!
     fireSwordManifestVolley(now, mHrp, st)
+    local tgtModel = (mHrp and mHrp.Parent and mHrp.Parent:IsA("Model")) and mHrp.Parent or nil
     if now >= lockUntil then
         if bossBlocking and now - lastLch >= 5.10 then
             st.lastLauncher = now; state._meleeLastLauncher = now
@@ -13799,14 +13834,7 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
             state._meleeLockUntil = now + mCfg.hRec
             state._actionBusyUntil = math.max(state._actionBusyUntil or 0, now + mCfg.hRec)
             state.swingId += 1
-            R.BasicCombatAttack:FireServer("Heavy", state.swingId)
-        elseif weaveHeavy and not bossBlocking and not isFlyingNow() and now - lastLch >= 5.10 and now - lastAtk >= mCfg.m1Cd then
-            st.lastLauncher = now; state._meleeLastLauncher = now
-            st.lastAttack = now; state._meleeLastAttack = now
-            state._meleeLockUntil = now + mCfg.lRec
-            state._actionBusyUntil = math.max(state._actionBusyUntil or 0, now + mCfg.lRec)
-            state.swingId += 1
-            R.BasicCombatAttack:FireServer("Launcher", state.swingId)
+            R.BasicCombatAttack:FireServer("Heavy", state.swingId, nil, tgtModel)
         elseif bossFight and st.wantHeavy and not bossBlocking and now - lastHvy >= 3.60 and now - lastAtk >= mCfg.m1Cd then
             st.wantHeavy = false
             st.lastHeavy = now; state._meleeLastHeavy = now
@@ -13814,12 +13842,13 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
             state._meleeLockUntil = now + mCfg.hRec
             state._actionBusyUntil = math.max(state._actionBusyUntil or 0, now + mCfg.hRec)
             state.swingId += 1
-            R.BasicCombatAttack:FireServer("Heavy", state.swingId)
+            R.BasicCombatAttack:FireServer("Heavy", state.swingId, nil, tgtModel)
         elseif now - lastAtk >= (swordUnarmed and 1.35 or mCfg.m1Cd) then
             st.lastAttack = now; state._meleeLastAttack = now
             state.comboIdx = (state.comboIdx % 4) + 1
             state.swingId += 1
-            R.BasicCombatAttack:FireServer(state.comboIdx, state.swingId)
+            local finPose = (state.comboIdx == 4) and "Down" or nil
+            R.BasicCombatAttack:FireServer(state.comboIdx, state.swingId, finPose, tgtModel)
             if bossFight and state.comboIdx == 4 then
                 st.wantHeavy = true
             end
@@ -20083,12 +20112,15 @@ local GHOST_MARKET_DEMONIC_ESSENTIALS = {
     KarmicDebtTalisman = 102,    -- +100 Secret Pity (S-Tier)
     BloodSeaScripture = 98,      -- +500% Qi/Body, +90% DMG (Demonic Rep<0)
     HeavenSeveringIncense = 88,  -- Reset Heaven's Blessing (A-Tier)
+    HeavenDefyingPill = 84,      -- Guarantees next breakthrough trial can't fail (-15 rep)
     FateStealingDice = 82,       -- Fate reroll utility
+    HeavenDeceivingCharm = 80,   -- Ends tribulation CD +20% success (-15 rep)
     StolenRootEssence = 78,      -- Root Essence
 }
 local GHOST_MARKET_HARD_BLOCKED = {
-    -- Trap item (-20% Qi Deviation debuff for 30m) + Jade items/cosmetics
+    -- Trap items (Qi Deviation / HP drain) + Jade items/cosmetics
     BloodBurningPill = true,
+    SoulDevouringPill = true,
     BloodTemperingStone = true,
     ReplicaOfTheNight = true,
     InkReplicaOfTheNight = true,
@@ -20304,6 +20336,9 @@ local function runGhostMarketBuyer(allowWhenPaused)
                         prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or GHOST_MARKET_DEMONIC_ESSENTIALS[o.id] or nil
                     else
                         prio = GHOST_MARKET_SAFE_ESSENTIALS[o.id] or nil
+                    end
+                    if (o.id == "HeavenDefyingPill" or o.id == "HeavenDeceivingCharm") and isAtPeakRealms and isAtPeakRealms() then
+                        prio = nil
                     end
                     if isSpiritStones and prio then
                         table.insert(offers, { o = o, prio = prio })
