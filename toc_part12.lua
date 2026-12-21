@@ -1,8 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local ALCHEMY_WILD_MEADOW_POS,R,UPDATE2_CODES,VILLAGE_CAULDRON_POS,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,findSectBaseExitVeilPos,getChar=E.ALCHEMY_WILD_MEADOW_POS,E.R,E.UPDATE2_CODES,E.VILLAGE_CAULDRON_POS,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.findSectBaseExitVeilPos,E.getChar
-local isActivelyTraining,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,lp,pickClearApproachPos,rescueIfUnderground=E.isActivelyTraining,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.lp,E.pickClearApproachPos,E.rescueIfUnderground
-local safeInvoke,state,touchLoopBeat,travelTo=E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo
+local isActivelyTraining,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,leaveStation,lp,pickClearApproachPos=E.isActivelyTraining,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.leaveStation,E.lp,E.pickClearApproachPos
+local rescueIfUnderground,safeInvoke,state,touchLoopBeat,travelTo,unstickAnchor=E.rescueIfUnderground,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.unstickAnchor
 local function redeemKnownCodes(force)if not R.RedeemCode then return 0 end
 if not force and not state.autoRedeemCodes then return 0 end
 state._codesRedeemed=type(state._codesRedeemed)=="table"and state._codesRedeemed or{}local redeemed=0
@@ -380,7 +380,10 @@ if isSectBaseServer()or not R.SectRequest then return false end local sectId=lp:
 if lp:GetAttribute("InFallenRift")==true then return false end
 if isInSmithyNow()then pcall(ensureSmithyState,false)end
 if isInCaveNow()then pcall(ensureCaveState,false)end
-if isFlyingNow()then pcall(ensureFlight,false)end local function findGateVeil()local tg=sw:FindFirstChild("TokenGate_"..tostring(lp.UserId))local tv=tg and tg:FindFirstChild("Veil")if tv and tv:IsA("BasePart")then return tv,true end local mg=sw:FindFirstChild("MountainGate_"..tostring(sectId))
+if isFlyingNow()then pcall(ensureFlight,false)end
+pcall(leaveStation)do local _,humPre,hrpPre=getChar()if humPre then pcall(function()humPre:UnequipTools()end)end
+if hrpPre and hrpPre.Anchored then pcall(unstickAnchor,humPre,hrpPre)end
+end local function findGateVeil()local tg=sw:FindFirstChild("TokenGate_"..tostring(lp.UserId))local tv=tg and tg:FindFirstChild("Veil")if tv and tv:IsA("BasePart")then return tv,true end local mg=sw:FindFirstChild("MountainGate_"..tostring(sectId))
  local mv=mg and mg:FindFirstChild("Veil")if mv and mv:IsA("BasePart")then return mv,false end
 return nil,false
 end local veil,isToken=findGateVeil()local nowSrv=workspace:GetServerTimeNow()local tokReady=tonumber(lp:GetAttribute("SectTokenReady"))or 0

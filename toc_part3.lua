@@ -3,6 +3,7 @@ local HttpService,Players,ProximityPromptService,ReplicatedStorage,RunService=ga
 local R,Remotes,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos,isFallenRiftPos=E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos,E.isFallenRiftPos
 local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos
 local lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
+local unstickAnchor=E.unstickAnchor
 local function maybeAutoCaveFlightFloatingSword()if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword==false then return end
 if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough()then return end local now=os.clock()if state.rushMountUntil~=nil then return end
 if lp:GetAttribute("CurrentTrainingStation")~=nil then return end
@@ -321,7 +322,8 @@ while state.running and isInSectBaseNow()and os.clock()-t0<35 do
 if stopCond and stopCond()then break end
 touchLoopBeat()local ch,hum,hrp=getChar()if not ch or not hum or not hrp or hum.Health<=0 then
 task.wait(0.25)continue
-end local nowS=os.clock()local cur=hrp.Position
+end
+if hrp.Anchored then pcall(unstickAnchor,hum,hrp)end local nowS=os.clock()local cur=hrp.Position
 if not lastP or(cur-lastP).Magnitude>=2.2 then
 lastP=cur
 stillAt=nowS
