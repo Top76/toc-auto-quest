@@ -19710,6 +19710,17 @@ local function runAlchemyFocusStep()
     task.wait(0.6)
 end
 
+local function isAlchemyDailyCappedIdle()
+    local stA = getAlchemyStateCached(false, 25)
+    local ac = getAlchemyConfig()
+    local dailyG = tonumber(stA and stA.daily and stA.daily.gathers) or 0
+    local hardCap = tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap) or 300
+    if dailyG < hardCap then return false end
+    if state.autoAlchemyGarden and hasPendingGardenWork(nil, false) then return false end
+    if hasReadyAlchemyCauldronWork(true) then return false end
+    return true
+end
+
 -- Update 2 Client Loading Fix:
 -- ReplicatedStorage.Modules.WorldReady.wait() calls LocalPlayer:RequestStreamAroundAsync(pos, 5)
 -- from a client LocalScript, which yields forever on Roblox client so `v4` stays false for the
@@ -19841,6 +19852,9 @@ local function hasUrgentUpdate1Work()
     if state.autoWinterFortune and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then return true end
     local snwFn = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
     if state.autoSoulCultivation and snwFn and snwFn() then return true end
+    if state.alchemyOnlyMode and lp:GetAttribute("InFallenRift") ~= true and not isAlchemyDailyCappedIdle() then
+        return true
+    end
     if state.autoAlchemy and not state.miningOnlyMode and lp:GetAttribute("InFallenRift") ~= true then
         if state.autoAlchemyGather and findNearestAlchemyHerb(185) ~= nil then
             local stA = getAlchemyStateCached(false, 45)
@@ -25301,7 +25315,7 @@ local function startMainLoop()
                 end
                 pcall(ensureSectBaseExit, function() return not state.running or not state.autoQuest end)
                 task.wait(0.3)
-            elseif state.alchemyOnlyMode then
+            elseif state.alchemyOnlyMode and not isAlchemyDailyCappedIdle() then
                 local okAf, errAf = pcall(runAlchemyFocusStep)
                 if not okAf then
                     state.statusText = "Alchemy Focus Err: " .. tostring(errAf):sub(1, 55)
