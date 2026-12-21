@@ -298,12 +298,16 @@ local BOSS_DROP_DEFS={{mob="HeartDemon",name="Heart Demon",tier="SuperBoss",cave
 {mob="GiftedSwordDisciple",name="Gifted Sword Disciple",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(1001,108,108),titles={"SwordHeart"},blood={"Celestial"}},{mob="BloodMistPython",name="Blood Mist Python",tier="MiniBoss",cave=true,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-23355,556,490),blood={"BloodMistPython"}},
 {mob="SpiritWolf",name="Corrupted Sword Wolf",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-1006,66,275),titles={"LoneWolf"},blood={"SpiritWolf","NineTailedFox"}},{mob="RogueSectLeader",name="Rogue Sect Leader",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(-214,103,-334),onlyMissing=true,blood={"HeartDemon"}},
 {mob="BanditBossZheng",name="Bandit Boss, Zheng",tier="MiniBoss",cave=false,defaultOn=false,minHpRatio=0.25,cd=45,fallbackPos=Vector3.new(14,115,-203),onlyMissing=true,titles={"BanditKing"},blood={"SpiritWolf"}},}
-local function isBossSelected(def)if state._alchemyBossForce=="Great"then
-return def.mob=="AzureDragon"or def.mob=="YanluoKing"or def.mob=="Xuemang"or def.mob=="SwordPatriarch"or def.mob=="SwordMasterBao"elseif state._alchemyBossForce=="Any"then
-return def.tier=="SuperBoss"or def.tier=="Boss"or def.tier=="MiniBoss"end
-if type(state.bossFilter)~="table"then return def.defaultOn==true end local v=state.bossFilter[def.mob]if v==nil then return def.defaultOn==true end
-return v==true
+local function isBossSelected(def)local bf=state.bossFilter
+if type(bf)=="table"then
+for _,d in ipairs(BOSS_DROP_DEFS)do
+if bf[d.mob]==true then return bf[def.mob]==true end
 end
+if not state._alchemyBossForce then return false end
+elseif not state._alchemyBossForce then
+return def.defaultOn==true
+end
+return def.mob=="AzureDragon"or def.mob=="YanluoKing"or def.mob=="Xuemang"or def.mob=="SwordPatriarch"or def.mob=="SwordMasterBao"end
 local function getDropNeedSnapshot()local now,prev=os.clock(),state.dropNeedSnap
 if prev and(now-prev.at<12)then return prev end local ts0=state.cachedTitleState
  local snap={at=now,titles=(ts0 and ts0.owned)or(prev and prev.titles)or{},skills=prev and prev.skills or{},bloodOwned=prev and prev.bloodOwned or{},bloodEss=prev and prev.bloodEss or{},activeBlood=prev and prev.activeBlood,cap=prev and prev.cap or 30,}local getT=R.GetTitleState or Remotes:FindFirstChild("GetTitleState")if getT then local okT,ts=safeInvoke(getT,5.5)if okT and type(ts)=="table"and type(ts.owned)=="table"then

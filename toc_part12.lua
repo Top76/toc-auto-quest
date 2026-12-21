@@ -616,7 +616,7 @@ if runAlchemyCauldronCycle(true)then
 task.wait(0.2)return
 end
 end local wantBoss,hiOnly,bossReason=needsAlchemyBossHunt(st0,ac)if wantBoss and gE and gE.huntOpBossDrops and os.clock()-(state.lastAlchemyBossCheck or 0)>=25 then
-state.lastAlchemyBossCheck=os.clock()state.statusText="Alchemy Focus: Hunting "..tostring(bossReason or "Bosses").."..."state._alchemyBossForce=hiOnly and "Great"or "Any"local okH,killed=pcall(gE.huntOpBossDrops,true,hiOnly)state._alchemyBossForce=nil
+state.lastAlchemyBossCheck=os.clock()state.statusText="Alchemy Focus: Hunting "..tostring(bossReason or "Bosses").."..."state._alchemyBossForce="Great"local okH,killed=pcall(gE.huntOpBossDrops,true,false)state._alchemyBossForce=nil
 if okH and killed==true then
 state._alchemySnapAt=0
 task.wait(0.25)return
