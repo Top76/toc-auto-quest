@@ -51,6 +51,9 @@ DYNAMIC_EXPORTS = {
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
     "diagRecordSkillCast", "diagRecordSkillReject", "diagRecordRouteLeg",
     "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial", "findMySoulBodyPos", "trySoulShortSnap",
+    "redeemKnownCodes", "getAlchemyConfig", "invokeAlchemy", "getAlchemyStateCached", "findNearestAlchemyHerb",
+    "gatherNearbyAlchemyHerbs", "solveAlchemyFirePresses", "playAlchemyRefineSession", "hasReadyAlchemyCauldronWork",
+    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "isSectBaseServer",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",
