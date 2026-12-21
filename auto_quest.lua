@@ -23422,10 +23422,19 @@ local function createGui()
         end)
 
         mkLbl(pg, nxt(), "Select Bosses (Click to Toggle):", 20, nil, Color3.fromRGB(245, 214, 145), true)
+        if state._alchemyBossForce then
+            mkLbl(pg, nxt(), "Note: Alchemy Auto-Boss Hunt (" .. tostring(state._alchemyBossForce) .. ") active — your selections below are saved.", 18, nil, Color3.fromRGB(145, 225, 200), false)
+        end
+        local function isUserBossChecked(def)
+            if type(state.bossFilter) ~= "table" then return def.defaultOn == true end
+            local v = state.bossFilter[def.mob]
+            if v == nil then return def.defaultOn == true end
+            return v == true
+        end
         local okRadar, radar = pcall(scanLiveBosses)
         radar = (okRadar and type(radar) == "table") and radar or {}
         for _, def in ipairs(BOSS_DROP_DEFS) do
-            local on = isBossSelected(def)
+            local on = isUserBossChecked(def)
             local info = radar[def.mob] or {}
             local tag = (def.tier == "SuperBoss" and "[SB]" or (def.tier == "MiniBoss" and "[Mini]" or "[B]"))
                 .. (def.cave and "[Cave]" or "")
@@ -23465,7 +23474,7 @@ local function createGui()
             local bb = mkBtn(pg, nxt(), txt, 24, bg, fg, 10)
             bb.TextXAlignment = Enum.TextXAlignment.Left
             bb.Activated:Connect(function()
-                local nxtOn = not isBossSelected(def)
+                local nxtOn = not isUserBossChecked(def)
                 state.bossFilter[def.mob] = nxtOn
                 state.bossHuntCooldowns[def.mob] = nil
                 for _, v in ipairs(def.variants or {}) do state.bossHuntCooldowns[v] = nil end
@@ -25273,6 +25282,7 @@ local function startMainLoop()
                 state.statusText = "Waiting for TravelScreen..."
                 task.wait(0.2)
             elseif not state.autoQuest then
+                state._alchemyBossForce = nil
                 state.statusText = "Paused"
                 task.wait(0.4)
             elseif isSectBaseServer() then
