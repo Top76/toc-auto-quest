@@ -223,7 +223,7 @@ state._portalDangerBypass=nil local _,_,hrpF=getChar()local okF=hrpF~=nil and no
 end
 end
 ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()
- local startedInYS=(hrpChk~=nil and isYellowSpringsPos(hrpChk.Position))if not startedInYS and isInCaveNow()==wantInCave and ProximityPromptService.Enabled then
+ local startedInYS=(hrpChk~=nil and isYellowSpringsPos(hrpChk.Position))if not startedInYS and isInCaveNow()==wantInCave and ProximityPromptService.Enabled and not isTravelScreenLoading()then
 return true
 end local cT0=os.clock()if not wantInCave and startedInYS then local surfGoal=SHRINE_FALLBACK_POS.SectIsle
 if tryShrineFastTravel(surfGoal,stopCond)or trySmartRespawnReturn(surfGoal,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)and not isYellowSpringsPos(hOut.Position)then

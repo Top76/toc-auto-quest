@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="107e28b"end
+if getgenv then getgenv().__TocBuildVer="db33ae5"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -231,25 +231,7 @@ return Vector3.new(v.x,v.y,v.z)end
 return nil
 end
 local function touchLoopBeat()state.lastLoopBeat=os.clock()end
-local function safeRequestStreamAround(pos,timeout)if not pos then return false end local lim=tonumber(timeout)or 0
-if lim<=0 then
-task.spawn(function()pcall(function()lp:RequestStreamAroundAsync(pos)end)end)return false
-end
-if not state.running then return false end local co=coroutine.running()
- local done,yielded,resumed,timedOut=false,false,false,false local timeoutThread=nil local function wake()if yielded and not resumed then
-resumed=true
-if coroutine.status(co)=="suspended"then
-task.spawn(co)end
-end
-end
-task.spawn(function()pcall(function()lp:RequestStreamAroundAsync(pos)end)done=true
-if timeoutThread and not timedOut then pcall(task.cancel,timeoutThread)end
-wake()end)if not done then
-timeoutThread=task.delay(lim,function()timedOut=true
-wake()end)yielded=true
-coroutine.yield()if timeoutThread and not timedOut then pcall(task.cancel,timeoutThread)end
-end
-return done
+local function safeRequestStreamAround(pos,timeout)return false
 end
 local function safeInvoke(remote,timeout,...)if not remote then return false,"missing"end
 if not state.running then return false,"stopped"end local args=table.pack(...)
