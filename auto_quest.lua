@@ -18477,7 +18477,8 @@ local function playAlchemyRefineSession(ac, sess, stopCond)
     local winClose, winPerf = ac.window(effGrade)
     local closeTime = tonumber(sess.close) or tonumber(winClose) or 0.95
     local perfHalf = tonumber(sess.perfect) or tonumber(winPerf) or 0.05
-    local between = tonumber(sess.between) or (ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between) or 0.55
+    local baseBetween = tonumber(sess.between) or (ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between) or 0.55
+    local nextDelay = tonumber(sess.ringIn) or tonumber(sess.lead) or (ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Lead) or 1.2
     local sessionId = sess.session
     local curIndex = tonumber(sess.index) or 1
     local pendingFire = type(sess.fire) == "table" and sess.fire or nil
@@ -18523,17 +18524,17 @@ local function playAlchemyRefineSession(ac, sess, stopCond)
             end
             pendingFire = nil
             if fData.index then curIndex = tonumber(fData.index) or curIndex end
-            if fData.between then between = tonumber(fData.between) or between end
+            nextDelay = tonumber(fData.between) or 1.6
             if fData.done then
                 result = fData.result or fData
                 okSession = true
                 break
             end
         else
-            local jitter = (math.random() * 2 - 1) * math.min(0.006, perfHalf * 0.15)
+            local jitter = (math.random() * 2 - 1) * math.min(0.004, perfHalf * 0.1)
             local sendTime = math.max(0.05, closeTime + jitter)
             state.statusText = string.format("Alchemy: Refining %s (Pulse %d)...", tostring(sess.recipe), curIndex)
-            if not highPrecWait(between + sendTime) then
+            if not highPrecWait(nextDelay + sendTime) then
                 errMsg = "PulseAborted"
                 break
             end
@@ -18543,7 +18544,7 @@ local function playAlchemyRefineSession(ac, sess, stopCond)
                 break
             end
             if pData.index then curIndex = tonumber(pData.index) or (curIndex + 1) end
-            if pData.between then between = tonumber(pData.between) or between end
+            nextDelay = tonumber(pData.between) or baseBetween
             if pData.done then
                 result = pData.result or pData
                 okSession = true
@@ -18927,17 +18928,19 @@ local function hasPendingGardenWork(st, forceCheck)
     local growingCnt = 0
     for idx = 1, unlocked do
         local p = plots[idx] or plots[tostring(idx)]
-        local hasCrop = type(p) == "table" and (p.open == false or p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
-        if not hasCrop then
-            if hasSeed then return true end
-        else
-            local rem = tonumber(p.left) or tonumber(p.remaining)
-            local isReady = (p.ready == true)
-                or (rem ~= nil and rem <= 0)
-                or (tonumber(p.readyAt) ~= nil and tonumber(p.readyAt) <= nowSrv)
-            if isReady then return true end
-            if not hasWell and p.watered ~= true then return true end
-            growingCnt += 1
+        if type(p) ~= "table" or p.open ~= false then
+            local hasCrop = type(p) == "table" and (p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
+            if not hasCrop then
+                if hasSeed then return true end
+            else
+                local rem = tonumber(p.left) or tonumber(p.remaining)
+                local isReady = (p.ready == true)
+                    or (rem ~= nil and rem <= 0)
+                    or (tonumber(p.readyAt) ~= nil and tonumber(p.readyAt) <= nowSrv)
+                if isReady then return true end
+                if not hasWell and p.watered ~= true then return true end
+                growingCnt += 1
+            end
         end
     end
     if state.autoAlchemyGardenDew == true and growingCnt > 0 and (tonumber(g.dewLeft) or 0) > 0 then
@@ -19184,7 +19187,8 @@ local function runAlchemyGardenCycle(forceRun)
 
         for idx = 1, unlocked do
             local p = plots[idx] or plots[tostring(idx)]
-            local hasCrop = type(p) == "table" and (p.open == false or p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
+            if type(p) == "table" and p.open == false then continue end
+            local hasCrop = type(p) == "table" and (p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
             if hasCrop then
                 local rem = tonumber(p.left) or tonumber(p.remaining)
                 local isReady = (p.ready == true)
@@ -19398,9 +19402,12 @@ local function runAlchemyFocusStep()
         end
     end
 
-    -- 3. Stand at flat wild grass meadow 170 studs from VillageCauldron (outside Safezone -> triggers 45s spawns!)
+    -- 3. Stay anywhere outside Village Safezone & within 290 studs of VillageCauldron (no wasted 16s return walk!)
     local _, hmA, hrpA = getChar()
-    if hrpA and (hrpA.Position - ALCHEMY_WILD_MEADOW_POS).Magnitude > 22 then
+    local curPos = hrpA and hrpA.Position or nil
+    local inVilSafe = curPos ~= nil and curPos.X >= -1218 and curPos.X <= -1052 and curPos.Z >= 510 and curPos.Z <= 685
+    local tooFarFromCauldron = curPos ~= nil and (curPos - VILLAGE_CAULDRON_POS).Magnitude > 290
+    if curPos and (inVilSafe or tooFarFromCauldron) then
         state.statusText = "Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."
         pcall(travelTo, ALCHEMY_WILD_MEADOW_POS, function()
             return not state.running or not state.autoQuest or not state.alchemyOnlyMode
