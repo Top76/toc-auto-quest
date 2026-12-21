@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="757a978"end
+if getgenv then getgenv().__TocBuildVer="7b11eca"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9570,20 +9570,30 @@ return true
 end
 if toHerbIsle and(hrp0.Position.X<r.X-150 and hrp0.Position.Z<r.Z-150)then
 return true
-end local pts=toHerbIsle and{r+Vector3.new(0,3,66),r+Vector3.new(4,3,30),r+Vector3.new(-16,3,12),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-178,3,-178),}or{r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-16,3,12),r+Vector3.new(4,3,30),r+Vector3.new(0,3,66),}
-state.statusText=toHerbIsle and "SectBase: Crossing Bridge to HerbIsle..."or "SectBase: Crossing HerbIsle Bridge to Gate..."if isFlyingNow()then pcall(ensureFlight,false)end local startIdx,bestD=1,math.huge
+end local pts=toHerbIsle and{r+Vector3.new(0,3,66),r+Vector3.new(4,3,30),r+Vector3.new(-16,3,12),r+Vector3.new(-32,3,-32),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-178,3,-178),}or{r+Vector3.new(-164.8,3,-164.8),r+Vector3.new(-135.1,3,-135.1),r+Vector3.new(-103.3,3,-103.3),r+Vector3.new(-56.6,3,-56.6),r+Vector3.new(-32,3,-32),r+Vector3.new(-16,3,12),
+r+Vector3.new(4,3,30),r+Vector3.new(0,3,66),}state.statusText=toHerbIsle and "SectBase: Crossing Bridge to HerbIsle..."or "SectBase: Crossing HerbIsle Bridge to Gate..."if isFlyingNow()then pcall(ensureFlight,false)end local startIdx,bestD=1,math.huge
 for i,p in ipairs(pts)do local d=Vector2.new(hrp0.Position.X-p.X,hrp0.Position.Z-p.Z).Magnitude
 if d<bestD then bestD=d;startIdx=i end
-end
-for i =startIdx,#pts do local wp=pts[i]local tWp=os.clock()local lastP,stillAt=nil,tWp
+end local sideSign=1
+for i =startIdx,#pts do local wp=pts[i]local tWp=os.clock()local lastP,stillAt=nil,tWp local sidestepPt,sidestepUntil=nil,0
 while state.running and isInSectBaseNow()and os.clock()-tWp<12 do
 if stopCond and stopCond()then return false end
-touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp or hum.Health<=0 then task.wait(0.2);continue end local d=Vector2.new(hrp.Position.X-wp.X,hrp.Position.Z-wp.Z).Magnitude
+touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp or hum.Health<=0 then task.wait(0.2);continue end local nowS=os.clock()local d=Vector2.new(hrp.Position.X-wp.X,hrp.Position.Z-wp.Z).Magnitude
 if d<=7.5 then break end
 if not lastP or(hrp.Position-lastP).Magnitude>=1.8 then
-lastP=hrp.Position;stillAt=os.clock()elseif os.clock()-stillAt>=1.0 then
-hum.Jump=true;stillAt=os.clock()end
-hum.WalkSpeed=math.max(hum.WalkSpeed,42)hum:MoveTo(wp)task.wait(0.1)end
+lastP=hrp.Position;stillAt=nowS
+elseif nowS-stillAt>=0.9 then
+sideSign=-sideSign local fwd=Vector3.new(wp.X-hrp.Position.X,0,wp.Z-hrp.Position.Z)fwd=fwd.Magnitude>0.1 and fwd.Unit or Vector3.new(1,0,0)local rt=Vector3.new(-fwd.Z,0,fwd.X)*sideSign
+sidestepPt=hrp.Position+rt*10-fwd*4
+sidestepUntil=nowS+0.65
+hum.Jump=true
+stillAt=nowS
+end
+hum.WalkSpeed=math.max(hum.WalkSpeed,42)if sidestepPt and nowS<sidestepUntil then
+hum:MoveTo(sidestepPt)else
+sidestepPt=nil
+hum:MoveTo(wp)end
+task.wait(0.1)end
 end
 return true
 end
@@ -9703,12 +9713,10 @@ if not isInSectBaseNow()then
 if not enterInServerSectBase(function()return not state.autoQuest end)then
 state.lastAlchemyGardenCheck=os.clock()return false
 end
-end local didG=runAlchemyGardenCycle(true)local didC=false
-if state.autoAlchemyRefine and hasReadyAlchemyCauldronWork(true)then
-didC=runAlchemyCauldronCycle(true)end local gEx=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.ensureSectBaseExit
+end local didG=runAlchemyGardenCycle(true)local gEx=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.ensureSectBaseExit
 if gEx and isInSectBaseNow()then
 pcall(gEx,function()return not state.running or not state.autoQuest end)end
-return didG or didC
+return didG
 end
 local function pickBestAlchemyPillForStat(statType,minMult)if not R.AlchemyRequest or not state.autoAlchemyUsePills then return nil end local ac=getAlchemyConfig()
  local st=getAlchemyStateCached(false,25)if not ac or type(st)~="table"or type(st.pills)~="table"then return nil end local best,bestMult=nil,tonumber(minMult)or 0
