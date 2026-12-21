@@ -18,7 +18,7 @@ markers = [
     "\nlocal function pickClearApproachPos(",
     "\nlocal function maybeAutoCaveFlightFloatingSword(",
     "\nlocal function tryShrineFastTravel(",
-    "\nlocal function finishDialogue(",
+    "\nlocal function triggerPrompt(",
     "\nlocal function hasAffordableManualUpgrade(",
     "\nlocal function isReqUnlocked(",
     "\nlocal trainWithTool, maybeSaveTrainShrine, periodicTrainMaint",

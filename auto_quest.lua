@@ -7323,8 +7323,8 @@ do
     end
 end
 
-local CAVE_GROTTO_EXIT_POS = Vector3.new(-24101, 608, -2)
-local CAVE_ABYSS_EXIT_POS = Vector3.new(-24455.3, 518.1, 50)
+local CAVE_GROTTO_EXIT_POS = Vector3.new(-24088.5, 607.8, -1.6)
+local CAVE_ABYSS_EXIT_POS = Vector3.new(-24455.3, 518.1, 51.5)
 
 local function isDeepAbyssCavePos(p)
     return p ~= nil and isCavePos(p) and ((p.X <= -24040 and p.Z >= 35) or (p.Z >= 640 and p.X <= -23850))
@@ -7458,15 +7458,30 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
         end
         local sa = w1 and w1:FindFirstChild("Cave") and w1.Cave:FindFirstChild("Arches") and w1.Cave.Arches:FindFirstChild("SpringsArch")
         local pr = sa and sa:FindFirstChildWhichIsA("ProximityPrompt", true)
-        local pPos = getPromptPos(pr) or Vector3.new(-24496.9, 518.0, 393.2)
+        local pPos = getPromptPos(pr) or Vector3.new(-24496.3, 518.0, 387.0)
         state.statusText = "Heading to Yellow Springs Arch..."
         state._portalDangerBypass = true
-        local okArch = travelTo(pPos + Vector3.new(0, 1.5, 0), stopCond, true)
+        local function nearSpringsArch()
+            local _, _, hA = getChar()
+            if not hA then return false end
+            local saL = w1 and w1:FindFirstChild("Cave") and w1.Cave:FindFirstChild("Arches") and w1.Cave.Arches:FindFirstChild("SpringsArch")
+            local prL = saL and saL:FindFirstChildWhichIsA("ProximityPrompt", true)
+            local lpPos = getPromptPos(prL) or pPos
+            return (hA.Position - lpPos).Magnitude <= 9.5
+        end
+        local function saStop()
+            return (stopCond and stopCond()) or nearSpringsArch()
+        end
+        local okArch = nearSpringsArch() or travelTo(pPos + Vector3.new(0, 1.5, 0), saStop, true)
+        if not okArch and not (stopCond and stopCond()) and nearSpringsArch() then okArch = true end
         local saTries = 0
         if okArch then
             local function inYSNow()
                 local _, _, rChk = getChar()
                 return rChk ~= nil and isYellowSpringsPos(rChk.Position)
+            end
+            local function inYSOrCrossing()
+                return inYSNow() or isTravelScreenLoading() or not ProximityPromptService.Enabled
             end
             for _tryA = 1, 3 do
                 if inYSNow() or not state.running or not state.autoQuest then break end
@@ -7474,7 +7489,7 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
                 pr = sa and sa:FindFirstChildWhichIsA("ProximityPrompt", true)
                 if not pr then break end
                 saTries = _tryA
-                if triggerPrompt(pr, Vector3.new(0, 1.5, 0), true, inYSNow) then
+                if triggerPrompt(pr, Vector3.new(0, 1.5, 0), true, inYSOrCrossing) then
                     state._portalDangerBypass = nil
                     state.statusText = "Descending to Yellow Springs..."
                     local t0 = os.clock()
@@ -7504,13 +7519,28 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
         local pPos = getPromptPos(pr) or Vector3.new(-25500.0, 525.8, 420.4)
         state.statusText = "Heading to Yellow Springs Exit..."
         state._portalDangerBypass = true
-        -- Approach open front side (+Z) of SpringsGate to avoid clipping z2.Cube pillar; retry prompt every ~3.2s instead of stalling 15s!
-        local okGate = travelTo(pPos + Vector3.new(0, 1.5, 6.5), stopCond, true, true)
+        -- Approach open front side (+Z) of SpringsGate to avoid clipping z2.Cube pillar; stop early once within 9.5m of live prompt!
+        local function nearSpringsGate()
+            local _, _, hG = getChar()
+            if not hG then return false end
+            local sgL = w1 and w1:FindFirstChild("YellowSprings") and w1.YellowSprings:FindFirstChild("SpringsGate")
+            local prL = sgL and sgL:FindFirstChildWhichIsA("ProximityPrompt", true)
+            local lpPos = getPromptPos(prL) or pPos
+            return (hG.Position - lpPos).Magnitude <= 9.5
+        end
+        local function sgStop()
+            return (stopCond and stopCond()) or nearSpringsGate()
+        end
+        local okGate = nearSpringsGate() or travelTo(pPos + Vector3.new(0, 1.5, 6.5), sgStop, true, true)
+        if not okGate and not (stopCond and stopCond()) and nearSpringsGate() then okGate = true end
         local tries = 0
         if okGate then
             local function leftYSNow()
                 local _, _, rChk = getChar()
                 return rChk ~= nil and not isYellowSpringsPos(rChk.Position)
+            end
+            local function leftYSOrCrossing()
+                return leftYSNow() or isTravelScreenLoading() or not ProximityPromptService.Enabled
             end
             for _tryG = 1, 3 do
                 if leftYSNow() or not state.running or not state.autoQuest then break end
@@ -7518,7 +7548,7 @@ local function ensureYellowSpringsState(wantInYS, stopCond)
                 pr = sg and sg:FindFirstChildWhichIsA("ProximityPrompt", true)
                 if not pr then break end
                 tries = _tryG
-                if triggerPrompt(pr, Vector3.new(0, 1.5, 4.5), true, leftYSNow) then
+                if triggerPrompt(pr, Vector3.new(0, 1.5, 4.5), true, leftYSOrCrossing) then
                     state._portalDangerBypass = nil
                     state.statusText = "Returning to Nine Bends Grotto..."
                     local t0 = os.clock()
@@ -7607,7 +7637,19 @@ ensureCaveState = function(wantInCave, stopCond)
             travelTo(enterPos + Vector3.new(0, 2, 22), stopCond, true)
             ensureFlight(false)
         end
-        if not travelTo(enterPos + Vector3.new(0, 1.5, 0), stopCond, true) then
+        local function nearEnterArch()
+            local _, _, hEn = getChar()
+            if not hEn then return false end
+            local prEn = findCaveArchPrompt(false)
+            local ep = getPromptPos(prEn) or enterPos
+            return (hEn.Position - ep).Magnitude <= 9.5
+        end
+        local function enterStopCond()
+            return (stopCond and stopCond()) or nearEnterArch()
+        end
+        local okEn = nearEnterArch() or travelTo(enterPos + Vector3.new(0, 1.5, 0), enterStopCond, true)
+        if not okEn and not (stopCond and stopCond()) and nearEnterArch() then okEn = true end
+        if not okEn then
             logPortalTransit("NineBendsGrotto", "enter", "CaveArch", false, cT0, 0, "travel_fail")
             return false
         end
@@ -7636,7 +7678,11 @@ ensureCaveState = function(wantInCave, stopCond)
         state._portalDangerBypass = true
         local function nearExitArch()
             local _, _, hE = getChar()
-            return hE ~= nil and (hE.Position - exitPos).Magnitude <= 8.5
+            if not hE then return false end
+            local prLive = findCaveArchPrompt(true)
+            local livePos = getPromptPos(prLive)
+            if livePos and (hE.Position - livePos).Magnitude <= 9.5 then return true end
+            return (hE.Position - exitPos).Magnitude <= 9.5
         end
         local function exitStopCond()
             if stopCond and stopCond() then return true end
@@ -7651,12 +7697,15 @@ ensureCaveState = function(wantInCave, stopCond)
                 local _, _, rChk = getChar()
                 return rChk ~= nil and not isCavePos(rChk.Position)
             end
+            local function leftCaveOrCrossing()
+                return leftCaveNow() or isTravelScreenLoading() or not ProximityPromptService.Enabled
+            end
             for _tryC = 1, 2 do
                 if leftCaveNow() or not state.running or not state.autoQuest then break end
                 pr = findCaveArchPrompt(true)
                 if not pr then break end
                 exTries = _tryC
-                if triggerPrompt(pr, Vector3.new(0, 1.5, 0), true, leftCaveNow) then
+                if triggerPrompt(pr, Vector3.new(0, 1.5, 0), true, leftCaveOrCrossing) then
                     state._portalDangerBypass = nil
                     state.statusText = "Leaving Nine Bends Grotto..."
                     local t0 = os.clock()
