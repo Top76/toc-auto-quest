@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="813708e"end
+if getgenv then getgenv().__TocBuildVer="f9e5173"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then

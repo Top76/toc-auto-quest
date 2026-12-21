@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="813708e"end
+if getgenv then getgenv().__TocBuildVer="f9e5173"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -3681,8 +3681,9 @@ return nil
 end
 local ensureCaveState
 local function logPortalTransit(portal,dir,method,ok,t0,retries,reason)diagLog("MOVE","PORTAL_TRANSIT",{portal=portal,dir=dir,method=method,ok=ok==true,sec=math.floor((os.clock()-t0)*100)/100,retries=retries or 0,reason=reason or(ok and "ok"or "timeout"),})end
-local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS and ProximityPromptService.Enabled and not isTravelScreenLoading()then
-return true
+local function ensureYellowSpringsState(wantInYS,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrp0=getChar()if not hrp0 then return false end local curYS=isYellowSpringsPos(hrp0.Position)if curYS==wantInYS then
+ local tW=os.clock()while state.running and os.clock()-tW<15 and(not ProximityPromptService.Enabled or isTravelScreenLoading())do
+touchLoopBeat();task.wait(0.12)end local _,_,hW=getChar()if hW and isYellowSpringsPos(hW.Position)==wantInYS then return true end
 end local pT0=os.clock()local w1=workspace:FindFirstChild("World1")if wantInYS then local ysTarget=SHRINE_FALLBACK_POS.YellowSprings
 if not isInCaveNow()then
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil then local cWaitEnd=os.clock()+4.5
@@ -3704,8 +3705,9 @@ end
 if not isInCaveNow()and ensureCaveState then
 if not ensureCaveState(true,stopCond)then logPortalTransit("YellowSprings","enter","CavePrereq",false,pT0,0,"cave_enter_fail");return false end
 end
-end local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.3,518.0,387.0)state.statusText="Heading to Yellow Springs Arch..."state._portalDangerBypass=true local function nearSpringsArch()local _,_,hA=getChar()if not hA then return false end
- local saL=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")local prL=saL and saL:FindFirstChildWhichIsA("ProximityPrompt",true)local lpPos=getPromptPos(prL)or pPos
+end local _,_,hChkYS=getChar()if hChkYS and isYellowSpringsPos(hChkYS.Position)then return true end local sa=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")
+ local pr=sa and sa:FindFirstChildWhichIsA("ProximityPrompt",true)local pPos=getPromptPos(pr)or Vector3.new(-24496.3,518.0,387.0)state.statusText="Heading to Yellow Springs Arch..."state._portalDangerBypass=true local function nearSpringsArch()local _,_,hA=getChar()if not hA then return false end local saL=w1 and w1:FindFirstChild("Cave")and w1.Cave:FindFirstChild("Arches")and w1.Cave.Arches:FindFirstChild("SpringsArch")
+ local prL=saL and saL:FindFirstChildWhichIsA("ProximityPrompt",true)local lpPos=getPromptPos(prL)or pPos
 return(hA.Position-lpPos).Magnitude<=9.5
 end local function saStop()return(stopCond and stopCond())or nearSpringsArch()end local okArch=nearSpringsArch()or travelTo(pPos+Vector3.new(0,1.5,0),saStop,true)if not okArch and not(stopCond and stopCond())and nearSpringsArch()then okArch=true end local saTries=0
 if okArch then local function inYSNow()local _,_,rChk=getChar()return rChk~=nil and isYellowSpringsPos(rChk.Position)end local function inYSOrCrossing()return inYSNow()or isTravelScreenLoading()or not ProximityPromptService.Enabled
@@ -3751,8 +3753,9 @@ state._portalDangerBypass=nil local _,_,hrpF=getChar()local okF=hrpF~=nil and no
 end
 end
 ensureCaveState=function(wantInCave,stopCond)if lp:GetAttribute("InFallenRift")==true then return false end local _,_,hrpChk=getChar()
- local startedInYS=(hrpChk~=nil and isYellowSpringsPos(hrpChk.Position))if not startedInYS and isInCaveNow()==wantInCave and ProximityPromptService.Enabled and not isTravelScreenLoading()then
-return true
+ local startedInYS=(hrpChk~=nil and isYellowSpringsPos(hrpChk.Position))if not startedInYS and isInCaveNow()==wantInCave then local tW=os.clock()while state.running and os.clock()-tW<15 and(not ProximityPromptService.Enabled or isTravelScreenLoading())do
+touchLoopBeat();task.wait(0.12)end
+if isInCaveNow()==wantInCave then return true end
 end local cT0=os.clock()if not wantInCave and startedInYS then local surfGoal=SHRINE_FALLBACK_POS.SectIsle
 if tryShrineFastTravel(surfGoal,stopCond)or trySmartRespawnReturn(surfGoal,stopCond)then local _,_,hOut=getChar()if hOut and not isCavePos(hOut.Position)and not isYellowSpringsPos(hOut.Position)then
 logPortalTransit("NineBendsGrotto","exit","YSShrineWarp",true,cT0,0,"ok")return true
