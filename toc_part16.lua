@@ -474,6 +474,7 @@ runLoopMaintenance(false)end
 while state.running and state.loopGen==myGen do local loopTick0=os.clock()touchLoopBeat()if state._manualU1Task then
 task.wait(0.3)elseif isTravelScreenLoading()then
 state.statusText="Waiting for TravelScreen..."task.wait(0.2)elseif not state.autoQuest then
+state._alchemyBossForce=nil
 state.statusText="Paused"task.wait(0.4)elseif isSectBaseServer()then local okSb,errSb=pcall(runSectBaseSoloStep)if not okSb then
 state.statusText="SectBase Solo Err: "..tostring(errSb):sub(1,55)task.wait(1.0)end
 elseif isInSectBaseNow()then

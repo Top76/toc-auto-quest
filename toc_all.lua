@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="bfd1280"end
+if getgenv then getgenv().__TocBuildVer="478b805"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -11414,10 +11414,10 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local CoreGui,HttpService,ReplicatedStorage,RunService=game:GetService("CoreGui"),game:GetService("HttpService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_DEFS,R,autoClaimSectFree,checkAndMendGear,checkMerchantForManuals,clearFlightAttrs,diagLog,diagSafeStr=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_DEFS,E.R,E.autoClaimSectFree,E.checkAndMendGear,E.checkMerchantForManuals,E.clearFlightAttrs,E.diagLog,E.diagSafeStr
 local ensureBossFilterDefaults,ensureCaveState,ensureFlight,ensurePillBuff,ensureSmithyState,equipBestGearSet,findMySoulBodyPos,fmtMult,gatherNearbyAlchemyHerbs,getAlchemyStateCached=E.ensureBossFilterDefaults,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.ensureSmithyState,E.equipBestGearSet,E.findMySoulBodyPos,E.fmtMult,E.gatherNearbyAlchemyHerbs,E.getAlchemyStateCached
-local getBiSProgressSummary,getChar,getMobPos,getNextSoulUpgradeBuy,getReplayCount,getUnlockedStations,getUpdate1Snapshot,isActivelyTraining,isBossSelected,isFallenRiftOpenNow=E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getNextSoulUpgradeBuy,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.isActivelyTraining,E.isBossSelected,E.isFallenRiftOpenNow
-local isFlyingNow,isInCaveNow,isInSmithyNow,isSectBaseServer,isSoulDiveSupported,leaveStation,loadUserSettings,lp,needsMoreSoulEssence,redeemKnownCodes=E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isSectBaseServer,E.isSoulDiveSupported,E.leaveStation,E.loadUserSettings,E.lp,E.needsMoreSoulEssence,E.redeemKnownCodes
-local returnSoulToBody,runAlchemyCauldronCycle,runAlchemyGardenCycle,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle=E.returnSoulToBody,E.runAlchemyCauldronCycle,E.runAlchemyGardenCycle,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle
-local safeInvoke,saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo=E.safeInvoke,E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo
+local getBiSProgressSummary,getChar,getMobPos,getNextSoulUpgradeBuy,getReplayCount,getUnlockedStations,getUpdate1Snapshot,isActivelyTraining,isFallenRiftOpenNow,isFlyingNow=E.getBiSProgressSummary,E.getChar,E.getMobPos,E.getNextSoulUpgradeBuy,E.getReplayCount,E.getUnlockedStations,E.getUpdate1Snapshot,E.isActivelyTraining,E.isFallenRiftOpenNow,E.isFlyingNow
+local isInCaveNow,isInSmithyNow,isSectBaseServer,isSoulDiveSupported,leaveStation,loadUserSettings,lp,needsMoreSoulEssence,redeemKnownCodes,returnSoulToBody=E.isInCaveNow,E.isInSmithyNow,E.isSectBaseServer,E.isSoulDiveSupported,E.leaveStation,E.loadUserSettings,E.lp,E.needsMoreSoulEssence,E.redeemKnownCodes,E.returnSoulToBody
+local runAlchemyCauldronCycle,runAlchemyGardenCycle,runAutoMining,runBeastAwakeningTrial,runForgeMatGatherCycle,runForgeUpgradeCycle,runGhostMarketBuyer,runSoulCultivationCycle,runWinterFortuneCycle,safeInvoke=E.runAlchemyCauldronCycle,E.runAlchemyGardenCycle,E.runAutoMining,E.runBeastAwakeningTrial,E.runForgeMatGatherCycle,E.runForgeUpgradeCycle,E.runGhostMarketBuyer,E.runSoulCultivationCycle,E.runWinterFortuneCycle,E.safeInvoke
+local saveUserSettings,scanLiveMapChests,state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo=E.saveUserSettings,E.scanLiveMapChests,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo
 local function createGui()local parentGui=(gethui and gethui())or CoreGui local existing=parentGui:FindFirstChild("TocAutoQuestGui")if existing then existing:Destroy()end local sg=Instance.new("ScreenGui")sg.Name="TocAutoQuestGui"sg.ResetOnSpawn=false
 sg.ZIndexBehavior=Enum.ZIndexBehavior.Sibling local okP=pcall(function()sg.Parent=parentGui end)if not okP or not sg.Parent then
 parentGui=lp:WaitForChild("PlayerGui")local ex2=parentGui:FindFirstChild("TocAutoQuestGui")if ex2 then ex2:Destroy()end
@@ -11630,7 +11630,10 @@ state.bossHuntCooldowns={};state._bossSpawnDirty=true
 saveUserSettings();buildBossesTab()end)local bNon=mkBtn(rPre,3,"None",22,Color3.fromRGB(98,62,68))bNon.Size=UDim2.new(0.22,-2,1,0)bNon.Activated:Connect(function()for _,def in ipairs(BOSS_DROP_DEFS)do state.bossFilter[def.mob] =false end
 saveUserSettings();buildBossesTab()end)local bClr=mkBtn(rPre,4,"Clear CD",22,Color3.fromRGB(62,60,74))bClr.Size=UDim2.new(0.28,-2,1,0)bClr.Activated:Connect(function()state.bossHuntCooldowns={};state.lastBossHunt=0;state.lastCaveBossHunt=0
 state._bossSpawnDirty=true
-buildBossesTab()end)mkLbl(pg,nxt(),"Select Bosses (Click to Toggle):",20,nil,Color3.fromRGB(245,214,145),true)local okRadar,radar=pcall(scanLiveBosses)radar=(okRadar and type(radar)=="table")and radar or{}for _,def in ipairs(BOSS_DROP_DEFS)do local on=isBossSelected(def)local info=radar[def.mob]or{}local tag=(def.tier=="SuperBoss"and "[SB]"or(def.tier=="MiniBoss"and "[Mini]"or "[B]"))
+buildBossesTab()end)mkLbl(pg,nxt(),"Select Bosses (Click to Toggle):",20,nil,Color3.fromRGB(245,214,145),true)if state._alchemyBossForce then
+mkLbl(pg,nxt(),"Note: Alchemy Auto-Boss Hunt ("..tostring(state._alchemyBossForce)..") active — your selections below are saved.",18,nil,Color3.fromRGB(145,225,200),false)end local function isUserBossChecked(def)if type(state.bossFilter)~="table"then return def.defaultOn==true end local v=state.bossFilter[def.mob]if v==nil then return def.defaultOn==true end
+return v==true
+end local okRadar,radar=pcall(scanLiveBosses)radar=(okRadar and type(radar)=="table")and radar or{}for _,def in ipairs(BOSS_DROP_DEFS)do local on=isUserBossChecked(def)local info=radar[def.mob]or{}local tag=(def.tier=="SuperBoss"and "[SB]"or(def.tier=="MiniBoss"and "[Mini]"or "[B]"))
 ..(def.cave and "[Cave]"or "")local stBadge
 if info.tooStrong then
 stBadge="TooStrong"elseif info.alive then
@@ -11646,7 +11649,7 @@ end
 if maxP>0 then
 pitySuffix=" | P:"..tostring(maxP)end
 end local txt=string.format("%s%s %s | %s%s",on and "▶ "or "  ",def.name or def.mob,tag,stBadge,pitySuffix)local bb=mkBtn(pg,nxt(),txt,24,bg,fg,10)bb.TextXAlignment=Enum.TextXAlignment.Left
-bb.Activated:Connect(function()local nxtOn=not isBossSelected(def)state.bossFilter[def.mob]=nxtOn
+bb.Activated:Connect(function()local nxtOn=not isUserBossChecked(def)state.bossFilter[def.mob]=nxtOn
 state.bossHuntCooldowns[def.mob]=nil
 for _,v in ipairs(def.variants or{})do state.bossHuntCooldowns[v] =nil end
 if nxtOn then state._bossSpawnDirty=true end
@@ -12378,6 +12381,7 @@ runLoopMaintenance(false)end
 while state.running and state.loopGen==myGen do local loopTick0=os.clock()touchLoopBeat()if state._manualU1Task then
 task.wait(0.3)elseif isTravelScreenLoading()then
 state.statusText="Waiting for TravelScreen..."task.wait(0.2)elseif not state.autoQuest then
+state._alchemyBossForce=nil
 state.statusText="Paused"task.wait(0.4)elseif isSectBaseServer()then local okSb,errSb=pcall(runSectBaseSoloStep)if not okSb then
 state.statusText="SectBase Solo Err: "..tostring(errSb):sub(1,55)task.wait(1.0)end
 elseif isInSectBaseNow()then
