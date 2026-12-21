@@ -4084,7 +4084,7 @@ local function ensureSectBaseExit(stopCond)
                 goal = centerPos
             elseif (Vector2.new(cur.X - exitPos.X, cur.Z - exitPos.Z).Magnitude) <= 10 then
                 osc = osc + 1
-                goal = (osc % 4 == 0) and backPos or throughPos
+                goal = (math.floor(osc / 5) % 2 == 1) and backPos or throughPos
             end
             local toG = Vector3.new(goal.X - cur.X, 0, goal.Z - cur.Z)
             local fwd = toG.Magnitude > 0.2 and toG.Unit or Vector3.new(0, 0, 1)
@@ -19429,7 +19429,7 @@ local function runAlchemyFocusStep()
     local _, hmA, hrpA = getChar()
     local curPos = hrpA and hrpA.Position or nil
     local inVilSafe = curPos ~= nil and curPos.X >= -1218 and curPos.X <= -1052 and curPos.Z >= 510 and curPos.Z <= 685
-    local tooFarFromCauldron = curPos ~= nil and (curPos - VILLAGE_CAULDRON_POS).Magnitude > 290
+    local tooFarFromCauldron = curPos ~= nil and (curPos - VILLAGE_CAULDRON_POS).Magnitude > 375
     if curPos and (inVilSafe or tooFarFromCauldron) then
         state.statusText = "Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."
         pcall(travelTo, ALCHEMY_WILD_MEADOW_POS, function()
