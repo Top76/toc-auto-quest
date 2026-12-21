@@ -1,9 +1,49 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService,VirtualInputManager=game:GetService("ReplicatedStorage"),game:GetService("RunService"),game:GetService("VirtualInputManager")
 local MANUAL_BUY_PRIORITY,PILL_BY_ID,R,Remotes,buildNavExcludes,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,equipBestManual=E.MANUAL_BUY_PRIORITY,E.PILL_BY_ID,E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.equipBestManual
-local firePillPause,getBreakthroughInfoCached,getChar,getSelectedPill,hasAffordableManualUpgrade,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInSectBaseNow,isInTrialOrBreakthrough=E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.hasAffordableManualUpgrade,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInSectBaseNow,E.isInTrialOrBreakthrough
+local firePillPause,getBreakthroughInfoCached,getChar,getSelectedPill,invalidateBreakthroughCache,isActivelyTraining,isFlightBusyOrResidual,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough=E.firePillPause,E.getBreakthroughInfoCached,E.getChar,E.getSelectedPill,E.invalidateBreakthroughCache,E.isActivelyTraining,E.isFlightBusyOrResidual,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough
 local leaveStation,lp,needsManualUpgrade,pickClearApproachPos,pillMatchesStat,safeInvoke,setFlightWKey,state,syncAutoPausePills,toVec3=E.leaveStation,E.lp,E.needsManualUpgrade,E.pickClearApproachPos,E.pillMatchesStat,E.safeInvoke,E.setFlightWKey,E.state,E.syncAutoPausePills,E.toVec3
 local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local function hasAffordableManualUpgrade()if isInTrialOrBreakthrough()then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
+ local nowClk=os.clock()if(state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=100000 then local lastSup=state.lastMerchantSuppliesAt or 0 local resetAt=state.merchantSuppliesResetAt or 0
+if(lastSup==0)or(resetAt>0 and nowClk>=resetAt and(nowClk-lastSup)>=35)or(resetAt==0 and(nowClk-lastSup)>=600)then
+return true
+end
+end
+if not state.autoManuals then return false end
+if stones<25000 then return false end
+if state.lastMerchantCheck==0 then return not isInCaveNow()end local needTop=state._manualNeedTopCache
+if needTop==nil or nowClk-(state._manualNeedTopAt or 0)>=45 then local okM,ms=safeInvoke(R.GetManualState,5.5)if okM and type(ms)=="table"and type(ms.ownedManuals)=="table"then
+needTop=false
+for _,mid in ipairs(MANUAL_BUY_PRIORITY)do
+if needsManualUpgrade(mid,ms)then
+needTop=true
+break
+end
+end
+state._manualNeedTopCache=needTop
+state._manualNeedTopAt=os.clock()elseif needTop==nil then
+needTop=false
+end
+end
+if state.autoPills and not isInCaveNow()and stones>=250000 and(nowClk-state.lastMerchantCheck>=240)and(state.lastMerchantSawTopPill~=false or nowClk>=(state.lastMerchantPillResetAt or 0))then local okI,inv=safeInvoke(R.GetPillInventory,5.5)local ownP=okI and type(inv)=="table"and inv.owned or nil
+if ownP and((tonumber(ownP.FortunePill)or 0)+(tonumber(ownP.MysticPill)or 0))<2 then
+return true
+end
+end
+if not needTop then return false end
+if(state.lastMerchantManualResetAt or 0)>0 and nowClk>=state.lastMerchantManualResetAt and(nowClk-state.lastMerchantCheck>=45)then
+return not isInCaveNow()or stones>=1500000
+end local offer=state.merchantTargetOffer
+if not offer or not offer.price then return false end
+if isInCaveNow()and stones<math.max(offer.price,1500000)then
+return false
+end
+if stones>=offer.price and(nowClk-state.lastMerchantCheck>=45)then
+return true
+end
+return false
+end
 local function checkMerchantForManuals(forceVisit)if lp:GetAttribute("InFallenRift")==true then return false end
 if(not state.autoManuals and not state.autoBuySupplies and not state.autoBuyMerchantForgeMats and not state.autoGatherForgeMats)or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
 if stones<20000 then return end local function getMp()
@@ -988,4 +1028,4 @@ setTrialBlock(state.activeTrial,false)end
 clearTrialFlightAttrs()task.wait(1.0)local newRealm=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild(pathType.."Realm")and lp.Stats[pathType.."Realm"].Value or 0 local btOk=newRealm>prevRealm
 diagLog("PROG","BREAKTHROUGH",{target=tostring(pathType),fromLv=prevRealm,toLv=newRealm,ok=btOk,sec=math.floor((os.clock()-btT0)*10)/10,reason=btOk and "ok"or(sawStarted and "trial_failed"or "no_start"),})return btOk
 end
-E.checkMerchantForManuals,E.ensurePillBuff,E.tryBreakthrough=checkMerchantForManuals,ensurePillBuff,tryBreakthrough
+E.checkMerchantForManuals,E.ensurePillBuff,E.hasAffordableManualUpgrade,E.tryBreakthrough=checkMerchantForManuals,ensurePillBuff,hasAffordableManualUpgrade,tryBreakthrough

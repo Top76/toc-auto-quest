@@ -2,9 +2,9 @@ local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage,RunService=game:GetService("ReplicatedStorage"),game:GetService("RunService")
 local BIS_SET_ORDER,BIS_SLOTS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestRelics,buildNavExcludes,checkMerchantForManuals,ensureCaveState,ensureFlight=E.BIS_SET_ORDER,E.BIS_SLOTS,E.R,E.SECT_HALL_LAND,E.SMITHY_FURNACE_POS,E.autoEquipBestRelics,E.buildNavExcludes,E.checkMerchantForManuals,E.ensureCaveState,E.ensureFlight
 local ensurePathWeaponReady,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findNearestAlchemyHerb,findSmithyPrompt,gatherSpiritWood,getAlchemyStateCached,getBiSProgressSummary,getChar=E.ensurePathWeaponReady,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findNearestAlchemyHerb,E.findSmithyPrompt,E.gatherSpiritWood,E.getAlchemyStateCached,E.getBiSProgressSummary,E.getChar
-local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isCavePos,isFallenRiftPos,isFlyingNow=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isCavePos,E.isFallenRiftPos,E.isFlyingNow
-local isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap,runAutoMining=E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap,E.runAutoMining
-local runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isAtPeakRealms,isCavePos,isFallenRiftPos=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isAtPeakRealms,E.isCavePos,E.isFallenRiftPos
+local isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isYellowSpringsPos,leaveStation,lp,rayFloor,refreshForgeSnap=E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isYellowSpringsPos,E.leaveStation,E.lp,E.rayFloor,E.refreshForgeSnap
+local runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
 local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
 if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
@@ -179,8 +179,8 @@ gEnv.runForgeMatGatherCycle=runForgeMatGatherCycle
 end
 end
 local GHOST_MARKET_SAFE_ESSENTIALS={SummoningTalisman=105,SecretFragment=100,SealedMap=92,}
-local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,FateStealingDice=82,StolenRootEssence=78,}
-local GHOST_MARKET_HARD_BLOCKED={BloodBurningPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
+local GHOST_MARKET_DEMONIC_ESSENTIALS={BloodMoonIncense=115,GraveRobbersCoin=110,KarmicDebtTalisman=102,BloodSeaScripture=98,HeavenSeveringIncense=88,HeavenDefyingPill=84,FateStealingDice=82,HeavenDeceivingCharm=80,StolenRootEssence=78,}
+local GHOST_MARKET_HARD_BLOCKED={BloodBurningPill=true,SoulDevouringPill=true,BloodTemperingStone=true,ReplicaOfTheNight=true,InkReplicaOfTheNight=true,GhostMask=true,PorcelainGhostMask=true,BloodyLedger=true,WashYourName=true,}
 local function runSoulEchoBossHunt()local w1E=workspace:FindFirstChild("World1")local amE=w1E and w1E:FindFirstChild("MobSpawns")and w1E.MobSpawns:FindFirstChild("ActiveMobs")local gF=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.fightMobs
 if not(amE and gF)then return false end local readyIn=math.max(0,(tonumber(lp:GetAttribute("SoulReadyAt"))or 0)-workspace:GetServerTimeNow())
  local miniOk=os.clock()>=(state._soulMiniBossEchoAt or 0)local targets,hasMajor={},false local FALLBACK_ECHO_POS={AzureDragon=Vector3.new(1002,94,-60),SwordPatriarch=Vector3.new(1000,93,-124),SwordMasterBao=Vector3.new(1236,232,-232),GiftedSwordDisciple=Vector3.new(1001,79,107),YanluoKing=Vector3.new(-25420,526,480),WhiteImpermanence=Vector3.new(-25385,526,650),BlackImpermanence=Vector3.new(-25375,526,650),
@@ -284,6 +284,9 @@ elseif gmMode=="Essentials"then
 prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or GHOST_MARKET_DEMONIC_ESSENTIALS[o.id]or nil
 else
 prio=GHOST_MARKET_SAFE_ESSENTIALS[o.id]or nil
+end
+if(o.id=="HeavenDefyingPill"or o.id=="HeavenDeceivingCharm")and isAtPeakRealms and isAtPeakRealms()then
+prio=nil
 end
 if isSpiritStones and prio then
 table.insert(offers,{o=o,prio=prio})end

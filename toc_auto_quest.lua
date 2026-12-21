@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="f38e84c"end
+if getgenv then getgenv().__TocBuildVer="3473c7c"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -35,7 +35,7 @@ MiningRequest=ReplicatedStorage:FindFirstChild("Mining")and ReplicatedStorage.Mi
 ForgeEvent=ReplicatedStorage:FindFirstChild("Forging")and ReplicatedStorage.Forging:FindFirstChild("ForgeEvent")or nil,SoulRequest=ReplicatedStorage:FindFirstChild("SoulProjection")and ReplicatedStorage.SoulProjection:FindFirstChild("Request")or nil,SoulEvent=ReplicatedStorage:FindFirstChild("SoulProjection")and ReplicatedStorage.SoulProjection:FindFirstChild("Event")or nil,GhostMarketRequest=Remotes:FindFirstChild("GhostMarketRequest"),
 OpenGhostMarket=Remotes:FindFirstChild("OpenGhostMarket"),WinterRequest=ReplicatedStorage:FindFirstChild("WinterFortune")and ReplicatedStorage.WinterFortune:FindFirstChild("Request")or nil,FallenRiftRequest=ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Request")or nil,FallenRiftEvent=ReplicatedStorage:FindFirstChild("FallenRift")and ReplicatedStorage.FallenRift:FindFirstChild("Event")or nil,
 SoulCultRequest=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Request")or nil,SoulCultEvent=ReplicatedStorage:FindFirstChild("SoulCultivation")and ReplicatedStorage.SoulCultivation:FindFirstChild("Event")or nil,VoidTear=Remotes:FindFirstChild("VoidTear"),RelicRequest=Remotes:FindFirstChild("RelicRequest"),RedeemCode=Remotes:FindFirstChild("RedeemCode"),
-AlchemyRequest=ReplicatedStorage:FindFirstChild("Alchemy")and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyRequest")or nil,AlchemyEvent=ReplicatedStorage:FindFirstChild("Alchemy")and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyEvent")or nil,}
+ReportActivity=Remotes:FindFirstChild("ReportActivity"),AlchemyRequest=ReplicatedStorage:FindFirstChild("Alchemy")and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyRequest")or nil,AlchemyEvent=ReplicatedStorage:FindFirstChild("Alchemy")and ReplicatedStorage.Alchemy:FindFirstChild("AlchemyEvent")or nil,}
 local SECT_BASE_PLACE_IDS={[93071535724337]=true,[132172068877206]=true}
 local RARITY_RANK={Common=1,Uncommon=2,Rare=3,Epic=4,Legendary=5,Mythic=6,Secret=6,Divine=7}
 local PILL_DEFS={{id="JadePill",name="Jade Pill",rarity="Common",mult=1.5,stat="Qi",dur=300},{id="IcePill",name="Ice Pill",rarity="Uncommon",mult=1.5,stat="Physique",dur=300},{id="FirePill",name="Fire Pill",rarity="Rare",mult=2,stat="Physique",dur=300},{id="LightningPill",name="Lightning Pill",rarity="Epic",mult=2,stat="Qi",dur=300},{id="MysticPill",name="Mystic Pill",rarity="Legendary",mult=2.5,stat="Both",dur=600},
@@ -211,7 +211,11 @@ state._bossSpawnDirty=true
 end))end
 end
 bindInstantSpawnWatchers()
-local function sendAntiAfkPulse()state.lastAntiAfkPulseAt=os.clock()state.antiAfkPulseCount=(state.antiAfkPulseCount or 0)+1
+local function sendAntiAfkPulse()local nowP=os.clock()state.lastAntiAfkPulseAt=nowP
+state.antiAfkPulseCount=(state.antiAfkPulseCount or 0)+1
+if R.ReportActivity then
+state.lastActivityReportAt=nowP
+pcall(function()R.ReportActivity:FireServer(true)end)end
 pcall(function()VirtualInputManager:SendKeyEvent(true,Enum.KeyCode.F15,false,game)task.wait(0.03)VirtualInputManager:SendKeyEvent(false,Enum.KeyCode.F15,false,game)end)end
 table.insert(state.conns,lp.Idled:Connect(function()if not state.running then return end
 task.spawn(sendAntiAfkPulse)pcall(function()local vu=game:GetService("VirtualUser")vu:CaptureController()vu:ClickButton2(Vector2.new())end)end))
@@ -230,7 +234,16 @@ if type(v)=="table"and v.x and v.y and v.z then
 return Vector3.new(v.x,v.y,v.z)end
 return nil
 end
-local function touchLoopBeat()state.lastLoopBeat=os.clock()end
+local function touchLoopBeat()local nowB=os.clock()state.lastLoopBeat=nowB
+if state.running and nowB-(state.lastActivityReportAt or 0)>=25 then
+state.lastActivityReportAt=nowB
+if R.ReportActivity then
+pcall(function()R.ReportActivity:FireServer(true)end)end
+if nowB-(state.lastAntiAfkPulseAt or 0)>=75 then
+state.lastAntiAfkPulseAt=nowB
+task.spawn(sendAntiAfkPulse)end
+end
+end
 local function safeRequestStreamAround(pos,timeout)return false
 end
 local function safeInvoke(remote,timeout,...)if not remote then return false,"missing"end
@@ -752,5 +765,5 @@ end
 return nativeHit
 end
 getgenv().__TocEnv={
-CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isSectBaseServer=isSectBaseServer,isTravelScreenLoading=isTravelScreenLoading,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
+CAVE_ENTRANCE_POS=CAVE_ENTRANCE_POS,CAVE_GALLERY_POS=CAVE_GALLERY_POS,CAVE_NOQ_CELL=CAVE_NOQ_CELL,CHEST_TIER_DEFS=CHEST_TIER_DEFS,MAX_SURFACE_RADIUS=MAX_SURFACE_RADIUS,PILL_BY_ID=PILL_BY_ID,PILL_DEFS=PILL_DEFS,R=R,RARITY_RANK=RARITY_RANK,Remotes=Remotes,SCAN_ANGLES=SCAN_ANGLES,SEA_Y=SEA_Y,SECT_HALL_DOOR=SECT_HALL_DOOR,SECT_HALL_LAND=SECT_HALL_LAND,WORLD_CENTER=WORLD_CENTER,buildNavExcludes=buildNavExcludes,canEntryBreakthrough=canEntryBreakthrough,clearFlightAttrs=clearFlightAttrs,ensureFlight=ensureFlight,ensureWaterRunning=ensureWaterRunning,firePillPause=firePillPause,getBreakthroughInfoCached=getBreakthroughInfoCached,getCaveNoQGrid=getCaveNoQGrid,getChar=getChar,getFlightSkillId=getFlightSkillId,getQuestStateCached=getQuestStateCached,getSelectedPill=getSelectedPill,hasFlightClearance=hasFlightClearance,invalidateBreakthroughCache=invalidateBreakthroughCache,isActivelyTraining=isActivelyTraining,isAtPeakRealms=isAtPeakRealms,isCavePos=isCavePos,isCrawlZonePos=isCrawlZonePos,isFallenRiftPos=isFallenRiftPos,isFlightBusyOrResidual=isFlightBusyOrResidual,isFlyingNow=isFlyingNow,isInCaveNow=isInCaveNow,isInSectBaseNow=isInSectBaseNow,isInTrialOrBreakthrough=isInTrialOrBreakthrough,isInsideSectHall=isInsideSectHall,isLegitAnchor=isLegitAnchor,isSectBasePos=isSectBasePos,isSectBaseServer=isSectBaseServer,isTravelScreenLoading=isTravelScreenLoading,isYellowSpringsPos=isYellowSpringsPos,leaveStation=leaveStation,lp=lp,pillMatchesStat=pillMatchesStat,rayCeiling=rayCeiling,rayCollidable=rayCollidable,rayFloor=rayFloor,resolvePath=resolvePath,safeInvoke=safeInvoke,safeRequestStreamAround=safeRequestStreamAround,sendAntiAfkPulse=sendAntiAfkPulse,setFlightBKey=setFlightBKey,setFlightWKey=setFlightWKey,sphereCollidable=sphereCollidable,state=state,syncAutoPausePills=syncAutoPausePills,toVec3=toVec3,touchLoopBeat=touchLoopBeat,unstickAnchor=unstickAnchor
 }

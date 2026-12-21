@@ -775,7 +775,18 @@ ms=type(cRes.state)=="table"and cRes.state or ms
 frags=tonumber(ms.fragments)or(frags-need)else
 break
 end
-task.wait(0.15)end local gEnv=getgenv and getgenv().__TocEnv local allowBuried=(not gEnv or not gEnv.isChestAllowed or gEnv.isChestAllowed("Buried",false))if state.autoChests and allowBuried and not isInCaveNow()and(tonumber(ms.maps)or 0)>0 and ms.hunting~=true then
+task.wait(0.15)end
+if type(ms.scriptures)=="table"then
+for _,sc in ipairs(ms.scriptures)do
+if type(sc)=="table"and sc.id and sc.maxed~=true then local scNeed=tonumber(sc.need)or 999 local scCnt=tonumber(sc.count)or 0
+if scCnt>=scNeed then local okSc,scRes=safeInvoke(miscR,5.5,"craft",sc.id)if okSc and type(scRes)=="table"and scRes.ok then
+state.statusText="Crafted Mythic Scripture: "..tostring(sc.manualName or sc.id)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gD then pcall(gD,"PROG","SCRIPTURE_CRAFT",{id=tostring(sc.id),ok=true})end
+end
+task.wait(0.2)end
+end
+end
+end local gEnv=getgenv and getgenv().__TocEnv local allowBuried=(not gEnv or not gEnv.isChestAllowed or gEnv.isChestAllowed("Buried",false))if state.autoChests and allowBuried and not isInCaveNow()and(tonumber(ms.maps)or 0)>0 and ms.hunting~=true then
 safeInvoke(miscR,5.5,"useMap")state.lastChestCheck=0
 end
 end
@@ -854,46 +865,6 @@ if cand.statType=="Qi"then return cQi>math.max(maxQi,maxHyb)end
 if cand.statType=="Physique"then return cPhys>math.max(maxPhys,maxHyb)end
 return math.max(cQi,cPhys)>maxHyb
 end
-local function hasAffordableManualUpgrade()if isInTrialOrBreakthrough()then return false end local stones=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("SpiritStones")and lp.Stats.SpiritStones.Value or 0
- local nowClk=os.clock()if(state.autoBuySupplies or state.autoBuyMerchantForgeMats or state.autoGatherForgeMats)and stones>=100000 then local lastSup=state.lastMerchantSuppliesAt or 0 local resetAt=state.merchantSuppliesResetAt or 0
-if(lastSup==0)or(resetAt>0 and nowClk>=resetAt and(nowClk-lastSup)>=35)or(resetAt==0 and(nowClk-lastSup)>=600)then
-return true
-end
-end
-if not state.autoManuals then return false end
-if stones<25000 then return false end
-if state.lastMerchantCheck==0 then return not isInCaveNow()end local needTop=state._manualNeedTopCache
-if needTop==nil or nowClk-(state._manualNeedTopAt or 0)>=45 then local okM,ms=safeInvoke(R.GetManualState,5.5)if okM and type(ms)=="table"and type(ms.ownedManuals)=="table"then
-needTop=false
-for _,mid in ipairs(MANUAL_BUY_PRIORITY)do
-if needsManualUpgrade(mid,ms)then
-needTop=true
-break
-end
-end
-state._manualNeedTopCache=needTop
-state._manualNeedTopAt=os.clock()elseif needTop==nil then
-needTop=false
-end
-end
-if state.autoPills and not isInCaveNow()and stones>=250000 and(nowClk-state.lastMerchantCheck>=240)and(state.lastMerchantSawTopPill~=false or nowClk>=(state.lastMerchantPillResetAt or 0))then local okI,inv=safeInvoke(R.GetPillInventory,5.5)local ownP=okI and type(inv)=="table"and inv.owned or nil
-if ownP and((tonumber(ownP.FortunePill)or 0)+(tonumber(ownP.MysticPill)or 0))<2 then
-return true
-end
-end
-if not needTop then return false end
-if(state.lastMerchantManualResetAt or 0)>0 and nowClk>=state.lastMerchantManualResetAt and(nowClk-state.lastMerchantCheck>=45)then
-return not isInCaveNow()or stones>=1500000
-end local offer=state.merchantTargetOffer
-if not offer or not offer.price then return false end
-if isInCaveNow()and stones<math.max(offer.price,1500000)then
-return false
-end
-if stones>=offer.price and(nowClk-state.lastMerchantCheck>=45)then
-return true
-end
-return false
-end
 E.MANUAL_BUY_PRIORITY,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots=MANUAL_BUY_PRIORITY,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots
 E.autoRefineMaxedManuals,E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.claimAllRewards,E.ensureCaveState,E.ensureYellowSpringsState,E.equipBestManual,E.equipBestRoots=autoRefineMaxedManuals,autoSaveNearestShrine,autoUpgradeMeridians,claimAllRewards,ensureCaveState,ensureYellowSpringsState,equipBestManual,equipBestRoots
-E.finishDialogue,E.hasAffordableManualUpgrade,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=finishDialogue,hasAffordableManualUpgrade,maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing
+E.finishDialogue,E.maybeMeasureStele,E.needsHeavensBlessing,E.needsManualUpgrade,E.triggerPrompt,E.tryClaimHeavensBlessing=finishDialogue,maybeMeasureStele,needsHeavensBlessing,needsManualUpgrade,triggerPrompt,tryClaimHeavensBlessing

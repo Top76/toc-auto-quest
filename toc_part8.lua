@@ -749,7 +749,8 @@ end
 end
 end)mCfg={key=wepKey,m1Cd=m1Cd,hRec=hRec,lRec=lRec}state._meleeCfgCache=mCfg
 end local lastAtk=math.max(st.lastAttack or 0,state._meleeLastAttack or 0)local lastHvy=math.max(st.lastHeavy or 0,state._meleeLastHeavy or 0)local lastLch=math.max(st.lastLauncher or 0,state._meleeLastLauncher or 0)local lockUntil=state._meleeLockUntil or 0
-fireSwordManifestVolley(now,mHrp,st)if now>=lockUntil then
+fireSwordManifestVolley(now,mHrp,st)local tgtModel=(mHrp and mHrp.Parent and mHrp.Parent:IsA("Model"))and mHrp.Parent or nil
+if now>=lockUntil then
 if bossBlocking and now-lastLch>=5.10 then
 st.lastLauncher=now;state._meleeLastLauncher=now
 st.lastAttack=now;state._meleeLastAttack=now
@@ -760,22 +761,17 @@ st.lastHeavy=now;state._meleeLastHeavy=now
 st.lastAttack=now;state._meleeLastAttack=now
 state._meleeLockUntil=now+mCfg.hRec
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.hRec)state.swingId+=1
-R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif weaveHeavy and not bossBlocking and not isFlyingNow()and now-lastLch>=5.10 and now-lastAtk>=mCfg.m1Cd then
-st.lastLauncher=now;state._meleeLastLauncher=now
-st.lastAttack=now;state._meleeLastAttack=now
-state._meleeLockUntil=now+mCfg.lRec
-state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.lRec)state.swingId+=1
-R.BasicCombatAttack:FireServer("Launcher",state.swingId)elseif bossFight and st.wantHeavy and not bossBlocking and now-lastHvy>=3.60 and now-lastAtk>=mCfg.m1Cd then
+R.BasicCombatAttack:FireServer("Heavy",state.swingId,nil,tgtModel)elseif bossFight and st.wantHeavy and not bossBlocking and now-lastHvy>=3.60 and now-lastAtk>=mCfg.m1Cd then
 st.wantHeavy=false
 st.lastHeavy=now;state._meleeLastHeavy=now
 st.lastAttack=now;state._meleeLastAttack=now
 state._meleeLockUntil=now+mCfg.hRec
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,now+mCfg.hRec)state.swingId+=1
-R.BasicCombatAttack:FireServer("Heavy",state.swingId)elseif now-lastAtk>=(swordUnarmed and 1.35 or mCfg.m1Cd)then
+R.BasicCombatAttack:FireServer("Heavy",state.swingId,nil,tgtModel)elseif now-lastAtk>=(swordUnarmed and 1.35 or mCfg.m1Cd)then
 st.lastAttack=now;state._meleeLastAttack=now
 state.comboIdx=(state.comboIdx%4)+1
-state.swingId+=1
-R.BasicCombatAttack:FireServer(state.comboIdx,state.swingId)if bossFight and state.comboIdx==4 then
+state.swingId+=1 local finPose=(state.comboIdx==4)and "Down"or nil
+R.BasicCombatAttack:FireServer(state.comboIdx,state.swingId,finPose,tgtModel)if bossFight and state.comboIdx==4 then
 st.wantHeavy=true
 end
 end
