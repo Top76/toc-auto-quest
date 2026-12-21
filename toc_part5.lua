@@ -265,7 +265,9 @@ end
 task.wait(0.10)end
 end local okC=caveReady(true)logPortalTransit("NineBendsGrotto","enter","CaveArch",okC,cT0,0,okC and "ok"or(pr and "fade_timeout"or "no_prompt"))return okC
 else
-state.statusText="Exiting Nine Bends Grotto..."local _,_,hrpEx=getChar()local preferAbyss=isDeepAbyssCavePos(hrpEx and hrpEx.Position)local pr=findCaveArchPrompt(true)local exitPos=getPromptPos(pr)or(preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)state._portalDangerBypass=true local okEx=travelTo(exitPos,stopCond,true)local exTries=0
+state.statusText="Exiting Nine Bends Grotto..."local _,_,hrpEx=getChar()local preferAbyss=isDeepAbyssCavePos(hrpEx and hrpEx.Position)local pr=findCaveArchPrompt(true)local exitPos=getPromptPos(pr)or(preferAbyss and CAVE_ABYSS_EXIT_POS or CAVE_GROTTO_EXIT_POS)state._portalDangerBypass=true local function nearExitArch()local _,_,hE=getChar()return hE~=nil and(hE.Position-exitPos).Magnitude<=8.5
+end local function exitStopCond()if stopCond and stopCond()then return true end
+return nearExitArch()end local okEx=nearExitArch()or travelTo(exitPos,exitStopCond,true)if not okEx and not(stopCond and stopCond())and nearExitArch()then okEx=true end local exTries=0
 if okEx then
 safeRequestStreamAround(exitPos,0.35)local function leftCaveNow()local _,_,rChk=getChar()return rChk~=nil and not isCavePos(rChk.Position)end
 for _tryC =1,2 do
@@ -274,7 +276,7 @@ pr=findCaveArchPrompt(true)if not pr then break end
 exTries=_tryC
 if triggerPrompt(pr,Vector3.new(0,1.5,0),true,leftCaveNow)then
 state._portalDangerBypass=nil
-state.statusText="Leaving Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<8.0 do
+state.statusText="Leaving Nine Bends Grotto..."local t0=os.clock()while state.running and state.autoQuest and os.clock()-t0<(isTravelScreenLoading()and 25 or 8.0)do
 if caveReady(false)then
 task.wait(0.08)state.statusText="Returned to Surface"logPortalTransit("NineBendsGrotto","exit","CaveArch",true,cT0,exTries-1,"ok")return true
 end

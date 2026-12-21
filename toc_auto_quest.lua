@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="86eeb97"end
+if getgenv then getgenv().__TocBuildVer="f38e84c"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -483,7 +483,8 @@ if fs.Flight then return "Flight"end
 if fs.SwordFlight then return "SwordFlight"end
 return nil
 end
-local function isTravelScreenLoading()local ts=lp:FindFirstChild("PlayerGui")and lp.PlayerGui:FindFirstChild("TravelScreen")local rt=ts and ts.Enabled and ts:FindFirstChild("Root")return rt~=nil and rt.Visible==true
+local function isTravelScreenLoading()if lp:GetAttribute("CaveTrip")==true then return true end local ts=lp:FindFirstChild("PlayerGui")and lp.PlayerGui:FindFirstChild("TravelScreen")
+ local rt=ts and ts.Enabled and ts:FindFirstChild("Root")return rt~=nil and rt.Visible==true
 end
 local function isLegitAnchor()if isTravelScreenLoading()or isInTrialOrBreakthrough()then return true end
 if lp:GetAttribute("CurrentTrainingStation")~=nil then return true end
