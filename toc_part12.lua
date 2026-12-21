@@ -633,7 +633,7 @@ pcall(function()toolA:Activate()end)end
 end local st=getAlchemyStateCached(false,25)local aLv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local aInto=tonumber(st and st.alchemy and st.alchemy.into)or 0 local aNeed=tonumber(st and st.alchemy and st.alchemy.need)or 0 local hLv=tonumber(st and st.herbalism and st.herbalism.level)or 1 local dG=tonumber(st and st.daily and st.daily.gathers)or dailyG
 state.statusText=string.format("Alchemy Focus: Rank %d/14 (%d/%d) | Herb Lv.%d | Today %d/%d | Waiting Wild Herb...",aLv,aInto,aNeed,hLv,dG,hardCap)task.wait(0.6)end
 local function patchWorldReadyClient()local rs=game:GetService("ReplicatedStorage")local mods=rs:FindFirstChild("Modules")local wrMs=mods and mods:FindFirstChild("WorldReady")if not wrMs then return false end local okR,wr=pcall(require,wrMs)if not okR or type(wr)~="table"or type(wr.wait)~="function"then return false end
-if wr._tocPatchVer==1 then return true end
+if wr._tocPatchVer==2 then return true end
 wr._origWait=wr._origWait or wr.wait local dirs={Vector3.new(1,0,0),Vector3.new(-1,0,0),Vector3.new(0,0,1),Vector3.new(0,0,-1)}local function supported(pos,rp,depth,spread,allowWater)local function floor(pt)local hit=workspace:Raycast(pt+Vector3.new(0,2,0),Vector3.new(0,-1,0)*(depth+2),rp)if hit and hit.Normal.Y>=0.35 then
 if hit.Material==Enum.Material.Water then return allowWater end local inst=hit.Instance
 if hit.Position.Y<pt.Y then
@@ -662,6 +662,10 @@ lastTarget=target
 targetStart=now
 groundSince=nil
 end local near=(not opts.target)or(hrp.Position-target).Magnitude<=8
+if not near and not opts.strict and not travel and el>=1.5 then
+okOut=true
+break
+end
 rp.FilterDescendantsInstances={char}rp.CollisionGroup=hrp.CollisionGroup local age=now-targetStart local spread=(age<1.5)and 5 or 0.8 local okG=near and supported(target,rp,opts.depth or 14,spread,not opts.dry)if near and not okG and not opts.strict and age>=5 then
 okG=supported(target,rp,512,1,true)end
 if okG then
@@ -685,7 +689,7 @@ if ownScr then
 pcall(ownScr.setProgress,ownScr,1)task.spawn(function()pcall(ownScr.finish,ownScr)end)end
 return okOut
 end
-wr._tocPatchVer=1
+wr._tocPatchVer=2
 return true
 end
 pcall(patchWorldReadyClient)
