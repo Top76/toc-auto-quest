@@ -46,14 +46,14 @@ DYNAMIC_EXPORTS = {
     "stepSoulProjection", "getUpdate1Snapshot", "gatherSpiritWood", "ensurePathWeaponReady",
     "equipBestGearSet", "getBiSProgressSummary", "isFallenRiftOpenNow", "getFallenRiftClockInfo", "getDropNeedSnapshot",
     "isSoulNightNow", "isSoulNightWorkReady",
-    "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "runSoulCultivationCycle",
+    "runGhostMarketBuyer", "runWinterFortuneCycle", "runFallenRiftCycle", "leaveFallenRiftNow", "returnSoulToBody", "runSoulCultivationCycle",
     "getForgeMatDeficits", "runForgeMatGatherCycle", "tryVoidTearFastTravel", "autoEquipBestRelics",
     "diagLog", "diagFlush", "diagClear", "diagBuildSummary", "diagSampleWatchdog",
     "diagRecordSkillCast", "diagRecordSkillReject", "diagRecordRouteLeg",
     "diagSafeStr", "diagRecordMainLoopMs", "runSoulBreakthroughStep", "runBeastAwakeningTrial", "findMySoulBodyPos", "trySoulShortSnap",
     "redeemKnownCodes", "getAlchemyConfig", "invokeAlchemy", "getAlchemyStateCached", "findNearestAlchemyHerb",
     "gatherNearbyAlchemyHerbs", "solveAlchemyFirePresses", "playAlchemyRefineSession", "hasReadyAlchemyCauldronWork",
-    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "isSectBaseServer",
+    "runAlchemyCauldronCycle", "runAlchemyGardenCycle", "pickBestAlchemyPillForStat", "runSectBaseSoloStep", "runAlchemyFocusStep", "isSectBaseServer",
 }
 SERVICES = [
     "CoreGui", "HttpService", "Players", "ProximityPromptService",

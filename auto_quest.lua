@@ -113,6 +113,7 @@ local R = {
 local UPDATE2_CODES = { "5kLikes", "SorryForDelay", "Update2" }
 local SECT_BASE_PLACE_IDS = { [93071535724337] = true, [132172068877206] = true }
 local VILLAGE_CAULDRON_POS = Vector3.new(-1100, 143.1, 610)
+local ALCHEMY_WILD_MEADOW_POS = Vector3.new(-1100, 134, 780)
 
 local RARITY_RANK = {Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Secret = 6, Divine = 7}
 local PILL_DEFS = {
@@ -199,6 +200,7 @@ local state = {
     autoSoulCultivation = (_prevSt and _prevSt.autoSoulCultivation == true) or false,
     soulOnlyFocusMode = (_prevSt and _prevSt.soulOnlyFocusMode == true) or false,
     miningOnlyMode = (_prevSt and _prevSt.miningOnlyMode == true) or false,
+    alchemyOnlyMode = (_prevSt and _prevSt.alchemyOnlyMode == true) or false,
     soulNoclipSnap = not (_prevSt and _prevSt.soulNoclipSnap == false),
     soulDualTask = not (_prevSt and _prevSt.soulDualTask == false),
     soulDualTaskPath = not (_prevSt and _prevSt.soulDualTaskPath == false),
@@ -15660,7 +15662,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
     "autoBiSForge", "autoJadeRefine", "autoGatherForgeMats", "autoSwapGearSet", "autoSalvageTrash", "autoBuyMerchantForgeMats", "autoBuySupplies",
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
-    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
+    "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "alchemyOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
     "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyRefine", "autoAlchemyUsePills",
     "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyShelf", "autoAlchemyJadeShop",
@@ -18681,13 +18683,13 @@ local function hasReadyAlchemyCauldronWork(forceCheck)
     end
     local recId, isTrial, cnt = pickAlchemyRecipe(ac, st)
     if not recId then return false end
-    if isTrial or forceCheck then return true end
+    if isTrial or forceCheck or state.alchemyOnlyMode then return true end
     local _, _, hrp = getChar()
     local cPos = findAlchemyCauldronPos()
-    if hrp and cPos and (hrp.Position - cPos).Magnitude <= 110 then
+    if hrp and cPos and (hrp.Position - cPos).Magnitude <= 220 then
         return cnt >= 1
     end
-    return cnt >= 3
+    return cnt >= 2
 end
 
 local function runAlchemyCauldronCycle(forceVisit)
@@ -18714,10 +18716,10 @@ local function runAlchemyCauldronCycle(forceVisit)
         state.lastAlchemyCheck = os.clock()
         return false
     end
-    if not forceVisit and not canUpgradeFurnace and not isFirstTrial and firstCnt < 3 then
+    if not forceVisit and not canUpgradeFurnace and not isFirstTrial and not state.alchemyOnlyMode and firstCnt < 2 then
         local _, _, hrp0 = getChar()
         local cPos0 = findAlchemyCauldronPos()
-        if not (hrp0 and cPos0 and (hrp0.Position - cPos0).Magnitude <= 110) then
+        if not (hrp0 and cPos0 and (hrp0.Position - cPos0).Magnitude <= 220) then
             state.lastAlchemyCheck = os.clock()
             return false
         end
@@ -19063,6 +19065,74 @@ local function runSectBaseSoloStep()
     task.wait(1.5)
 end
 
+local function runAlchemyFocusStep()
+    state.questText = "Alchemy Focus Mode (Rank 1->14)"
+    state.objText = "Wild Meadow Herbs -> VillageCauldron Perfect Refine"
+    pcall(rescueIfUnderground, nil)
+    local gE = getgenv and getgenv().__TocEnv
+    if lp:GetAttribute("SoulProjected") == true and gE and gE.returnSoulToBody then
+        pcall(gE.returnSoulToBody, nil)
+    end
+    if lp:GetAttribute("InFallenRift") == true and gE and gE.leaveFallenRiftNow then
+        pcall(gE.leaveFallenRiftNow, false)
+        task.wait(0.4)
+        return
+    end
+    if isInSmithyNow() then pcall(ensureSmithyState, false) end
+    if isInCaveNow() then pcall(ensureCaveState, false) end
+
+    -- 1. Immediately gather ANY spawned wild herb (within 420 studs)
+    local st0 = getAlchemyStateCached(false, 20)
+    local ac = getAlchemyConfig()
+    local dailyG = tonumber(st0 and st0.daily and st0.daily.gathers) or 0
+    local hardCap = tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap) or 300
+    if dailyG < hardCap and findNearestAlchemyHerb(420) ~= nil then
+        if gatherNearbyAlchemyHerbs(false, true) then
+            task.wait(0.15)
+            return
+        end
+    end
+
+    -- 2. Immediately refine / Breakthrough Trial / Furnace Upgrade at VillageCauldron when >= 1 craft ready!
+    if hasReadyAlchemyCauldronWork(true) then
+        if runAlchemyCauldronCycle(true) then
+            task.wait(0.2)
+            return
+        end
+    end
+
+    -- 3. Stand at flat wild grass meadow 170 studs from VillageCauldron (outside Safezone -> triggers 45s spawns!)
+    local _, hmA, hrpA = getChar()
+    if hrpA and (hrpA.Position - ALCHEMY_WILD_MEADOW_POS).Magnitude > 22 then
+        state.statusText = "Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."
+        pcall(travelTo, ALCHEMY_WILD_MEADOW_POS, function()
+            return not state.running or not state.autoQuest or not state.alchemyOnlyMode
+                or (dailyG < hardCap and findNearestAlchemyHerb(380) ~= nil)
+        end)
+        return
+    end
+    if isFlyingNow() then pcall(ensureFlight, false) end
+    if not isActivelyTraining() and hmA then
+        local cA = lp.Character
+        local toolA = cA and (cA:FindFirstChild("Qi Gathering") or lp.Backpack:FindFirstChild("Qi Gathering"))
+        if toolA then
+            if toolA.Parent ~= cA then pcall(function() hmA:EquipTool(toolA) end) end
+            pcall(function() toolA:Activate() end)
+        end
+    end
+    local st = getAlchemyStateCached(false, 25)
+    local aLv = tonumber(st and st.alchemy and st.alchemy.level) or 1
+    local aInto = tonumber(st and st.alchemy and st.alchemy.into) or 0
+    local aNeed = tonumber(st and st.alchemy and st.alchemy.need) or 0
+    local hLv = tonumber(st and st.herbalism and st.herbalism.level) or 1
+    local dG = tonumber(st and st.daily and st.daily.gathers) or dailyG
+    state.statusText = string.format(
+        "Alchemy Focus: Rank %d/14 (%d/%d) | Herb Lv.%d | Today %d/%d | Waiting Wild Herb...",
+        aLv, aInto, aNeed, hLv, dG, hardCap
+    )
+    task.wait(0.6)
+end
+
 local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()
     if state.autoMendWeapon and state._wearUrgent ~= nil then return true end
@@ -19076,6 +19146,16 @@ local function hasUrgentUpdate1Work()
     if state.autoWinterFortune and (tonumber(lp:GetAttribute("AuspiciousSnowEndsAt")) or 0) > workspace:GetServerTimeNow() then return true end
     local snwFn = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.isSoulNightWorkReady
     if state.autoSoulCultivation and snwFn and snwFn() then return true end
+    if state.autoAlchemy and not state.miningOnlyMode and lp:GetAttribute("InFallenRift") ~= true then
+        if state.autoAlchemyGather and findNearestAlchemyHerb(185) ~= nil then
+            local stA = getAlchemyStateCached(false, 45)
+            local dG = tonumber(stA and stA.daily and stA.daily.gathers) or 0
+            if dG < 150 then return true end
+        end
+        if state.autoAlchemyRefine and os.clock() - (state.lastAlchemyCheck or 0) >= 35 and hasReadyAlchemyCauldronWork(false) then
+            return true
+        end
+    end
     return false
 end
 
@@ -22963,6 +23043,7 @@ local function createGui()
                 if state.soulOnlyFocusMode then
                     state.autoSoulCultivation = true
                     state.miningOnlyMode = false
+                    state.alchemyOnlyMode = false
                 end
                 state.lastSoulCultCheck = 0
                 saveUserSettings(); buildUpdate1Tab(false)
@@ -22974,9 +23055,26 @@ local function createGui()
                 state.miningOnlyMode = not moOn
                 if state.miningOnlyMode then
                     state.soulOnlyFocusMode = false
+                    state.alchemyOnlyMode = false
                     state.autoMining = true
                 end
                 state.lastMiningCheck = 0
+                saveUserSettings(); buildUpdate1Tab(false)
+            end)
+            local aoOn = state.alchemyOnlyMode == true
+            local bAlchOnly = mkBtn(pg, nxt(), aoOn and "Alchemy Focus Mode: ON (Grind Max Lv.14)" or "Alchemy Focus Mode: OFF (Normal All-In-One)", 22,
+                aoOn and Color3.fromRGB(46, 152, 118) or Color3.fromRGB(58, 56, 70), nil, 10)
+            bAlchOnly.Activated:Connect(function()
+                state.alchemyOnlyMode = not aoOn
+                if state.alchemyOnlyMode then
+                    state.soulOnlyFocusMode = false
+                    state.miningOnlyMode = false
+                    state.autoAlchemy = true
+                    state.autoAlchemyGather = true
+                    state.autoAlchemyRefine = true
+                end
+                state.lastAlchemyCheck = 0
+                state.lastAlchemyGatherCheck = 0
                 saveUserSettings(); buildUpdate1Tab(false)
             end)
         end
@@ -24471,6 +24569,12 @@ local function startMainLoop()
             elseif isInSectBaseNow() then
                 pcall(ensureSectBaseExit, function() return not state.running or not state.autoQuest end)
                 task.wait(0.3)
+            elseif state.alchemyOnlyMode then
+                local okAf, errAf = pcall(runAlchemyFocusStep)
+                if not okAf then
+                    state.statusText = "Alchemy Focus Err: " .. tostring(errAf):sub(1, 55)
+                    task.wait(1.0)
+                end
             elseif state.miningOnlyMode then
                 pcall(rescueIfUnderground, nil)
                 if lp:GetAttribute("SoulProjected") == true then
