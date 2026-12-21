@@ -11431,15 +11431,16 @@ local BOSS_DROP_DEFS = {
     {mob = "BanditBossZheng", name = "Bandit Boss, Zheng", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(14, 115, -203), onlyMissing = true, titles = {"BanditKing"}, blood = {"SpiritWolf"}},
 }
 local function isBossSelected(def)
-    if state._alchemyBossForce == "Great" then
-        return def.mob == "AzureDragon" or def.mob == "YanluoKing" or def.mob == "Xuemang" or def.mob == "SwordPatriarch" or def.mob == "SwordMasterBao"
-    elseif state._alchemyBossForce == "Any" then
-        return def.tier == "SuperBoss" or def.tier == "Boss" or def.tier == "MiniBoss"
+    local bf = state.bossFilter
+    if type(bf) == "table" then
+        for _, d in ipairs(BOSS_DROP_DEFS) do
+            if bf[d.mob] == true then return bf[def.mob] == true end
+        end
+        if not state._alchemyBossForce then return false end
+    elseif not state._alchemyBossForce then
+        return def.defaultOn == true
     end
-    if type(state.bossFilter) ~= "table" then return def.defaultOn == true end
-    local v = state.bossFilter[def.mob]
-    if v == nil then return def.defaultOn == true end
-    return v == true
+    return def.mob == "AzureDragon" or def.mob == "YanluoKing" or def.mob == "Xuemang" or def.mob == "SwordPatriarch" or def.mob == "SwordMasterBao"
 end
 
 local function getDropNeedSnapshot()
@@ -19664,8 +19665,8 @@ local function runAlchemyFocusStep()
     if wantBoss and gE and gE.huntOpBossDrops and os.clock() - (state.lastAlchemyBossCheck or 0) >= 25 then
         state.lastAlchemyBossCheck = os.clock()
         state.statusText = "Alchemy Focus: Hunting " .. tostring(bossReason or "Bosses") .. "..."
-        state._alchemyBossForce = hiOnly and "Great" or "Any"
-        local okH, killed = pcall(gE.huntOpBossDrops, true, hiOnly)
+        state._alchemyBossForce = "Great"
+        local okH, killed = pcall(gE.huntOpBossDrops, true, false)
         state._alchemyBossForce = nil
         if okH and killed == true then
             state._alchemySnapAt = 0
