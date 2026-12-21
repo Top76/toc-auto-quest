@@ -18971,7 +18971,8 @@ local function walkSectBaseBridgeRoute(toHerbIsle, stopCond)
     end
     local pts = toHerbIsle and {
         r + Vector3.new(0, 3, 66),
-        r + Vector3.new(-16, 3, 16),
+        r + Vector3.new(4, 3, 30),
+        r + Vector3.new(-16, 3, 12),
         r + Vector3.new(-56.6, 3, -56.6),
         r + Vector3.new(-103.3, 3, -103.3),
         r + Vector3.new(-135.1, 3, -135.1),
@@ -18982,7 +18983,8 @@ local function walkSectBaseBridgeRoute(toHerbIsle, stopCond)
         r + Vector3.new(-135.1, 3, -135.1),
         r + Vector3.new(-103.3, 3, -103.3),
         r + Vector3.new(-56.6, 3, -56.6),
-        r + Vector3.new(-16, 3, 16),
+        r + Vector3.new(-16, 3, 12),
+        r + Vector3.new(4, 3, 30),
         r + Vector3.new(0, 3, 66),
     }
     state.statusText = toHerbIsle and "SectBase: Crossing Bridge to HerbIsle..." or "SectBase: Crossing HerbIsle Bridge to Gate..."
