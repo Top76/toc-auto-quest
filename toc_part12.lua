@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local ALCHEMY_WILD_MEADOW_POS,R,UPDATE2_CODES,VILLAGE_CAULDRON_POS,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,findSectBaseExitVeilPos,getChar=E.ALCHEMY_WILD_MEADOW_POS,E.R,E.UPDATE2_CODES,E.VILLAGE_CAULDRON_POS,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.findSectBaseExitVeilPos,E.getChar
-local isActivelyTraining,isFlyingNow,isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,leaveStation,lp,pickClearApproachPos=E.isActivelyTraining,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.leaveStation,E.lp,E.pickClearApproachPos
-local rescueIfUnderground,safeInvoke,state,touchLoopBeat,travelTo,unstickAnchor=E.rescueIfUnderground,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.unstickAnchor
-local function redeemKnownCodes(force)if not R.RedeemCode then return 0 end
+local R,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,findSectBaseExitVeilPos,getChar,isActivelyTraining,isFlyingNow,isInCaveNow=E.R,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.findSectBaseExitVeilPos,E.getChar,E.isActivelyTraining,E.isFlyingNow,E.isInCaveNow
+local isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,leaveStation,lp,pickClearApproachPos,rescueIfUnderground,safeInvoke,state=E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.leaveStation,E.lp,E.pickClearApproachPos,E.rescueIfUnderground,E.safeInvoke,E.state
+local touchLoopBeat,travelTo,unstickAnchor=E.touchLoopBeat,E.travelTo,E.unstickAnchor
+local function redeemKnownCodes(force)local UPDATE2_CODES={"5kLikes","SorryForDelay","Update2"}if not R.RedeemCode then return 0 end
 if not force and not state.autoRedeemCodes then return 0 end
 state._codesRedeemed=type(state._codesRedeemed)=="table"and state._codesRedeemed or{}local redeemed=0
 for _,code in ipairs(UPDATE2_CODES)do
@@ -243,8 +243,7 @@ if bestPos then return bestPos end
 end local cst=workspace:FindFirstChild("CauldronStation")if cst then local root=cst:FindFirstChild("Root")if root and root:IsA("BasePart")then return root.Position end local okP,cf=pcall(function()return cst:GetPivot()end)if okP and typeof(cf)=="CFrame"then return cf.Position end
 end
 if not isSectBaseServer()then
-return VILLAGE_CAULDRON_POS
-end
+return Vector3.new(-1100,143.1,610)end
 return nil
 end
 local function hasReadyAlchemyCauldronWork(forceCheck)if not R.AlchemyRequest or not state.autoAlchemy or not state.autoAlchemyRefine then return false end local st=getAlchemyStateCached(forceCheck==true,25)
@@ -622,9 +621,9 @@ if okH and killed==true then
 state._alchemySnapAt=0
 task.wait(0.25)return
 end
-end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-VILLAGE_CAULDRON_POS).Magnitude>375
+end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-Vector3.new(-1100,143.1,610)).Magnitude>375
 if curPos and(inVilSafe or tooFarFromCauldron)then
-state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,ALCHEMY_WILD_MEADOW_POS,function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
+state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,Vector3.new(-1100,134,780),function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
 or(dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return
 end
 if isFlyingNow()then pcall(ensureFlight,false)end
