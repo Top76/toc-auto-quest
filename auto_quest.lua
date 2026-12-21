@@ -220,6 +220,7 @@ local state = {
     autoAlchemyGarden = not (_prevSt and _prevSt.autoAlchemyGarden == false),
     autoAlchemyGardenMerit = not (_prevSt and _prevSt.autoAlchemyGardenMerit == false),
     autoAlchemyGardenDew = (_prevSt and _prevSt.autoAlchemyGardenDew == true) or false,
+    autoAlchemyBossHunt = not (_prevSt and _prevSt.autoAlchemyBossHunt == false),
     autoAlchemyShelf = (_prevSt and _prevSt.autoAlchemyShelf == true) or false,
     autoAlchemyJadeShop = (_prevSt and _prevSt.autoAlchemyJadeShop == true) or false,
     _alchemySnap = nil,
@@ -11364,6 +11365,11 @@ local BOSS_DROP_DEFS = {
     {mob = "BanditBossZheng", name = "Bandit Boss, Zheng", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(14, 115, -203), onlyMissing = true, titles = {"BanditKing"}, blood = {"SpiritWolf"}},
 }
 local function isBossSelected(def)
+    if state._alchemyBossForce == "Great" then
+        return def.mob == "AzureDragon" or def.mob == "YanluoKing" or def.mob == "Xuemang" or def.mob == "SwordPatriarch" or def.mob == "SwordMasterBao"
+    elseif state._alchemyBossForce == "Any" then
+        return def.tier == "SuperBoss" or def.tier == "Boss" or def.tier == "MiniBoss"
+    end
     if type(state.bossFilter) ~= "table" then return def.defaultOn == true end
     local v = state.bossFilter[def.mob]
     if v == nil then return def.defaultOn == true end
@@ -11443,7 +11449,7 @@ local function collectReadyBosses(allowCave)
     if not am and not pres then return {} end
     local now = os.clock()
     local inCave = isInCaveNow()
-    local mode = state.bossHuntMode or "Selected"
+    local mode = state._alchemyBossForce and "Selected" or (state.bossHuntMode or "Selected")
     local snap = getDropNeedSnapshot()
     local dangers = getDangerMobs(nil)
     local okTC, TC = pcall(function() return require(ReplicatedStorage.Modules.TitleConfig) end)
@@ -11589,7 +11595,7 @@ local function hasReadyOpBossHunt(forTrainInterrupt, highTierOnly)
         local hi = {}
         for _, item in ipairs(list) do
             local m = item.def and item.def.mob
-            if m == "HeartDemon" or m == "AzureDragon" or m == "YanluoKing" or m == "SwordPatriarch" then
+            if m == "HeartDemon" or m == "AzureDragon" or m == "YanluoKing" or m == "SwordPatriarch" or m == "Xuemang" or m == "SwordMasterBao" then
                 hi[#hi + 1] = item
             end
         end
@@ -14280,7 +14286,7 @@ local function huntOpBossDrops(allowCave, highTierOnly)
         local hi = {}
         for _, item in ipairs(readyList) do
             local m = item.def and item.def.mob
-            if m == "HeartDemon" or m == "AzureDragon" or m == "YanluoKing" or m == "SwordPatriarch" then
+            if m == "HeartDemon" or m == "AzureDragon" or m == "YanluoKing" or m == "SwordPatriarch" or m == "Xuemang" or m == "SwordMasterBao" then
                 hi[#hi + 1] = item
             end
         end
@@ -15672,7 +15678,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "alchemyOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
     "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyRefine", "autoAlchemyUsePills",
-    "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyGardenDew", "autoAlchemyShelf", "autoAlchemyJadeShop",
+    "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyGardenDew", "autoAlchemyBossHunt", "autoAlchemyShelf", "autoAlchemyJadeShop",
 }
 
 local function ensureBossFilterDefaults()
@@ -18618,6 +18624,23 @@ local function countCraftableRecipes(st, rec)
     return math.max(0, maxN)
 end
 
+local function respectsBreakthroughReserve(st, rec, bRec)
+    if type(bRec) ~= "table" or type(bRec.cost) ~= "table" or type(rec) ~= "table" or type(rec.cost) ~= "table" then
+        return true
+    end
+    local herbs = type(st.herbs) == "table" and st.herbs or {}
+    for hId, bNeed in pairs(bRec.cost) do
+        local rNeed = tonumber(rec.cost[hId]) or 0
+        if rNeed > 0 then
+            local have = tonumber(herbs[hId]) or 0
+            if (have - rNeed) < (tonumber(bNeed) or 0) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
 local function pickAlchemyRecipe(ac, st)
     if not ac or type(st) ~= "table" or type(st.alchemy) ~= "table" then return nil, false, 0 end
     local lv = math.max(1, tonumber(st.alchemy.level) or 1)
@@ -18630,7 +18653,12 @@ local function pickAlchemyRecipe(ac, st)
         -- Save herbs for Breakthrough Trial instead of burning them on lower/infuse crafts
         return nil, false, 0
     end
-    -- 2. Current-grade Infuse recipes (6 herbs, ZERO Dew -> +33% faster mastery XP at Grades 1, 2, 4, 6!)
+    -- 2. Breakthrough Herb Reserve: once mastery >= 72%, protect B<lv>'s 6+6 Yin/Yang herbs so Trial fires instantly at 100%!
+    local needXp = tonumber(st.alchemy.need) or 0
+    local intoXp = tonumber(st.alchemy.into) or 0
+    local bReserve = (lv < 14 and needXp > 0 and intoXp >= needXp * 0.72) and (ac.RecipeById and ac.RecipeById["B" .. lv]) or nil
+
+    -- 3. Current-grade Infuse recipes (6 herbs, ZERO Dew -> +33% faster mastery XP at Grades 1, 2, 4, 6!)
     local infuseByGrade = {
         [1] = { "IJade", "IIce" },
         [2] = { "ILightning", "IFire" },
@@ -18648,20 +18676,84 @@ local function pickAlchemyRecipe(ac, st)
             if infList then
                 for _, infId in ipairs(infList) do
                     local iRec = ac.RecipeById and ac.RecipeById[infId]
-                    if iRec and canAffordAlchemyRecipe(st, iRec) then
+                    if iRec and canAffordAlchemyRecipe(st, iRec) and (not bReserve or respectsBreakthroughReserve(st, iRec, bReserve)) then
                         return iRec.id, false, countCraftableRecipes(st, iRec)
                     end
                 end
             end
             for _, pfx in ipairs(laneOrder) do
                 local rec = ac.RecipeById and ac.RecipeById[pfx .. g]
-                if rec and canAffordAlchemyRecipe(st, rec) then
+                if rec and canAffordAlchemyRecipe(st, rec) and (not bReserve or respectsBreakthroughReserve(st, rec, bReserve)) then
                     return rec.id, false, countCraftableRecipes(st, rec)
                 end
             end
         end
     end
     return nil, false, 0
+end
+
+local function ensureAlchemyPouchRoom(ac, st, minFree, dryRun)
+    if not ac or type(st) ~= "table" or type(st.pills) ~= "table" then return 0, nil end
+    local maxStacks = tonumber(ac.Tuning and ac.Tuning.MaxStacks) or 80
+    local triggerAt = maxStacks - (minFree or 4)
+    if #st.pills < triggerAt then return 0, nil end
+    local cands = {}
+    for _, p in ipairs(st.pills) do
+        if type(p) == "table" and type(p.key) == "string" then
+            local rId, qual, traits = p.recipe, tonumber(p.quality), p.traits
+            if (not rId or not qual) and type(ac.parseKey) == "function" then
+                local okK, pr, pq, pt = pcall(ac.parseKey, p.key)
+                if okK and pr then
+                    rId = rId or pr
+                    qual = qual or tonumber(pq)
+                    traits = traits or pt
+                end
+            end
+            local rec = rId and ac.RecipeById and ac.RecipeById[rId]
+            local isProtected = (rec and (rec.shelf == true or (tonumber(rec.grade) or 0) >= 14))
+                or (type(rId) == "string" and rId:sub(1, 1) == "S")
+            local eff = (rId and type(ac.effect) == "function") and select(2, pcall(ac.effect, rId, qual or 1, traits or "")) or nil
+            local mult = (type(eff) == "table" and tonumber(eff.mult)) or 1
+            local gr = (rec and tonumber(rec.grade)) or 1
+            table.insert(cands, {
+                key = p.key,
+                recipe = tostring(rId or "?"),
+                mult = mult,
+                grade = gr,
+                qual = qual or 1,
+                protected = isProtected == true,
+            })
+        end
+    end
+    table.sort(cands, function(a, b)
+        if a.protected ~= b.protected then return not a.protected end
+        if a.mult ~= b.mult then return a.mult < b.mult end
+        if a.grade ~= b.grade then return a.grade < b.grade end
+        return a.qual < b.qual
+    end)
+    local targetFree = maxStacks - (minFree or 4) - 2
+    local needDrop = math.max(0, #st.pills - targetFree)
+    if dryRun then
+        return needDrop, cands[1]
+    end
+    local dropped = 0
+    for i = 1, math.min(needDrop, #cands) do
+        local c = cands[i]
+        if c.protected then break end
+        local okD = invokeAlchemy("Discard", c.key)
+        if okD then
+            dropped += 1
+            local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+            if gD then
+                pcall(gD, "ACT", "ALCHEMY_DISCARD", {
+                    recipe = c.recipe, grade = c.grade, mult = c.mult, left = #st.pills - dropped,
+                })
+            end
+            task.wait(0.18)
+        end
+    end
+    if dropped > 0 then state._alchemySnapAt = 0 end
+    return dropped, cands[1]
 end
 
 local function findAlchemyCauldronPos()
@@ -18823,7 +18915,10 @@ local function runAlchemyCauldronCycle(forceVisit)
         end
     end
 
-    -- 2. Breakthrough Trials & Perfect Pill Refining
+    -- 2. Auto-Discard weakest pills if pouch near 80-stack cap, then Breakthrough Trials & Perfect Refining
+    if ensureAlchemyPouchRoom(ac, st, 4, false) > 0 then
+        st = getAlchemyStateCached(true, 0) or st
+    end
     local maxCrafts = (isSectBaseServer() or forceVisit) and 10 or 5
     for _ = 1, maxCrafts do
         if not state.running or not state.autoQuest then break end
@@ -18901,14 +18996,15 @@ local function runAlchemyCauldronCycle(forceVisit)
     return didWork
 end
 
-local function pickBestPlantableSeed(ac, st)
+local function pickBestPlantableSeed(ac, st, minGrade)
     if not ac or type(st) ~= "table" or type(st.seeds) ~= "table" then return nil end
+    local floorG = tonumber(minGrade) or 1
     local bestId, bestGrade = nil, -1
     for seedId, cnt in pairs(st.seeds) do
         if (tonumber(cnt) or 0) > 0 then
             local h = ac.HerbById and ac.HerbById[seedId]
             local g = (h and tonumber(h.grade)) or 1
-            if g > bestGrade then
+            if g >= floorG and g > bestGrade then
                 bestGrade = g
                 bestId = seedId
             end
@@ -18938,18 +19034,22 @@ local function hasPendingGardenWork(st, forceCheck)
             end
         end
     end
+    local lv = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
     local unlocked = tonumber(g.unlocked) or 0
+    local reserveSlots = (lv >= 4 and unlocked >= 4) and ((unlocked >= 6) and 2 or 1) or 0
+    local usefulMinGrade = math.max(1, lv - 2)
     local plots = type(g.plots) == "table" and g.plots or {}
     local hasWell = type(g.extras) == "table" and g.extras.Well == true
     local nowSrv = workspace:GetServerTimeNow()
-    local hasSeed = pickBestPlantableSeed(ac, st) ~= nil
-    local growingCnt = 0
+    local hasHighSeed = pickBestPlantableSeed(ac, st, usefulMinGrade) ~= nil
+    local hasAnySeed = hasHighSeed or (pickBestPlantableSeed(ac, st, 1) ~= nil)
+    local growingCnt, emptyCnt = 0, 0
     for idx = 1, unlocked do
         local p = plots[idx] or plots[tostring(idx)]
         if type(p) ~= "table" or p.open ~= false then
             local hasCrop = type(p) == "table" and (p.herb ~= nil or p.seed ~= nil or p.crop ~= nil or p.id ~= nil)
             if not hasCrop then
-                if hasSeed then return true end
+                emptyCnt += 1
             else
                 local rem = tonumber(p.left) or tonumber(p.remaining)
                 local isReady = (p.ready == true)
@@ -18960,6 +19060,9 @@ local function hasPendingGardenWork(st, forceCheck)
                 growingCnt += 1
             end
         end
+    end
+    if emptyCnt > 0 and (hasHighSeed or (hasAnySeed and emptyCnt > reserveSlots)) then
+        return true
     end
     if state.autoAlchemyGardenDew == true and growingCnt > 0 and (tonumber(g.dewLeft) or 0) > 0 then
         return true
@@ -19227,6 +19330,26 @@ local function runAlchemyGardenCycle(forceRun)
         local nowSrv = workspace:GetServerTimeNow()
         local growingList = {}
 
+        local lvG = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
+        local reserveSlots = (lvG >= 4 and unlocked >= 4) and ((unlocked >= 6) and 2 or 1) or 0
+        local usefulMinGrade = math.max(1, lvG - 2)
+        -- Pre-count empty plots (after ready harvests, empty slots increase) so we keep Express Slots open for high-grade seeds!
+        local emptyRemaining = 0
+        for idx0 = 1, unlocked do
+            local p0 = plots[idx0] or plots[tostring(idx0)]
+            if type(p0) ~= "table" or p0.open ~= false then
+                local hc0 = type(p0) == "table" and (p0.herb ~= nil or p0.seed ~= nil or p0.crop ~= nil or p0.id ~= nil)
+                if not hc0 then
+                    emptyRemaining += 1
+                else
+                    local r0 = tonumber(p0.left) or tonumber(p0.remaining)
+                    if (p0.ready == true) or (r0 ~= nil and r0 <= 0) or (tonumber(p0.readyAt) ~= nil and tonumber(p0.readyAt) <= nowSrv) then
+                        emptyRemaining += 1
+                    end
+                end
+            end
+        end
+
         for idx = 1, unlocked do
             local p = plots[idx] or plots[tostring(idx)]
             if type(p) == "table" and p.open == false then continue end
@@ -19249,12 +19372,17 @@ local function runAlchemyGardenCycle(forceRun)
                 end
             end
             if not hasCrop then
-                local seedId = pickBestPlantableSeed(ac, st)
+                -- Express Slot rule: high-grade seeds (>= lv-2) always plant immediately; low-grade seeds only if emptyRemaining > reserveSlots!
+                local seedId = pickBestPlantableSeed(ac, st, usefulMinGrade)
+                if not seedId and emptyRemaining > reserveSlots then
+                    seedId = pickBestPlantableSeed(ac, st, 1)
+                end
                 if seedId then
                     local okPl = invokeAlchemy("Plant", idx, seedId)
                     if okPl then
                         planted += 1
                         passAct += 1
+                        emptyRemaining = math.max(0, emptyRemaining - 1)
                         hasCrop = true
                         if type(st.seeds) == "table" then
                             st.seeds[seedId] = math.max(0, (tonumber(st.seeds[seedId]) or 1) - 1)
@@ -19396,9 +19524,38 @@ local function runSectBaseSoloStep()
     task.wait(1.5)
 end
 
+local function needsAlchemyBossHunt(st, ac)
+    if state.autoAlchemyBossHunt == false then return false, false, nil end
+    ac = ac or getAlchemyConfig()
+    st = st or getAlchemyStateCached(false, 25)
+    if not ac or type(st) ~= "table" then return false, false, nil end
+    local lv = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
+    local herbs = type(st.herbs) == "table" and st.herbs or {}
+    local dailyG = tonumber(st.daily and st.daily.gathers) or 0
+    local hardCap = tonumber(ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap) or 300
+    -- 1. Rank 9-14 needs Great Beast Essence (30-150/craft) & Grade 10/14 seeds from Great Bosses!
+    if lv >= 9 then
+        local ess = tonumber(herbs.Essence) or 0
+        local needEss = (lv >= 13) and 150 or 60
+        local hasG10Herb = ((tonumber(herbs.DragonLingzhi) or 0) >= 8 or (tonumber(herbs.SnowLotus) or 0) >= 8)
+        if ess < needEss or (lv >= 10 and not hasG10Herb) then
+            return true, true, "GreatBoss Essence/G10-14 Seeds"
+        end
+    end
+    -- 2. Rank 7-9 needs BeastCore (5/craft) from any Boss/MiniBoss
+    if lv >= 7 and (tonumber(herbs.BeastCore) or 0) < 15 then
+        return true, false, "Boss BeastCore"
+    end
+    -- 3. Daily wild herb HardCap (300/300) reached -> productively hunt Great Bosses while Garden grows!
+    if dailyG >= hardCap then
+        return true, (lv >= 9), "Daily 300 Cap -> Boss Hunt"
+    end
+    return false, false, nil
+end
+
 local function runAlchemyFocusStep()
     state.questText = "Alchemy Focus Mode (Rank 1->14)"
-    state.objText = "Wild Meadow Herbs -> VillageCauldron Perfect Refine"
+    state.objText = "Wild Herbs + Garden + Boss Supplies -> Perfect Refine"
     pcall(rescueIfUnderground, nil)
     local gE = getgenv and getgenv().__TocEnv
     if lp:GetAttribute("SoulProjected") == true and gE and gE.returnSoulToBody then
@@ -19412,7 +19569,7 @@ local function runAlchemyFocusStep()
     if isInSmithyNow() then pcall(ensureSmithyState, false) end
     if isInCaveNow() then pcall(ensureCaveState, false) end
 
-    -- 1. If Spirit Field (Garden) in Sect Base has seeds/harvest/dew/merit work, pop open Slot 4 (Sect Token) -> tend Garden -> refine -> return!
+    -- 1. If Spirit Field (Garden) in Sect Base has seeds/harvest/dew/merit work, pop open Slot 4 (Sect Token) -> tend Garden -> return!
     if state.autoAlchemyGarden and hasPendingGardenWork(nil, false) then
         if visitSectBaseForGardenAndCauldron(false) then
             task.wait(0.2)
@@ -19432,10 +19589,25 @@ local function runAlchemyFocusStep()
         end
     end
 
-    -- 2. Immediately refine / Breakthrough Trial / Furnace Upgrade at VillageCauldron when >= 1 craft ready!
+    -- 3. Immediately refine / Breakthrough Trial / Furnace Upgrade at VillageCauldron when >= 1 craft ready!
     if hasReadyAlchemyCauldronWork(true) then
         if runAlchemyCauldronCycle(true) then
             task.wait(0.2)
+            return
+        end
+    end
+
+    -- 4. Auto-Boss Supply Hunt (BeastCore for Rank 7+, Great Beast Essence & G10-14 Seeds for Rank 9-14, or Daily 300 Cap!)
+    local wantBoss, hiOnly, bossReason = needsAlchemyBossHunt(st0, ac)
+    if wantBoss and gE and gE.huntOpBossDrops and os.clock() - (state.lastAlchemyBossCheck or 0) >= 25 then
+        state.lastAlchemyBossCheck = os.clock()
+        state.statusText = "Alchemy Focus: Hunting " .. tostring(bossReason or "Bosses") .. "..."
+        state._alchemyBossForce = hiOnly and "Great" or "Any"
+        local okH, killed = pcall(gE.huntOpBossDrops, true, hiOnly)
+        state._alchemyBossForce = nil
+        if okH and killed == true then
+            state._alchemySnapAt = 0
+            task.wait(0.25)
             return
         end
     end
@@ -23522,6 +23694,7 @@ local function createGui()
         addU1Toggle("Auto Use Best Alchemy Pills (Training)", "autoAlchemyUsePills")
         addU1Toggle("Sect Base Garden (Harvest/Plant/Water)", "autoAlchemyGarden", function() state.lastAlchemyGardenCheck = 0 end)
         addU1Toggle("Sect Base Garden Merit Upgrades", "autoAlchemyGardenMerit", function() state.lastAlchemyGardenCheck = 0 end)
+        addU1Toggle("Alchemy Auto-Boss Hunt (Cores/Essence/G10-14)", "autoAlchemyBossHunt", function() state.lastAlchemyBossCheck = 0 end)
         do
             local dwOn = state.autoAlchemyGardenDew == true
             local bDew = mkBtn(pg, nxt(), "Garden Growth Dew Finish (SPENDS JADE): " .. (dwOn and "ON" or "OFF"), 22,
