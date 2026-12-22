@@ -49,8 +49,15 @@ end
 end
 return best
 end
+local function isWildHerbGatherEnabledNow(st)if not state.autoAlchemy or not state.autoAlchemyGather then return false end
+st=st or getAlchemyStateCached(false,45)local lv=tonumber(st and st.alchemy and st.alchemy.level)or tonumber(lp:GetAttribute("AlchemyLevel"))or 1
+if lv>=14 and state.autoAlchemyGatherAtMaxRank~=true then
+return false
+end
+return true
+end
 local function gatherNearbyAlchemyHerbs(inSectBase,forceGather)if not R.AlchemyRequest then return false end
-if not forceGather and(not state.autoAlchemy or not state.autoAlchemyGather)then return false end
+if not isWildHerbGatherEnabledNow(nil)then return false end
 if not inSectBase and(isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true)then return false end local now=os.clock()if not forceGather and not inSectBase and now-(state.lastAlchemyGatherCheck or 0)<12 then
 return false
 end local maxRadius=inSectBase and 2500 or(forceGather and 360 or 200)local firstNode=findNearestAlchemyHerb(maxRadius)if not firstNode then
@@ -664,8 +671,7 @@ if state.autoAlchemyGarden and hasPendingGardenWork(nil,false)then
 if visitSectBaseForGardenAndCauldron(false)then
 task.wait(0.2)return
 end
-end local st0=getAlchemyStateCached(false,20)local ac=getAlchemyConfig()local dailyG=tonumber(st0 and st0.daily and st0.daily.gathers)or 0 local hardCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
-if dailyG<hardCap and findNearestAlchemyHerb(420)~=nil then
+end local st0=getAlchemyStateCached(false,20)local ac=getAlchemyConfig()local dailyG=tonumber(st0 and st0.daily and st0.daily.gathers)or 0 local hardCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300 local wildOn=isWildHerbGatherEnabledNow(st0)if wildOn and dailyG<hardCap and findNearestAlchemyHerb(420)~=nil then
 if gatherNearbyAlchemyHerbs(false,true)then
 task.wait(0.15)return
 end
@@ -683,7 +689,7 @@ end
 end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-Vector3.new(-1100,143.1,610)).Magnitude>375
 if curPos and(inVilSafe or tooFarFromCauldron)then
 state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,Vector3.new(-1100,134,780),function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
-or(dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return
+or(wildOn and dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return
 end
 if isFlyingNow()then pcall(ensureFlight,false)end
 if not isActivelyTraining()and hmA then local cA=lp.Character local toolA=cA and(cA:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering"))if toolA then
@@ -692,7 +698,7 @@ pcall(function()toolA:Activate()end)end
 end local st=getAlchemyStateCached(false,25)local aLv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local aInto=tonumber(st and st.alchemy and st.alchemy.into)or 0 local aNeed=tonumber(st and st.alchemy and st.alchemy.need)or 0 local hLv=tonumber(st and st.herbalism and st.herbalism.level)or 1 local dG=tonumber(st and st.daily and st.daily.gathers)or dailyG
 state.statusText=string.format("Alchemy Focus: Rank %d/14 (%d/%d) | Herb Lv.%d | Today %d/%d | Waiting Wild Herb...",aLv,aInto,aNeed,hLv,dG,hardCap)task.wait(0.6)end
 local function isAlchemyDailyCappedIdle()local stA=getAlchemyStateCached(false,25)local ac=getAlchemyConfig()local dailyG=tonumber(stA and stA.daily and stA.daily.gathers)or 0 local hardCap=tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
-if dailyG<hardCap then return false end
+if isWildHerbGatherEnabledNow(stA)and dailyG<hardCap then return false end
 if state.autoAlchemyGarden and hasPendingGardenWork(nil,false)then return false end
 if hasReadyAlchemyCauldronWork(true)then return false end
 return true
@@ -759,5 +765,5 @@ return true
 end
 pcall(patchWorldReadyClient)
 E.ensureAlchemyPouchRoom,E.enterInServerSectBase,E.findNearestAlchemyHerb,E.gatherNearbyAlchemyHerbs,E.getAlchemyConfig,E.getAlchemyStateCached,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork=ensureAlchemyPouchRoom,enterInServerSectBase,findNearestAlchemyHerb,gatherNearbyAlchemyHerbs,getAlchemyConfig,getAlchemyStateCached,hasPendingGardenWork,hasReadyAlchemyCauldronWork
-E.invokeAlchemy,E.isAlchemyDailyCappedIdle,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession,E.redeemKnownCodes=invokeAlchemy,isAlchemyDailyCappedIdle,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession,redeemKnownCodes
-E.runAlchemyCauldronCycle,E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=runAlchemyCauldronCycle,runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
+E.invokeAlchemy,E.isAlchemyDailyCappedIdle,E.isWildHerbGatherEnabledNow,E.needsAlchemyBossHunt,E.pickAlchemyRecipe,E.pickBestAlchemyPillForStat,E.pickBestPlantableSeed,E.playAlchemyRefineSession=invokeAlchemy,isAlchemyDailyCappedIdle,isWildHerbGatherEnabledNow,needsAlchemyBossHunt,pickAlchemyRecipe,pickBestAlchemyPillForStat,pickBestPlantableSeed,playAlchemyRefineSession
+E.redeemKnownCodes,E.runAlchemyCauldronCycle,E.runAlchemyFocusStep,E.runAlchemyGardenCycle,E.runSectBaseSoloStep,E.solveAlchemyFirePresses,E.visitSectBaseForGardenAndCauldron,E.walkSectBaseBridgeRoute=redeemKnownCodes,runAlchemyCauldronCycle,runAlchemyFocusStep,runAlchemyGardenCycle,runSectBaseSoloStep,solveAlchemyFirePresses,visitSectBaseForGardenAndCauldron,walkSectBaseBridgeRoute
