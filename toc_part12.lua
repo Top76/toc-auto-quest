@@ -1,8 +1,8 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local R,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,findSectBaseExitVeilPos,getChar,isActivelyTraining,isFlyingNow,isInCaveNow=E.R,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.findSectBaseExitVeilPos,E.getChar,E.isActivelyTraining,E.isFlyingNow,E.isInCaveNow
-local isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,leaveStation,lp,pickClearApproachPos,rescueIfUnderground,safeInvoke,state=E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.leaveStation,E.lp,E.pickClearApproachPos,E.rescueIfUnderground,E.safeInvoke,E.state
-local touchLoopBeat,travelTo,unstickAnchor=E.touchLoopBeat,E.travelTo,E.unstickAnchor
+local R,buildNavExcludes,ensureCaveState,ensureFlight,ensureSmithyState,findSectBaseExitVeilPos,getChar,isActivelyTraining,isAlchemyAutoBossHuntActive,isFlyingNow=E.R,E.buildNavExcludes,E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.findSectBaseExitVeilPos,E.getChar,E.isActivelyTraining,E.isAlchemyAutoBossHuntActive,E.isFlyingNow
+local isInCaveNow,isInSectBaseNow,isInSmithyNow,isInTrialOrBreakthrough,isSectBaseServer,leaveStation,lp,pickClearApproachPos,rescueIfUnderground,safeInvoke=E.isInCaveNow,E.isInSectBaseNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isSectBaseServer,E.leaveStation,E.lp,E.pickClearApproachPos,E.rescueIfUnderground,E.safeInvoke
+local state,touchLoopBeat,travelTo,unstickAnchor=E.state,E.touchLoopBeat,E.travelTo,E.unstickAnchor
 local function redeemKnownCodes(force)local UPDATE2_CODES={"5kLikes","SorryForDelay","Update2"}if not R.RedeemCode then return 0 end
 if not force and not state.autoRedeemCodes then return 0 end
 state._codesRedeemed=type(state._codesRedeemed)=="table"and state._codesRedeemed or{}local redeemed=0
@@ -647,18 +647,8 @@ if runAlchemyCauldronCycle(false)then
 task.wait(0.25)return
 end local st=getAlchemyStateCached(false,25)local lv=tonumber(st and st.alchemy and st.alchemy.level)or 1 local gPlots=tonumber(st and st.garden and st.garden.unlocked)or 0 local gLv=tonumber(st and st.garden and st.garden.level)or 0
 state.statusText=string.format("Sect Base Solo: Alch Lv.%d/14 | Garden Lv.%d (%d plots) | Waiting Herb Isle...",lv,gLv,gPlots)task.wait(1.5)end
-local function needsAlchemyBossHunt(st,ac)if state.autoAlchemyBossHunt==false then return false,false,nil end
-ac=ac or getAlchemyConfig()st=st or getAlchemyStateCached(false,25)if not ac or type(st)~="table"then return false,false,nil end local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)
- local herbs=type(st.herbs)=="table"and st.herbs or{}local dailyG=tonumber(st.daily and st.daily.gathers)or 0 local hardCap=tonumber(ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
-if lv>=9 then local ess=tonumber(herbs.Essence)or 0 local needEss=(lv>=13)and 150 or 60 local seeds=type(st.seeds)=="table"and st.seeds or{}local needG10Seeds=(lv>=10)and((tonumber(seeds.DragonLingzhi)or 0)<30 or(tonumber(seeds.SnowLotus)or 0)<30)local needG14Seeds=(lv>=14)and((tonumber(seeds.DaoFruit)or 0)<20)if ess<needEss or needG10Seeds or needG14Seeds then
-return true,true,"GreatBoss Essence/G10-14 Seeds"end
-end
-if lv>=7 and(tonumber(herbs.BeastCore)or 0)<15 then
-return true,false,"Boss BeastCore"end
-if dailyG>=hardCap then
-return true,(lv>=9),"Daily 300 Cap -> Boss Hunt"end
-return false,false,nil
-end
+local function needsAlchemyBossHunt(st,ac)if not isAlchemyAutoBossHuntActive()then return false,false,nil end
+return true,true,"5 Great Alchemy Bosses (Essence/G10-14 Seeds)"end
 local function runAlchemyFocusStep()state.questText="Alchemy Focus Mode (Rank 1->14)"state.objText="Wild Herbs + Garden + Boss Supplies -> Perfect Refine"pcall(rescueIfUnderground,nil)local gE=getgenv and getgenv().__TocEnv
 if lp:GetAttribute("SoulProjected")==true and gE and gE.returnSoulToBody then
 pcall(gE.returnSoulToBody,nil)end
