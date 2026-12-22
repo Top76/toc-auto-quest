@@ -4,7 +4,8 @@ local BIS_SET_ORDER,BIS_SLOTS,R,SECT_HALL_LAND,SMITHY_FURNACE_POS,autoEquipBestR
 local ensurePathWeaponReady,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findNearestAlchemyHerb,findSmithyPrompt,gatherSpiritWood,getAlchemyStateCached,getBiSProgressSummary,getChar=E.ensurePathWeaponReady,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findNearestAlchemyHerb,E.findSmithyPrompt,E.gatherSpiritWood,E.getAlchemyStateCached,E.getBiSProgressSummary,E.getChar
 local getForgeGradeMap,getMobPos,getSectGateVeils,hasPendingGardenWork,hasReadyAlchemyCauldronWork,hasReadyOpBossHunt,hasSatisfiedBiSSlot,isAlchemyDailyCappedIdle,isAtPeakRealms,isCavePos=E.getForgeGradeMap,E.getMobPos,E.getSectGateVeils,E.hasPendingGardenWork,E.hasReadyAlchemyCauldronWork,E.hasReadyOpBossHunt,E.hasSatisfiedBiSSlot,E.isAlchemyDailyCappedIdle,E.isAtPeakRealms,E.isCavePos
 local isFallenRiftPos,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isTravelScreenLoading,isYellowSpringsPos,leaveStation,lp=E.isFallenRiftPos,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isTravelScreenLoading,E.isYellowSpringsPos,E.leaveStation,E.lp
-local rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt,unpackRemoteOk=E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.unpackRemoteOk
+local pickSafeBossGearSet,rayFloor,refreshForgeSnap,runAutoMining,runForgeUpgradeCycle,safeInvoke,state,touchLoopBeat,travelTo,triggerPrompt=E.pickSafeBossGearSet,E.rayFloor,E.refreshForgeSnap,E.runAutoMining,E.runForgeUpgradeCycle,E.safeInvoke,E.state,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local unpackRemoteOk=E.unpackRemoteOk
 local isFallenRiftOpenNow
 local function hasUrgentUpdate1Work()if state.autoMendWeapon and state._wearUrgent~=nil then return true end
 if state.autoBossTickets and os.clock()-(state.lastTicketCheck or 0)>=18 then return true end
@@ -38,6 +39,7 @@ gEnv.hasUrgentUpdate1Work=hasUrgentUpdate1Work
 gEnv.gatherSpiritWood=gatherSpiritWood
 gEnv.ensurePathWeaponReady=ensurePathWeaponReady
 gEnv.equipBestGearSet=equipBestGearSet
+gEnv.pickSafeBossGearSet=pickSafeBossGearSet
 gEnv.getBiSProgressSummary=getBiSProgressSummary
 end
 end
@@ -523,9 +525,12 @@ didWork=true
 riftExitReason="cleared_bosses"break
 end
 end
-if bossUp and fightFn then
-equipBestGearSet("Combat",false)pcall(autoEquipBestRelics,"DropLuck",false)local sliceEnd=os.clock()+120
-fightFn({mobs={"AscendantBoundHeart","FallenImmortalAscendant","FallenImmortalGeneral"},inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,keepBuffs=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift Boss: "..tostring(bossId or "Fallen Immortal"),scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
+if bossUp and fightFn then local riftBossHp=0 local amB=workspace:FindFirstChild("World1")and workspace.World1:FindFirstChild("MobSpawns")and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")if amB then
+for _,mb in ipairs(amB:GetChildren())do local mid=tostring(mb:GetAttribute("MobId")or "")if mid=="FallenImmortalAscendant"or mid=="FallenImmortalGeneral"then local mh=mb:FindFirstChildOfClass("Humanoid")if mh and mh.Health>0 and mh.MaxHealth>riftBossHp then riftBossHp=mh.MaxHealth end
+end
+end
+end local riftBossGear=pickSafeBossGearSet(riftBossHp,3.0)equipBestGearSet(riftBossGear,false)pcall(autoEquipBestRelics,"DropLuck",false)local sliceEnd=os.clock()+120
+fightFn({mobs={"AscendantBoundHeart","FallenImmortalAscendant","FallenImmortalGeneral"},inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,keepBuffs=true,targetPosition=FALLEN_RIFT_CENTER,gearSet=riftBossGear,text="Fallen Rift Boss: "..tostring(bossId or "Fallen Immortal"),scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
 if mid=="AscendantBoundHeart"then return dist-20000 end
 if mid=="FallenImmortalAscendant"then return dist-10000 end
 if mid=="FallenImmortalGeneral"then return dist-8000 end
@@ -561,7 +566,7 @@ end
 end
 if not minedChaos and not hasLiveFallenRiftBoss()then
 if fightFn then local fightEnd=os.clock()+18
-fightFn({mobs=FALLEN_RIFT_MOBS,inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet="Combat",text="Fallen Rift: Hunting Fallen Court",scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
+fightFn({mobs=FALLEN_RIFT_MOBS,inCave=false,ignoreGuardDanger=true,ignoreReadiness=true,targetPosition=FALLEN_RIFT_CENTER,gearSet=pickSafeBossGearSet(0,3.0),text="Fallen Rift: Hunting Fallen Court",scoreFn=function(m,d)local mid=tostring(m:GetAttribute("MobId")or m.Name)local dist=tonumber(d)or 0
 if mid=="AscendantBoundHeart"then return dist-20000 end
 if mid=="FallenImmortalAscendant"then return dist-10000 end
 if mid=="FallenImmortalGeneral"then return dist-8000 end

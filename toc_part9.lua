@@ -169,8 +169,10 @@ return false
 end
 return mSet[m:GetAttribute("MobId")]==true
 end
-end
-fightFn({mob=def.mob,variants=def.variants,inCave=def.cave,targetPosition=targetPos,ignoreGuardDanger=(def.wardBoss==true),matchFn=wardMatchFn,text="Boss Hunt: "..(def.name or def.mob),},function()if not state.running or not state.autoQuest or not state.autoBossHunt or not isBossSelected(def)then return true end
+end local bossMaxHp=0
+for _,tmh in pairs(tracked)do
+if tmh and tmh.MaxHealth>bossMaxHp then bossMaxHp=tmh.MaxHealth end
+end local bossGear=(gEnv and gEnv.pickSafeBossGearSet)and gEnv.pickSafeBossGearSet(bossMaxHp,2.5)or "Combat"fightFn({mob=def.mob,variants=def.variants,inCave=def.cave,targetPosition=targetPos,ignoreGuardDanger=(def.wardBoss==true),matchFn=wardMatchFn,gearSet=bossGear,text="Boss Hunt: "..(def.name or def.mob),},function()if not state.running or not state.autoQuest or not state.autoBossHunt or not isBossSelected(def)then return true end
 for tm,tmh in pairs(tracked)do
 if not tm.Parent or tmh.Health<=0 then
 killed=true

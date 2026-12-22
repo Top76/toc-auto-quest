@@ -761,9 +761,15 @@ end
 end
 end
 end
-table.sort(pool,function(a,b)return(buyPriority[a.id]or 0)>(buyPriority[b.id]or 0)end)for _,it in ipairs(pool)do
- local left=(it.left~=nil)and tonumber(it.left)or((it.stock~=nil)and tonumber(it.stock)or 1)local price=tonumber(it.price)or math.huge local owned=it.owned==true or it.soldOut==true
+table.sort(pool,function(a,b)return(buyPriority[a.id]or 0)>(buyPriority[b.id]or 0)end)
+ local gardenReserve=0
+if state.autoAlchemyGardenMerit==true then local gSt=state._alchemySnap and state._alchemySnap.garden local gLv=tonumber(gSt and gSt.level)or 0
+if gLv<5 then local gMeritNeeds={100,150,300,600,1000}gardenReserve=gMeritNeeds[gLv+1]or 1000
+end
+end
+for _,it in ipairs(pool)do local left=(it.left~=nil)and tonumber(it.left)or((it.stock~=nil)and tonumber(it.stock)or 1)local price=tonumber(it.price)or math.huge local owned=it.owned==true or it.soldOut==true
 if needPillarTitle and it.id~="PillarOfTheSect"and(merit-price)<2000 then
+elseif gardenReserve>0 and it.id~="PillarOfTheSect"and(merit-price)<gardenReserve then
 elseif not owned and left>0 and price<=merit then local bOk,bRes=safeInvoke(sectR,5.5,"shopBuy",it.id)local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if bOk and type(bRes)=="table"and bRes.ok~=false then
 merit=math.max(0,merit-price)if it.id=="PillarOfTheSect"then needPillarTitle=false end

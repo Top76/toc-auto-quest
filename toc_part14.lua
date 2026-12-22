@@ -1,10 +1,10 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local MAX_SURFACE_RADIUS,R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,adjustTargetAvoidSectGates,areAllSoulUpgradesMaxed,buildNavExcludes,diagLog,ensureCaveState=E.MAX_SURFACE_RADIUS,E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.adjustTargetAvoidSectGates,E.areAllSoulUpgradesMaxed,E.buildNavExcludes,E.diagLog,E.ensureCaveState
-local ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findMySoulBodyPos,findNearestLiveSoulEcho,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy,getReplayCount=E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findMySoulBodyPos,E.findNearestLiveSoulEcho,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy,E.getReplayCount
-local getSafeDayEchoEnd,getSoulClockHour,getUnspentSoulTalentPoints,hasActiveSoulGaze,hasFlightClearance,isActivelyTraining,isBossReplayReady,isCavePos,isFallenRiftOpenNow,isFlyingNow=E.getSafeDayEchoEnd,E.getSoulClockHour,E.getUnspentSoulTalentPoints,E.hasActiveSoulGaze,E.hasFlightClearance,E.isActivelyTraining,E.isBossReplayReady,E.isCavePos,E.isFallenRiftOpenNow,E.isFlyingNow
-local isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos,leaveStation=E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos,E.leaveStation
-local lp,needsMoreSoulEssence,rayFloor,returnSoulToBody,runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim,sphereCollidable=E.lp,E.needsMoreSoulEssence,E.rayFloor,E.returnSoulToBody,E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim,E.sphereCollidable
-local state,stepCombatAirSteer,syncReplayDay,touchLoopBeat,travelTo,triggerPrompt,trySoulShortSnap,unpackRemoteOk=E.state,E.stepCombatAirSteer,E.syncReplayDay,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.trySoulShortSnap,E.unpackRemoteOk
+local MAX_SURFACE_RADIUS,R,SECT_HALL_LAND,SOUL_OPEN_PLAIN,SOUL_TALENT_PRIORITY,adjustTargetAvoidSectGates,areAllSoulUpgradesMaxed,autoEquipBestRelics,buildNavExcludes,diagLog=E.MAX_SURFACE_RADIUS,E.R,E.SECT_HALL_LAND,E.SOUL_OPEN_PLAIN,E.SOUL_TALENT_PRIORITY,E.adjustTargetAvoidSectGates,E.areAllSoulUpgradesMaxed,E.autoEquipBestRelics,E.buildNavExcludes,E.diagLog
+local ensureCaveState,ensureFlight,ensureSmithyState,ensureYellowSpringsState,equipBestGearSet,findMySoulBodyPos,findNearestLiveSoulEcho,getChar,getFallenRiftClockInfo,getNextSoulUpgradeBuy=E.ensureCaveState,E.ensureFlight,E.ensureSmithyState,E.ensureYellowSpringsState,E.equipBestGearSet,E.findMySoulBodyPos,E.findNearestLiveSoulEcho,E.getChar,E.getFallenRiftClockInfo,E.getNextSoulUpgradeBuy
+local getReplayCount,getSafeDayEchoEnd,getSoulClockHour,getUnspentSoulTalentPoints,hasActiveSoulGaze,hasFlightClearance,isActivelyTraining,isBossReplayReady,isCavePos,isFallenRiftOpenNow=E.getReplayCount,E.getSafeDayEchoEnd,E.getSoulClockHour,E.getUnspentSoulTalentPoints,E.hasActiveSoulGaze,E.hasFlightClearance,E.isActivelyTraining,E.isBossReplayReady,E.isCavePos,E.isFallenRiftOpenNow
+local isFlyingNow,isInCaveNow,isInSmithyNow,isInTrialOrBreakthrough,isInsideSectGateVeil,isInsideSectHall,isSoulDiveSupported,isSoulNightNow,isSoulNightWorkReady,isYellowSpringsPos=E.isFlyingNow,E.isInCaveNow,E.isInSmithyNow,E.isInTrialOrBreakthrough,E.isInsideSectGateVeil,E.isInsideSectHall,E.isSoulDiveSupported,E.isSoulNightNow,E.isSoulNightWorkReady,E.isYellowSpringsPos
+local leaveStation,lp,needsMoreSoulEssence,rayFloor,returnSoulToBody,runFallenRiftCycle,runGhostMarketBuyer,runWinterFortuneCycle,safeInvoke,setCombatAirAim=E.leaveStation,E.lp,E.needsMoreSoulEssence,E.rayFloor,E.returnSoulToBody,E.runFallenRiftCycle,E.runGhostMarketBuyer,E.runWinterFortuneCycle,E.safeInvoke,E.setCombatAirAim
+local sphereCollidable,state,stepCombatAirSteer,syncReplayDay,touchLoopBeat,travelTo,triggerPrompt,trySoulShortSnap,unpackRemoteOk=E.sphereCollidable,E.state,E.stepCombatAirSteer,E.syncReplayDay,E.touchLoopBeat,E.travelTo,E.triggerPrompt,E.trySoulShortSnap,E.unpackRemoteOk
 local function runSoulCultivationCycle(allowWhenPaused)if(not allowWhenPaused and not state.autoSoulCultivation)or not R.SoulCultRequest or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("SoulCultivationUnlocked")~=true or lp:GetAttribute("InFallenRift")==true then return false end local activeTrialAttr=tostring(lp:GetAttribute("SoulTrial")or "")if activeTrialAttr=="SeveredCord"then
 state.statusText="Soul Breakthrough: Walking Severed Cord back to body..."local scEnd=os.clock()+88
@@ -431,8 +431,8 @@ end
 end
 if bossMob then break end
 task.wait(0.25)end local killed=false local fightEnd=os.clock()+140
-if bossMob then
-fightFn({mob="YanluoJudgment",inCave=true,ignoreGuardDanger=true,matchFn=function(m)return m:GetAttribute("MobId")=="YanluoJudgment"and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)end,text="Boss Replay: Yanluo Judgment",},function()if not state.running or lp:GetAttribute("InYanluoArena")==nil or os.clock()>=fightEnd then
+if bossMob then local bHumY=bossMob:FindFirstChildOfClass("Humanoid")local yanGear=(gEnv and gEnv.pickSafeBossGearSet)and gEnv.pickSafeBossGearSet(bHumY and bHumY.MaxHealth or 0,2.5)or "Combat"pcall(autoEquipBestRelics,"DropLuck",false)fightFn({mob="YanluoJudgment",inCave=true,ignoreGuardDanger=true,gearSet=yanGear,matchFn=function(m)return m:GetAttribute("MobId")=="YanluoJudgment"
+and(m:GetAttribute("ArenaOwner")==nil or m:GetAttribute("ArenaOwner")==lp.UserId)end,text="Boss Replay: Yanluo Judgment",},function()if not state.running or lp:GetAttribute("InYanluoArena")==nil or os.clock()>=fightEnd then
 return true
 end
 if not bossMob.Parent then
@@ -477,7 +477,9 @@ state.replayCooldowns.HeartDemon=os.clock()+90
 logReplay(false,"cannot_face")return false
 end local fhd=R.FaceHeartDemon
 if fhd and lp:GetAttribute("InHeartDemonArena")==nil then
-pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
+if gEnv and gEnv.equipBestGearSet and gEnv.pickSafeBossGearSet then
+pcall(gEnv.equipBestGearSet,gEnv.pickSafeBossGearSet(0,2.5),false)end
+pcall(autoEquipBestRelics,"DropLuck",false)pcall(function()fhd:FireServer(tribId)end)end local wtEnter=os.clock()while state.running and os.clock()-wtEnter<12 do
 touchLoopBeat()if lp:GetAttribute("InHeartDemonArena")~=nil or isInTrialOrBreakthrough()then break end
 task.wait(0.2)end
 if lp:GetAttribute("InHeartDemonArena")==nil and not isInTrialOrBreakthrough()then
