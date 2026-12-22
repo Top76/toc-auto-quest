@@ -11456,7 +11456,7 @@ local BOSS_DROP_DEFS = {
     {mob = "YanluoKing", name = "Yanluo, King of Ten Courts", tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-25420, 524, 480), summonKey = "NineBendsGrotto/YanluoKingSpawn", skills = {"BonePatriarchPalm", "SoulReap"}, relics = {"JudgesBrush", "LifeDeathLedger"}},
     {mob = "SwordPatriarch", name = "Zhenyu, Sword Patriarch", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1000, 93, -124), skills = {"FloatingSword"}, blood = {"Celestial", "AzureDragon", "WhiteTiger", "VermillionBird"}},
     {mob = "PuppetMaster", name = "Puppet Master", tier = "Boss", cave = true, wardBoss = true, defaultOn = false, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(-24790, 509, 1270), titles = {"PuppetBreaker"}},
-    {mob = "Xuemang", name = "Canglan, Sea Serpent", variants = {"SeaSerpent"}, tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-24470, 518, 250), titles = {"BloodMistSlayer"}, blood = {"BloodMistPython", "VermillionBird", "TideStalker"}},
+    {mob = "Xuemang", name = "Canglan, Sea Serpent", variants = {"SeaSerpent", "XuemangGrotto"}, tier = "SuperBoss", cave = true, defaultOn = true, minHpRatio = 0.22, cd = 8, fallbackPos = Vector3.new(-24470, 518, 250), titles = {"BloodMistSlayer"}, blood = {"BloodMistPython", "VermillionBird", "TideStalker"}},
     {mob = "SwordMasterBao", name = "Swordmaster, Bao", tier = "Boss", cave = false, defaultOn = true, minHpRatio = 0.25, cd = 8, fallbackPos = Vector3.new(1236, 232, -232), titles = {"SwordHeart"}, blood = {"WhiteTiger", "Celestial", "NineTailedFox"}},
     {mob = "WhiteImpermanence", name = "White Impermanence, Xie Bi'an", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 30, fallbackPos = Vector3.new(-25385, 526, 650), titles = {"Impermanence"}},
     {mob = "BlackImpermanence", name = "Black Impermanence, Fan Wujiu", tier = "MiniBoss", cave = true, defaultOn = false, minHpRatio = 0.25, cd = 30, fallbackPos = Vector3.new(-25375, 526, 650), titles = {"Impermanence"}},
@@ -11467,17 +11467,31 @@ local BOSS_DROP_DEFS = {
     {mob = "RogueSectLeader", name = "Rogue Sect Leader", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(-214, 103, -334), onlyMissing = true, blood = {"HeartDemon"}},
     {mob = "BanditBossZheng", name = "Bandit Boss, Zheng", tier = "MiniBoss", cave = false, defaultOn = false, minHpRatio = 0.25, cd = 45, fallbackPos = Vector3.new(14, 115, -203), onlyMissing = true, titles = {"BanditKing"}, blood = {"SpiritWolf"}},
 }
+local ALCHEMY_GREAT_BOSS_SET = {
+    AzureDragon = true,
+    YanluoKing = true,
+    Xuemang = true,
+    SwordPatriarch = true,
+    SwordMasterBao = true,
+}
+
+local function isAlchemyAutoBossHuntActive()
+    if state.miningOnlyMode or state.soulOnlyFocusMode then return false end
+    return state.autoAlchemy == true and state.autoAlchemyBossHunt == true
+end
+
 local function isBossSelected(def)
+    if (isAlchemyAutoBossHuntActive() or state._alchemyBossForce) and ALCHEMY_GREAT_BOSS_SET[def.mob] then
+        return true
+    end
     local bf = state.bossFilter
     if type(bf) == "table" then
         for _, d in ipairs(BOSS_DROP_DEFS) do
             if bf[d.mob] == true then return bf[def.mob] == true end
         end
-        if not state._alchemyBossForce then return false end
-    elseif not state._alchemyBossForce then
-        return def.defaultOn == true
+        return false
     end
-    return def.mob == "AzureDragon" or def.mob == "YanluoKing" or def.mob == "Xuemang" or def.mob == "SwordPatriarch" or def.mob == "SwordMasterBao"
+    return def.defaultOn == true
 end
 
 local function getDropNeedSnapshot()
@@ -11612,6 +11626,9 @@ local function collectReadyBosses(allowCave)
             end
             if def.mob == "AzureDragon" and state._needLawThunder then
                 needScore += 45; majorNeed = true
+            end
+            if isAlchemyAutoBossHuntActive() and ALCHEMY_GREAT_BOSS_SET[def.mob] then
+                needScore += 35; majorNeed = true
             end
             local modeOk = (mode == "Selected") or ((not inCave or def.cave or majorNeed) and (not def.onlyMissing or needScore >= 25) and needScore > 0)
             if modeOk and (state.bossHuntCooldowns[def.mob] or 0) <= now then
@@ -19789,34 +19806,8 @@ local function runSectBaseSoloStep()
 end
 
 local function needsAlchemyBossHunt(st, ac)
-    if state.autoAlchemyBossHunt == false then return false, false, nil end
-    ac = ac or getAlchemyConfig()
-    st = st or getAlchemyStateCached(false, 25)
-    if not ac or type(st) ~= "table" then return false, false, nil end
-    local lv = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
-    local herbs = type(st.herbs) == "table" and st.herbs or {}
-    local dailyG = tonumber(st.daily and st.daily.gathers) or 0
-    local hardCap = tonumber(ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap) or 300
-    -- 1. Rank 9-14 needs Great Beast Essence (30-150/craft) & Grade 10/14 seeds from Great Bosses!
-    if lv >= 9 then
-        local ess = tonumber(herbs.Essence) or 0
-        local needEss = (lv >= 13) and 150 or 60
-        local seeds = type(st.seeds) == "table" and st.seeds or {}
-        local needG10Seeds = (lv >= 10) and ((tonumber(seeds.DragonLingzhi) or 0) < 30 or (tonumber(seeds.SnowLotus) or 0) < 30)
-        local needG14Seeds = (lv >= 14) and ((tonumber(seeds.DaoFruit) or 0) < 20)
-        if ess < needEss or needG10Seeds or needG14Seeds then
-            return true, true, "GreatBoss Essence/G10-14 Seeds"
-        end
-    end
-    -- 2. Rank 7-9 needs BeastCore (5/craft) from any Boss/MiniBoss
-    if lv >= 7 and (tonumber(herbs.BeastCore) or 0) < 15 then
-        return true, false, "Boss BeastCore"
-    end
-    -- 3. Daily wild herb HardCap (300/300) reached -> productively hunt Great Bosses while Garden grows!
-    if dailyG >= hardCap then
-        return true, (lv >= 9), "Daily 300 Cap -> Boss Hunt"
-    end
-    return false, false, nil
+    if not isAlchemyAutoBossHuntActive() then return false, false, nil end
+    return true, true, "5 Great Alchemy Bosses (Essence/G10-14 Seeds)"
 end
 
 local function runAlchemyFocusStep()
@@ -20081,6 +20072,9 @@ do
         gEnv.hasUrgentUpdate1Work = hasUrgentUpdate1Work
         gEnv.isWildHerbGatherEnabledNow = isWildHerbGatherEnabledNow
         gEnv.isAlchemyDailyCappedIdle = isAlchemyDailyCappedIdle
+        gEnv.isBossSelected = isBossSelected
+        gEnv.isAlchemyAutoBossHuntActive = isAlchemyAutoBossHuntActive
+        gEnv.collectReadyBosses = collectReadyBosses
         gEnv.pickBestPlantableSeed = pickBestPlantableSeed
         gEnv.pickAlchemyRecipe = pickAlchemyRecipe
         gEnv.gatherSpiritWood = gatherSpiritWood
@@ -23679,8 +23673,9 @@ local function createGui()
         end)
 
         mkLbl(pg, nxt(), "Select Bosses (Click to Toggle):", 20, nil, Color3.fromRGB(245, 214, 145), true)
-        if state._alchemyBossForce then
-            mkLbl(pg, nxt(), "Note: Alchemy Auto-Boss Hunt (" .. tostring(state._alchemyBossForce) .. ") active — your selections below are saved.", 18, nil, Color3.fromRGB(145, 225, 200), false)
+        local alchBossOn = isAlchemyAutoBossHuntActive()
+        if alchBossOn or state._alchemyBossForce then
+            mkLbl(pg, nxt(), "Note: Alchemy Auto-Boss Hunt ON — 5 Great Bosses ([Alch]) included automatically (checkboxes saved).", 18, nil, Color3.fromRGB(145, 225, 200), false)
         end
         local function isUserBossChecked(def)
             if type(state.bossFilter) ~= "table" then return def.defaultOn == true end
@@ -23692,9 +23687,12 @@ local function createGui()
         radar = (okRadar and type(radar) == "table") and radar or {}
         for _, def in ipairs(BOSS_DROP_DEFS) do
             local on = isUserBossChecked(def)
+            local viaAlch = alchBossOn and ALCHEMY_GREAT_BOSS_SET[def.mob] == true
+            local effOn = on or viaAlch
             local info = radar[def.mob] or {}
             local tag = (def.tier == "SuperBoss" and "[SB]" or (def.tier == "MiniBoss" and "[Mini]" or "[B]"))
                 .. (def.cave and "[Cave]" or "")
+                .. (viaAlch and "[Alch]" or "")
             local stBadge
             if info.tooStrong then
                 stBadge = "TooStrong"
@@ -23711,10 +23709,11 @@ local function createGui()
             end
             local bg = on
                 and (info.alive and Color3.fromRGB(48, 128, 76) or Color3.fromRGB(50, 88, 66))
-                or (info.alive and Color3.fromRGB(68, 62, 46) or Color3.fromRGB(44, 43, 52))
+                or (viaAlch and (info.alive and Color3.fromRGB(42, 114, 102) or Color3.fromRGB(44, 78, 76))
+                    or (info.alive and Color3.fromRGB(68, 62, 46) or Color3.fromRGB(44, 43, 52)))
             local fg = (info.alive and not info.tooStrong)
-                and (on and Color3.fromRGB(220, 255, 220) or Color3.fromRGB(245, 214, 145))
-                or (on and Color3.new(1, 1, 1) or Color3.fromRGB(165, 165, 175))
+                and (effOn and Color3.fromRGB(220, 255, 220) or Color3.fromRGB(245, 214, 145))
+                or (effOn and Color3.new(1, 1, 1) or Color3.fromRGB(165, 165, 175))
             local pitySuffix = ""
             local bpBoss = pityMap[def.mob]
             if type(bpBoss) == "table" then
@@ -24150,7 +24149,7 @@ local function createGui()
         addU1Toggle("Auto Use Best Alchemy Pills (Training)", "autoAlchemyUsePills")
         addU1Toggle("Sect Base Garden (Harvest/Plant/Water)", "autoAlchemyGarden", function() state.lastAlchemyGardenCheck = 0 end)
         addU1Toggle("Sect Base Garden Merit Upgrades", "autoAlchemyGardenMerit", function() state.lastAlchemyGardenCheck = 0 end)
-        addU1Toggle("Alchemy Auto-Boss Hunt (Cores/Essence/G10-14)", "autoAlchemyBossHunt", function() state.lastAlchemyBossCheck = 0 end)
+        addU1Toggle("Alchemy Auto-Boss Hunt (All 5 Great Drop Bosses)", "autoAlchemyBossHunt", function() state.lastAlchemyBossCheck = 0; state._bossSpawnDirty = true; pcall(buildBossesTab) end)
         do
             local dwOn = state.autoAlchemyGardenDew == true
             local bDew = mkBtn(pg, nxt(), "Garden Growth Dew Finish (SPENDS JADE): " .. (dwOn and "ON" or "OFF"), 22,

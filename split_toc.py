@@ -21,7 +21,7 @@ markers = [
     "\nlocal function triggerPrompt(",
     "\nlocal function needsManualUpgrade(",
     "\nlocal function isReqUnlocked(",
-    "\nlocal trainWithTool, maybeSaveTrainShrine, periodicTrainMaint",
+    "\nlocal function resolveMobFallback(",
     "\nlocal function evadeLethalBossIfNeeded(",
     "\nlocal function isObjComplete(",
     "\nlocal function refineBiSItem(",
