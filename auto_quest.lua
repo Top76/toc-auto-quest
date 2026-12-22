@@ -258,6 +258,7 @@ local state = {
     chestCfgVer = (_prevSt and tonumber(_prevSt.chestCfgVer)) or 2,
     bossHuntMode = (_prevSt and (_prevSt.bossHuntMode == "Selected" or _prevSt.bossHuntMode == "Missing")) and _prevSt.bossHuntMode or "Selected",
     bossIncludeCave = not (_prevSt and _prevSt.bossIncludeCave == false),
+    autoFortuneBossGear = not (_prevSt and _prevSt.autoFortuneBossGear == false),
     bossFilter = _prevSt and type(_prevSt.bossFilter) == "table" and _prevSt.bossFilter or nil,
     _bossSpawnDirty = false,
     _chestSpawnDirty = false,
@@ -8656,12 +8657,23 @@ local function autoClaimSectFree()
             end
         end
         table.sort(pool, function(a, b) return (buyPriority[a.id] or 0) > (buyPriority[b.id] or 0) end)
+        local gardenReserve = 0
+        if state.autoAlchemyGardenMerit == true then
+            local gSt = state._alchemySnap and state._alchemySnap.garden
+            local gLv = tonumber(gSt and gSt.level) or 0
+            if gLv < 5 then
+                local gMeritNeeds = { 100, 150, 300, 600, 1000 }
+                gardenReserve = gMeritNeeds[gLv + 1] or 1000
+            end
+        end
         for _, it in ipairs(pool) do
             local left = (it.left ~= nil) and tonumber(it.left) or ((it.stock ~= nil) and tonumber(it.stock) or 1)
             local price = tonumber(it.price) or math.huge
             local owned = it.owned == true or it.soldOut == true
             if needPillarTitle and it.id ~= "PillarOfTheSect" and (merit - price) < 2000 then
                 -- Save merit until permanent Pillar of the Sect title (2000 merit) is bought!
+            elseif gardenReserve > 0 and it.id ~= "PillarOfTheSect" and (merit - price) < gardenReserve then
+                -- Save merit until Garden reaches Lv.5 Spirit Soil (+50% Garden Luck, +40% speed, 10 plots)
             elseif not owned and left > 0 and price <= merit then
                 local bOk, bRes = safeInvoke(sectR, 5.5, "shopBuy", it.id)
                 local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
@@ -14442,6 +14454,11 @@ local function huntOpBossDrops(allowCave, highTierOnly)
                         return mSet[m:GetAttribute("MobId")] == true
                     end
                 end
+                local bossMaxHp = 0
+                for _, tmh in pairs(tracked) do
+                    if tmh and tmh.MaxHealth > bossMaxHp then bossMaxHp = tmh.MaxHealth end
+                end
+                local bossGear = (gEnv and gEnv.pickSafeBossGearSet) and gEnv.pickSafeBossGearSet(bossMaxHp, 2.5) or "Combat"
                 fightFn({
                     mob = def.mob,
                     variants = def.variants,
@@ -14449,6 +14466,7 @@ local function huntOpBossDrops(allowCave, highTierOnly)
                     targetPosition = targetPos,
                     ignoreGuardDanger = (def.wardBoss == true),
                     matchFn = wardMatchFn,
+                    gearSet = bossGear,
                     text = "Boss Hunt: " .. (def.name or def.mob),
                 }, function()
                     if not state.running or not state.autoQuest or not state.autoBossHunt or not isBossSelected(def) then return true end
@@ -15759,7 +15777,7 @@ end
 local SETTINGS_BOOL_KEYS = {
     "autoQuest", "autoPills", "autoPausePills", "autoBreakthrough", "autoManuals", "autoUpgrade",
     "autoSaveShrine", "autoRespawnReturn", "autoFastTravel", "autoFlight", "autoScanAvoid",
-    "autoJumpTravel", "autoNoclip", "autoBossHunt", "bossIncludeCave", "autoChests", "autoBlockParry",
+    "autoJumpTravel", "autoNoclip", "autoBossHunt", "bossIncludeCave", "autoFortuneBossGear", "autoChests", "autoBlockParry",
     "autoCaveFlight", "pillFallbackAuto", "chestCollectAll", "chestIncludeGuarded",
     "autoBlessing", "autoSectFree", "autoCombineMaps", "autoRefineManuals", "skipLowChestsAtEndgame",
     "autoPathLaw", "autoPathTurbo", "autoMining", "autoBuyJadePick", "autoForge", "autoForgeMinigame",
@@ -16248,6 +16266,11 @@ local function processQuest(quest)
         if dlgConn then dlgConn:Disconnect() end
         local fhd = R.FaceHeartDemon
         if fhd and lp:GetAttribute("InHeartDemonArena") == nil then
+            local gEnvF = getgenv and getgenv().__TocEnv
+            if gEnvF and gEnvF.equipBestGearSet and gEnvF.pickSafeBossGearSet then
+                pcall(gEnvF.equipBestGearSet, gEnvF.pickSafeBossGearSet(0, 2.5), false)
+            end
+            pcall(autoEquipBestRelics, "DropLuck", false)
             pcall(function() fhd:FireServer(tribId) end)
         end
         local wt = os.clock()
@@ -17242,7 +17265,7 @@ local function scoreItemForSet(it, setKey, gradeMap)
         if it.kind == wantKind then wepPref = 40 end
     end
     if setKey == "Fortune" or setKey == "Qi" or setKey == "Body" or setKey == "Soul" then
-        return math.floor(statVal * 1000000) + runeMatch * 50000 + g * 5000 + q * 800 + ref * 100 + wepPref
+        return math.floor(statVal * 1000000) + runeMatch * 5000 + g * 5000 + q * 800 + ref * 100 + wepPref
     end
     return g * 100000 + runeMatch * 25000 + q * 4000 + ref * 300 + statVal * 100 + wepPref
 end
@@ -17265,6 +17288,25 @@ local function getBiSProgressSummary(snap)
         out[setKey] = { chaos = done, flawless = flawless6 }
     end
     return out
+end
+
+local function pickSafeBossGearSet(bossMaxHp, minSafeRatio)
+    if state.autoFortuneBossGear == false or state.autoSwapGearSet == false then return "Combat" end
+    local _, myHum = getChar()
+    local myHp = myHum and myHum.MaxHealth or 0
+    local bHp = tonumber(bossMaxHp) or 0
+    local ratio = tonumber(minSafeRatio) or 2.5
+    if bHp > 0 and myHp > 0 and myHp < bHp * ratio then return "Combat" end
+    local snap = state._forgeSnap
+    if type(snap) == "table" and type(snap.items) == "table" then
+        for _, it in ipairs(snap.items) do
+            if type(it) == "table" and not it.broken then
+                local fv = (type(it.stats) == "table" and tonumber(it.stats.Fortune)) or 0
+                if it.rune == "Fortune" or fv > 0.05 then return "Fortune" end
+            end
+        end
+    end
+    return "Combat"
 end
 
 local function equipBestGearSet(setKey, force)
@@ -19916,6 +19958,7 @@ do
         gEnv.gatherSpiritWood = gatherSpiritWood
         gEnv.ensurePathWeaponReady = ensurePathWeaponReady
         gEnv.equipBestGearSet = equipBestGearSet
+        gEnv.pickSafeBossGearSet = pickSafeBossGearSet
         gEnv.getBiSProgressSummary = getBiSProgressSummary
     end
 end
@@ -20887,7 +20930,19 @@ local function runFallenRiftCycle(allowWhenPaused)
 
         -- Priority 1: ALWAYS fight AscendantBoundHeart > FallenImmortalAscendant > FallenImmortalGeneral immediately!
         if bossUp and fightFn then
-            equipBestGearSet("Combat", false)
+            local riftBossHp = 0
+            local amB = workspace:FindFirstChild("World1") and workspace.World1:FindFirstChild("MobSpawns") and workspace.World1.MobSpawns:FindFirstChild("ActiveMobs")
+            if amB then
+                for _, mb in ipairs(amB:GetChildren()) do
+                    local mid = tostring(mb:GetAttribute("MobId") or "")
+                    if mid == "FallenImmortalAscendant" or mid == "FallenImmortalGeneral" then
+                        local mh = mb:FindFirstChildOfClass("Humanoid")
+                        if mh and mh.Health > 0 and mh.MaxHealth > riftBossHp then riftBossHp = mh.MaxHealth end
+                    end
+                end
+            end
+            local riftBossGear = pickSafeBossGearSet(riftBossHp, 3.0)
+            equipBestGearSet(riftBossGear, false)
             pcall(autoEquipBestRelics, "DropLuck", false)
             local sliceEnd = os.clock() + 120
             fightFn({
@@ -20897,7 +20952,7 @@ local function runFallenRiftCycle(allowWhenPaused)
                 ignoreReadiness = true,
                 keepBuffs = true,
                 targetPosition = FALLEN_RIFT_CENTER,
-                gearSet = "Combat",
+                gearSet = riftBossGear,
                 text = "Fallen Rift Boss: " .. tostring(bossId or "Fallen Immortal"),
                 scoreFn = function(m, d)
                     local mid = tostring(m:GetAttribute("MobId") or m.Name)
@@ -20973,7 +21028,7 @@ local function runFallenRiftCycle(allowWhenPaused)
                         ignoreGuardDanger = true,
                         ignoreReadiness = true,
                         targetPosition = FALLEN_RIFT_CENTER,
-                        gearSet = "Combat",
+                        gearSet = pickSafeBossGearSet(0, 3.0),
                         text = "Fallen Rift: Hunting Fallen Court",
                         scoreFn = function(m, d)
                             local mid = tostring(m:GetAttribute("MobId") or m.Name)
@@ -22453,10 +22508,14 @@ local function runSingleBossReplay(bossKey, ignoreMaster)
         local killed = false
         local fightEnd = os.clock() + 140
         if bossMob then
+            local bHumY = bossMob:FindFirstChildOfClass("Humanoid")
+            local yanGear = (gEnv and gEnv.pickSafeBossGearSet) and gEnv.pickSafeBossGearSet(bHumY and bHumY.MaxHealth or 0, 2.5) or "Combat"
+            pcall(autoEquipBestRelics, "DropLuck", false)
             fightFn({
                 mob = "YanluoJudgment",
                 inCave = true,
                 ignoreGuardDanger = true,
+                gearSet = yanGear,
                 matchFn = function(m)
                     return m:GetAttribute("MobId") == "YanluoJudgment"
                         and (m:GetAttribute("ArenaOwner") == nil or m:GetAttribute("ArenaOwner") == lp.UserId)
@@ -22538,6 +22597,10 @@ local function runSingleBossReplay(bossKey, ignoreMaster)
         end
         local fhd = R.FaceHeartDemon
         if fhd and lp:GetAttribute("InHeartDemonArena") == nil then
+            if gEnv and gEnv.equipBestGearSet and gEnv.pickSafeBossGearSet then
+                pcall(gEnv.equipBestGearSet, gEnv.pickSafeBossGearSet(0, 2.5), false)
+            end
+            pcall(autoEquipBestRelics, "DropLuck", false)
             pcall(function() fhd:FireServer(tribId) end)
         end
         local wtEnter = os.clock()
@@ -23308,6 +23371,13 @@ local function createGui()
             state.autoBossHunt = not state.autoBossHunt
             if state.autoBossHunt then state._bossSpawnDirty = true end
             saveUserSettings(); refreshMainToggles(); buildBossesTab()
+        end)
+
+        local bFG = mkBtn(pg, nxt(), "Auto Fortune Gear (Safe Bosses): " .. (state.autoFortuneBossGear ~= false and "ON" or "OFF"), 24,
+            state.autoFortuneBossGear ~= false and Color3.fromRGB(165, 130, 42) or Color3.fromRGB(70, 70, 82))
+        bFG.Activated:Connect(function()
+            state.autoFortuneBossGear = not (state.autoFortuneBossGear ~= false)
+            saveUserSettings(); buildBossesTab()
         end)
 
         local isSelMode = ((state.bossHuntMode or "Selected") == "Selected")
