@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="1c4cc69"end
+if getgenv then getgenv().__TocBuildVer="75fe7f4"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -9517,8 +9517,18 @@ end
 end
 return nil,false,0
 end
-local function ensureAlchemyPouchRoom(ac,st,minFree,dryRun)if not ac or type(st)~="table"or type(st.pills)~="table"then return 0,nil end local maxStacks=tonumber(ac.Tuning and ac.Tuning.MaxStacks)or 80
- local triggerAt=maxStacks-(minFree or 4)if #st.pills<triggerAt then return 0,nil end local cands={}for _,p in ipairs(st.pills)do
+local function collectAlchemyPillEntries(pillsTbl)local out={}if type(pillsTbl)~="table"then return out end
+for k,v in pairs(pillsTbl)do
+if type(k)=="string"and(tonumber(v)or 0)>0 then
+table.insert(out,{key=k,count=tonumber(v)or 1})elseif type(v)=="table"and type(v.key)=="string"then local c=tonumber(v.count)or tonumber(v.n)or 1
+if c>0 then
+table.insert(out,{key=v.key,count=c,recipe=v.recipe,quality=v.quality,traits=v.traits})end
+end
+end
+return out
+end
+local function ensureAlchemyPouchRoom(ac,st,minFree,dryRun)if not ac or type(st)~="table"or type(st.pills)~="table"then return 0,nil end local entries=collectAlchemyPillEntries(st.pills)
+ local totalKinds=#entries local maxStacks=tonumber(ac.Tuning and ac.Tuning.MaxStacks)or 80 local triggerAt=maxStacks-(minFree or 4)if totalKinds<triggerAt then return 0,nil end local cands={}for _,p in ipairs(entries)do
 if type(p)=="table"and type(p.key)=="string"then local rId,qual,traits=p.recipe,tonumber(p.quality),p.traits
 if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=pcall(ac.parseKey,p.key)if okK and pr then
 rId=rId or pr
@@ -9528,18 +9538,21 @@ end local rec=rId and ac.RecipeById and ac.RecipeById[rId]local isProtected=(rec
 table.insert(cands,{key=p.key,recipe=tostring(rId or "?"),mult=mult,grade=gr,qual=qual or 1,protected=isProtected==true,})end
 end
 table.sort(cands,function(a,b)if a.protected~=b.protected then return not a.protected end
-if a.mult~=b.mult then return a.mult<b.mult end
 if a.grade~=b.grade then return a.grade<b.grade end
+if a.mult~=b.mult then return a.mult<b.mult end
 return a.qual<b.qual
-end)local targetFree=maxStacks-(minFree or 4)-2 local needDrop=math.max(0,#st.pills-targetFree)if dryRun then
+end)local targetFree=maxStacks-(minFree or 4)-2 local needDrop=math.max(0,totalKinds-targetFree)if dryRun then
 return needDrop,cands[1]end local dropped=0
 for i =1,math.min(needDrop,#cands)do local c=cands[i]if c.protected then break end local okD=invokeAlchemy("Discard",c.key)if okD then
 dropped+=1 local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
-pcall(gD,"ACT","ALCHEMY_DISCARD",{recipe=c.recipe,grade=c.grade,mult=c.mult,left=#st.pills-dropped,})end
+pcall(gD,"ACT","ALCHEMY_DISCARD",{recipe=c.recipe,grade=c.grade,mult=c.mult,left=totalKinds-dropped,})end
 task.wait(0.18)end
 end
-if dropped>0 then state._alchemySnapAt=0 end
+if dropped>0 then
+state._alchemySnapAt=0
+state._alchemyPouchBlockedUntil=0
+end
 return dropped,cands[1]end
 local function findAlchemyCauldronPos()local okCS,cs=pcall(function()return game:GetService("CollectionService")end)
  local _,_,hrp=getChar()local curPos=hrp and hrp.Position or nil
@@ -9563,6 +9576,7 @@ local function hasReadyAlchemyCauldronWork(forceCheck)if not R.AlchemyRequest or
 if type(fn)=="table"and(tonumber(st.stones)or 0)>=(tonumber(fn.stones)or math.huge)and(tonumber(st.herbs and st.herbs.LotusSeed)or 0)>=(tonumber(fn.seeds)or math.huge)then
 return true
 end local recId,isTrial,cnt=pickAlchemyRecipe(ac,st)if not recId then return false end
+if not isTrial and os.clock()<(state._alchemyPouchBlockedUntil or 0)then return false end
 if isTrial or forceCheck or state.alchemyOnlyMode then return true end local _,_,hrp=getChar()
  local cPos=findAlchemyCauldronPos()if hrp and cPos and(hrp.Position-cPos).Magnitude<=220 then
 return cnt>=1
@@ -9621,7 +9635,12 @@ st=getAlchemyStateCached(true,0)or st
 end local maxCrafts=(isSectBaseServer()or forceVisit)and 10 or 5
 for _ =1,maxCrafts do
 if not state.running or not state.autoQuest then break end
-if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)local beginAnchor=math.max(rT0,os.clock()-0.45)if not okB or type(sess)~="table"then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end
+if ensureAlchemyPouchRoom(ac,st,2,false)>0 then
+st=getAlchemyStateCached(true,0)or st
+end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)local beginAnchor=math.max(rT0,os.clock()-0.45)if not okB or type(sess)~="table"then local msgLow=tostring(bMsg or ""):lower()if msgLow:find("satchel",1,true)or msgLow:find("full",1,true)or msgLow:find("80",1,true)then
+state._alchemyPouchBlockedUntil=os.clock()+180
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"ACT","ALCHEMY_REFINE",{recipe=recId,trial=isTrial,ok=false,msg=tostring(bMsg or ""):sub(1,60)})end
 break
@@ -9639,8 +9658,8 @@ end
 end
 if state.autoAlchemyShelf==true then local lv=tonumber(st.alchemy and st.alchemy.level)or 1
 if lv>=10 and type(ac.Shelf)=="table"then local topG=math.min(14,lv)local sh=ac.Shelf[topG]if sh and(tonumber(st.jade)or 0)>=(tonumber(sh.jade)or math.huge)then local hasShelf=false
-for _,p in ipairs(st.pills or{})do
-if type(p)=="table"and(p.recipe==("S"..topG)or tostring(p.key or ""):find("S"..topG,1,true))then
+for _,p in ipairs(collectAlchemyPillEntries(st.pills))do
+if p.recipe==("S"..topG)or tostring(p.key or ""):find("S"..topG,1,true)then
 hasShelf=true;break
 end
 end
@@ -9921,7 +9940,7 @@ return didG
 end
 local function pickBestAlchemyPillForStat(statType,minMult)if not R.AlchemyRequest or not state.autoAlchemyUsePills then return nil end local ac=getAlchemyConfig()
  local st=getAlchemyStateCached(false,25)if not ac or type(st)~="table"or type(st.pills)~="table"then return nil end local best,bestMult=nil,tonumber(minMult)or 0
-for _,p in ipairs(st.pills)do
+for _,p in ipairs(collectAlchemyPillEntries(st.pills))do
 if type(p)=="table"and type(p.key)=="string"then local cnt=tonumber(p.count)or tonumber(p.n)or 1
 if cnt>0 then local rId,qual,traits=p.recipe,tonumber(p.quality),p.traits
 if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=pcall(ac.parseKey,p.key)if okK and pr then
@@ -11890,8 +11909,12 @@ end)end)local bShop=mkBtn(rAct2,2,"Smart Shops",24,Color3.fromRGB(54,122,134),ni
 bSoul.Activated:Connect(function()runManualU1(function()runSoulCultivationCycle(true)end)end)local rAct3=mkRow(pg,nxt(),24)local bGather=mkBtn(rAct3,1,"Gather Forge Mats Now (Silk/Wood/Hide/Smelt)",24,Color3.fromRGB(48,126,94),nil,10)bGather.Size=UDim2.new(1,0,1,0)bGather.Activated:Connect(function()runManualU1(function()runForgeMatGatherCycle(true)end)end)
 mkLbl(pg,nxt(),"Update 2 — Alchemy & Codes (Solo Only):",20,nil,Color3.fromRGB(150,238,198),true)do local alchSt=getAlchemyStateCached and getAlchemyStateCached(forceFetch==true,20)or nil local aLv=tonumber(alchSt and alchSt.alchemy and alchSt.alchemy.level)or tonumber(lp:GetAttribute("AlchemyLevel"))or 1 local aInto=tonumber(alchSt and alchSt.alchemy and alchSt.alchemy.into)or 0
  local aNeed=tonumber(alchSt and alchSt.alchemy and alchSt.alchemy.need)or 0 local hLv=tonumber(alchSt and alchSt.herbalism and alchSt.herbalism.level)or 1 local fTier=tonumber(alchSt and alchSt.furnace)or 1 local gInfo=type(alchSt)=="table"and alchSt.garden or nil local gStr=(type(gInfo)=="table"and gInfo.atBase==true)
-and string.format("Base Lv.%d (%d plots, Dew %d)",tonumber(gInfo.level)or 0,tonumber(gInfo.unlocked)or 0,tonumber(gInfo.dewLeft)or 0)or string.format("MainWorld (Merit %d)",tonumber(gInfo and gInfo.merit)or tonumber(lp:GetAttribute("SectMerit"))or 0)local pCnt=type(alchSt and alchSt.pills)=="table"and #alchSt.pills or 0 local alchTxt=string.format("Rank %d/14 (%d/%d%s) | Herb Lv.%d | Furnace T%d | Pouch %d\nField: %s",
-aLv,aInto,aNeed,(alchSt and alchSt.alchemy and alchSt.alchemy.ready)and " READY!"or "",hLv,fTier,pCnt,gStr)mkLbl(pg,nxt(),alchTxt,30,Color3.fromRGB(28,38,38),Color3.fromRGB(165,244,212),true)end
+and string.format("Base Lv.%d (%d plots, Dew %d)",tonumber(gInfo.level)or 0,tonumber(gInfo.unlocked)or 0,tonumber(gInfo.dewLeft)or 0)or string.format("MainWorld (Merit %d)",tonumber(gInfo and gInfo.merit)or tonumber(lp:GetAttribute("SectMerit"))or 0)local pCnt=0
+if type(alchSt and alchSt.pills)=="table"then
+for _,pv in pairs(alchSt.pills)do
+if(type(pv)=="number"and pv>0)or type(pv)=="table"then pCnt+=1 end
+end
+end local alchTxt=string.format("Rank %d/14 (%d/%d%s) | Herb Lv.%d | Furnace T%d | Pouch %d\nField: %s",aLv,aInto,aNeed,(alchSt and alchSt.alchemy and alchSt.alchemy.ready)and " READY!"or "",hLv,fTier,pCnt,gStr)mkLbl(pg,nxt(),alchTxt,30,Color3.fromRGB(28,38,38),Color3.fromRGB(165,244,212),true)end
 addU1Toggle("Auto Redeem Update 2 Codes","autoRedeemCodes")addU1Toggle("Auto Alchemy (Master — Solo)","autoAlchemy",function()state.lastAlchemyCheck=0;state.lastAlchemyGatherCheck=0 end)addU1Toggle("Auto Gather Wild Herbs / Herb Isle","autoAlchemyGather",function()state.lastAlchemyGatherCheck=0 end)addU1Toggle("Wild Gather at Rank 14 (Lotus/Ginseng)","autoAlchemyGatherAtMaxRank",function()state.lastAlchemyGatherCheck=0 end)
 addU1Toggle("Auto Cauldron Refine & Trials (100% Perfect)","autoAlchemyRefine",function()state.lastAlchemyCheck=0 end)addU1Toggle("Auto Use Best Alchemy Pills (Training)","autoAlchemyUsePills")addU1Toggle("Sect Base Garden (Harvest/Plant/Water)","autoAlchemyGarden",function()state.lastAlchemyGardenCheck=0 end)addU1Toggle("Sect Base Garden Merit Upgrades","autoAlchemyGardenMerit",function()state.lastAlchemyGardenCheck=0 end)
 addU1Toggle("Alchemy Auto-Boss Hunt (All 5 Great Drop Bosses)","autoAlchemyBossHunt",function()state.lastAlchemyBossCheck=0;state._bossSpawnDirty=true;pcall(buildBossesTab)end)do local dwOn=state.autoAlchemyGardenDew==true local bDew=mkBtn(pg,nxt(),"Garden Growth Dew Finish (SPENDS JADE): "..(dwOn and "ON"or "OFF"),22,dwOn and Color3.fromRGB(168,104,38)or Color3.fromRGB(64,62,74),nil,10)bDew.Activated:Connect(function()

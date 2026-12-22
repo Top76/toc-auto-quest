@@ -217,8 +217,18 @@ end
 end
 return nil,false,0
 end
-local function ensureAlchemyPouchRoom(ac,st,minFree,dryRun)if not ac or type(st)~="table"or type(st.pills)~="table"then return 0,nil end local maxStacks=tonumber(ac.Tuning and ac.Tuning.MaxStacks)or 80
- local triggerAt=maxStacks-(minFree or 4)if #st.pills<triggerAt then return 0,nil end local cands={}for _,p in ipairs(st.pills)do
+local function collectAlchemyPillEntries(pillsTbl)local out={}if type(pillsTbl)~="table"then return out end
+for k,v in pairs(pillsTbl)do
+if type(k)=="string"and(tonumber(v)or 0)>0 then
+table.insert(out,{key=k,count=tonumber(v)or 1})elseif type(v)=="table"and type(v.key)=="string"then local c=tonumber(v.count)or tonumber(v.n)or 1
+if c>0 then
+table.insert(out,{key=v.key,count=c,recipe=v.recipe,quality=v.quality,traits=v.traits})end
+end
+end
+return out
+end
+local function ensureAlchemyPouchRoom(ac,st,minFree,dryRun)if not ac or type(st)~="table"or type(st.pills)~="table"then return 0,nil end local entries=collectAlchemyPillEntries(st.pills)
+ local totalKinds=#entries local maxStacks=tonumber(ac.Tuning and ac.Tuning.MaxStacks)or 80 local triggerAt=maxStacks-(minFree or 4)if totalKinds<triggerAt then return 0,nil end local cands={}for _,p in ipairs(entries)do
 if type(p)=="table"and type(p.key)=="string"then local rId,qual,traits=p.recipe,tonumber(p.quality),p.traits
 if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=pcall(ac.parseKey,p.key)if okK and pr then
 rId=rId or pr
@@ -228,18 +238,21 @@ end local rec=rId and ac.RecipeById and ac.RecipeById[rId]local isProtected=(rec
 table.insert(cands,{key=p.key,recipe=tostring(rId or "?"),mult=mult,grade=gr,qual=qual or 1,protected=isProtected==true,})end
 end
 table.sort(cands,function(a,b)if a.protected~=b.protected then return not a.protected end
-if a.mult~=b.mult then return a.mult<b.mult end
 if a.grade~=b.grade then return a.grade<b.grade end
+if a.mult~=b.mult then return a.mult<b.mult end
 return a.qual<b.qual
-end)local targetFree=maxStacks-(minFree or 4)-2 local needDrop=math.max(0,#st.pills-targetFree)if dryRun then
+end)local targetFree=maxStacks-(minFree or 4)-2 local needDrop=math.max(0,totalKinds-targetFree)if dryRun then
 return needDrop,cands[1]end local dropped=0
 for i =1,math.min(needDrop,#cands)do local c=cands[i]if c.protected then break end local okD=invokeAlchemy("Discard",c.key)if okD then
 dropped+=1 local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
-pcall(gD,"ACT","ALCHEMY_DISCARD",{recipe=c.recipe,grade=c.grade,mult=c.mult,left=#st.pills-dropped,})end
+pcall(gD,"ACT","ALCHEMY_DISCARD",{recipe=c.recipe,grade=c.grade,mult=c.mult,left=totalKinds-dropped,})end
 task.wait(0.18)end
 end
-if dropped>0 then state._alchemySnapAt=0 end
+if dropped>0 then
+state._alchemySnapAt=0
+state._alchemyPouchBlockedUntil=0
+end
 return dropped,cands[1]end
 local function findAlchemyCauldronPos()local okCS,cs=pcall(function()return game:GetService("CollectionService")end)
  local _,_,hrp=getChar()local curPos=hrp and hrp.Position or nil
@@ -263,6 +276,7 @@ local function hasReadyAlchemyCauldronWork(forceCheck)if not R.AlchemyRequest or
 if type(fn)=="table"and(tonumber(st.stones)or 0)>=(tonumber(fn.stones)or math.huge)and(tonumber(st.herbs and st.herbs.LotusSeed)or 0)>=(tonumber(fn.seeds)or math.huge)then
 return true
 end local recId,isTrial,cnt=pickAlchemyRecipe(ac,st)if not recId then return false end
+if not isTrial and os.clock()<(state._alchemyPouchBlockedUntil or 0)then return false end
 if isTrial or forceCheck or state.alchemyOnlyMode then return true end local _,_,hrp=getChar()
  local cPos=findAlchemyCauldronPos()if hrp and cPos and(hrp.Position-cPos).Magnitude<=220 then
 return cnt>=1
@@ -321,7 +335,12 @@ st=getAlchemyStateCached(true,0)or st
 end local maxCrafts=(isSectBaseServer()or forceVisit)and 10 or 5
 for _ =1,maxCrafts do
 if not state.running or not state.autoQuest then break end
-if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)local beginAnchor=math.max(rT0,os.clock()-0.45)if not okB or type(sess)~="table"then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true then break end
+if ensureAlchemyPouchRoom(ac,st,2,false)>0 then
+st=getAlchemyStateCached(true,0)or st
+end local recId,isTrial=pickAlchemyRecipe(ac,st)if not recId then break end local rT0=os.clock()local okB,bMsg,sess=invokeAlchemy("Begin",recId)local beginAnchor=math.max(rT0,os.clock()-0.45)if not okB or type(sess)~="table"then local msgLow=tostring(bMsg or ""):lower()if msgLow:find("satchel",1,true)or msgLow:find("full",1,true)or msgLow:find("80",1,true)then
+state._alchemyPouchBlockedUntil=os.clock()+180
+end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"ACT","ALCHEMY_REFINE",{recipe=recId,trial=isTrial,ok=false,msg=tostring(bMsg or ""):sub(1,60)})end
 break
@@ -339,8 +358,8 @@ end
 end
 if state.autoAlchemyShelf==true then local lv=tonumber(st.alchemy and st.alchemy.level)or 1
 if lv>=10 and type(ac.Shelf)=="table"then local topG=math.min(14,lv)local sh=ac.Shelf[topG]if sh and(tonumber(st.jade)or 0)>=(tonumber(sh.jade)or math.huge)then local hasShelf=false
-for _,p in ipairs(st.pills or{})do
-if type(p)=="table"and(p.recipe==("S"..topG)or tostring(p.key or ""):find("S"..topG,1,true))then
+for _,p in ipairs(collectAlchemyPillEntries(st.pills))do
+if p.recipe==("S"..topG)or tostring(p.key or ""):find("S"..topG,1,true)then
 hasShelf=true;break
 end
 end
@@ -621,7 +640,7 @@ return didG
 end
 local function pickBestAlchemyPillForStat(statType,minMult)if not R.AlchemyRequest or not state.autoAlchemyUsePills then return nil end local ac=getAlchemyConfig()
  local st=getAlchemyStateCached(false,25)if not ac or type(st)~="table"or type(st.pills)~="table"then return nil end local best,bestMult=nil,tonumber(minMult)or 0
-for _,p in ipairs(st.pills)do
+for _,p in ipairs(collectAlchemyPillEntries(st.pills))do
 if type(p)=="table"and type(p.key)=="string"then local cnt=tonumber(p.count)or tonumber(p.n)or 1
 if cnt>0 then local rId,qual,traits=p.recipe,tonumber(p.quality),p.traits
 if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=pcall(ac.parseKey,p.key)if okK and pr then
