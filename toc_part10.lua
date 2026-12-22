@@ -589,10 +589,10 @@ break
 end
 end
 return finishMine(minedAny)end
-local function refreshForgeSnap()if not R.ForgeRequest then return nil end local nowF=os.clock()if(state._forgeBackoffUntil or 0)>nowF then return state._forgeSnap end local okCall,r1,r2,r3=safeInvoke(R.ForgeRequest,5.5,"GetState")if not okCall then
+local function refreshForgeSnap()if not R.ForgeRequest then return nil end local nowF=os.clock()if(state._forgeBackoffUntil or 0)>nowF then return state._forgeSnap end local okCall,r1,r2,r3,r4=safeInvoke(R.ForgeRequest,5.5,"GetState")if not okCall then
 state._forgeBackoffUntil=os.clock()+15
 return state._forgeSnap
-end local okF,t1,_,t2=unpackRemoteOk(okCall,r1,r2,r3)local fullF=pickForgeSnap(t1,t2)if okF and fullF then
+end local okF,t1,_,t2=unpackRemoteOk(okCall,r1,r2,r3,r4)local fullF=pickForgeSnap(t1,t2)if okF and fullF then
 state._forgeSnap=fullF
 return fullF
 end
