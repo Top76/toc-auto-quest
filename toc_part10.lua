@@ -586,15 +586,17 @@ break
 end
 end
 return finishMine(minedAny)end
-local function refreshForgeSnap()if not R.ForgeRequest then return nil end local okF,t1,_,t2=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"GetState"))
- local fullF=pickForgeSnap(t1,t2)if okF and fullF then
+local function refreshForgeSnap()if not R.ForgeRequest then return nil end local nowF=os.clock()if(state._forgeBackoffUntil or 0)>nowF then return state._forgeSnap end local okCall,r1,r2,r3=safeInvoke(R.ForgeRequest,5.5,"GetState")if not okCall then
+state._forgeBackoffUntil=os.clock()+15
+return state._forgeSnap
+end local okF,t1,_,t2=unpackRemoteOk(okCall,r1,r2,r3)local fullF=pickForgeSnap(t1,t2)if okF and fullF then
 state._forgeSnap=fullF
 return fullF
 end
 return state._forgeSnap
 end
-local function checkAndMendGear()if not state.autoMendWeapon or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local snap=refreshForgeSnap()
- local mendList={}if snap and type(snap.items)=="table"then
+local function checkAndMendGear()if not state.autoMendWeapon or not R.ForgeRequest or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true then return false end local nowM=os.clock()if not state._wearUrgent and nowM-(state._lastMendCheckAt or 0)<35 then return false end
+state._lastMendCheckAt=nowM local snap=refreshForgeSnap()local mendList={}if snap and type(snap.items)=="table"then
 for _,it in ipairs(snap.items)do
 if type(it)=="table"and(it.equipped or it.slot=="Weapon")then local ed=type(it.edge)=="table"and it.edge or nil
 if it.broken then

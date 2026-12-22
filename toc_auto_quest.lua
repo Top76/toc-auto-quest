@@ -1,4 +1,4 @@
-if getgenv then getgenv().__TocBuildVer="f9e5173"end
+if getgenv then getgenv().__TocBuildVer="ba46078"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -261,14 +261,16 @@ timeoutThread=task.delay(lim,function()timedOut=true
 wake()end)yielded=true
 coroutine.yield()if timeoutThread and not timedOut then pcall(task.cancel,timeoutThread)end
 end
-if not done then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD and state.running then pcall(gD,"SYS","REMOTE_TIMEOUT",{r=remote.Name,to=tonumber(timeout)or 5.5})end
+if not done then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local nowT=os.clock()state._rToLog=state._rToLog or{}if gD and state.running and nowT-(state._rToLog[remote.Name]or 0)>=2.0 then
+state._rToLog[remote.Name]=nowT
+pcall(gD,"SYS","REMOTE_TIMEOUT",{r=remote.Name,to=tonumber(timeout)or 5.5})end
 return false,state.running and "timeout"or "stopped"end
 if not ok then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then pcall(gD,"SYS","REMOTE_ERR",{r=remote.Name,err=tostring(res[2]):sub(1,140)})end
 return false,res[2]end local invSec=os.clock()-tInv0
-if invSec>=1.8 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then pcall(gD,"PERF","REMOTE_SLOW",{r=remote.Name,remote=remote.Name,sec=math.floor(invSec*100)/100,status=string.format("%s took %.2fs",remote.Name,invSec)})end
+if invSec>=1.8 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog local nowS=os.clock()state._rSlowLog=state._rSlowLog or{}if gD and nowS-(state._rSlowLog[remote.Name]or 0)>=2.0 then
+state._rSlowLog[remote.Name]=nowS
+pcall(gD,"PERF","REMOTE_SLOW",{r=remote.Name,remote=remote.Name,sec=math.floor(invSec*100)/100,status=string.format("%s took %.2fs",remote.Name,invSec)})end
 end
 return true,table.unpack(res,2,res.n)end
 local function invalidateBreakthroughCache()state.btCache=nil

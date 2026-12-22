@@ -779,10 +779,13 @@ task.wait(0.1)end local gotIt=false
 if item and pp and pp.Parent and pp.Enabled and not stopCh()then
 for _ =1,2 do
 if not pp.Parent or not pp.Enabled then gotIt=true;break end
-triggerPrompt(pp,Vector3.new(0,2.5,-2.8),true)task.wait(0.35)if not targetModel or not targetModel.Parent or not pp.Parent or not pp.Enabled
-or(not item.isBuried and targetModel:GetAttribute("OpenedAt")~=nil)then
+triggerPrompt(pp,item.isBuried and Vector3.new(0,1.0,0)or Vector3.new(0,2.5,-2.8),true)local wDone=os.clock()+(item.isBuried and 1.6 or 0.4)while os.clock()<wDone do
+if not targetModel or not targetModel.Parent or not pp.Parent
+or(not item.isBuried and(not pp.Enabled or targetModel:GetAttribute("OpenedAt")~=nil))then
 gotIt=true;break
 end
+task.wait(0.08)end
+if gotIt then break end
 end
 end
 if gotIt then
