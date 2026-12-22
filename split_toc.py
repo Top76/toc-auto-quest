@@ -21,7 +21,7 @@ markers = [
     "\nlocal function triggerPrompt(",
     "\nlocal function needsManualUpgrade(",
     "\nlocal function isReqUnlocked(",
-    "\nlocal function resolveMobFallback(",
+    "\nlocal function isWardBreakerFor(",
     "\nlocal function stopCombatBuffs(",
     "\nlocal function runBeastAwakeningTrial(",
     "\nlocal function equipBestGearSet(",

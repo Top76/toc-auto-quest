@@ -213,7 +213,7 @@ local state = {
     autoRedeemCodes = not (_prevSt and _prevSt.autoRedeemCodes == false),
     autoAlchemy = not (_prevSt and _prevSt.autoAlchemy == false),
     autoAlchemyGather = not (_prevSt and _prevSt.autoAlchemyGather == false),
-    autoAlchemyGatherAtMaxRank = (_prevSt and _prevSt.autoAlchemyGatherAtMaxRank == true) or false,
+    alchemyMaxRankWildMode = (_prevSt and _prevSt.alchemyMaxRankWildMode) or "FurnaceT5",
     autoAlchemyRefine = not (_prevSt and _prevSt.autoAlchemyRefine == false),
     autoAlchemyUsePills = not (_prevSt and _prevSt.autoAlchemyUsePills == false),
     autoAlchemyGarden = not (_prevSt and _prevSt.autoAlchemyGarden == false),
@@ -7276,11 +7276,24 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
             or (dlg and dlg.Enabled == true)
     end
     if isDigPrompt and holdDur > 0 then
+        local _, hmPre, hrpPre = getChar()
+        if hmPre and hrpPre and (hrpPre.Position - pPos).Magnitude > 4.5 then
+            local tWalkD = os.clock()
+            while state.running and hmPre.Parent and hrpPre.Parent and (hrpPre.Position - pPos).Magnitude > 4.3 and os.clock() - tWalkD < 1.2 do
+                hmPre:MoveTo(pPos)
+                task.wait(0.05)
+            end
+            if hmPre.Parent and hrpPre.Parent then hmPre:MoveTo(hrpPre.Position) end
+        end
+        if lp:GetAttribute("Skill_QiSense_Active") ~= true then
+            pcall(function() R.RequestSkill:FireServer("QiSense", "Toggle") end)
+            task.wait(0.25)
+        end
         if fastRush and Vector3.new(pPos.X - hrp.Position.X, 0, pPos.Z - hrp.Position.Z).Magnitude > 0.2 then
             workspace.CurrentCamera.CFrame = CFrame.lookAt(hrp.Position + Vector3.new(0, 3, -5), pPos)
         end
         local twS = os.clock()
-        while not shown and os.clock() - twS < 0.45 and prompt.Enabled and prompt.Parent do
+        while not shown and os.clock() - twS < 0.55 and prompt.Enabled and prompt.Parent do
             task.wait(0.04)
         end
         if prompt.Enabled and prompt.Parent then
@@ -7288,7 +7301,7 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
             if hmD and hrpD then pcall(function() hmD:MoveTo(hrpD.Position) end) end
             state._inPromptHold = true
             pcall(function() prompt:InputHoldBegin() end)
-            local hEnd = os.clock() + holdDur + 0.42
+            local hEnd = os.clock() + holdDur + 0.55
             while os.clock() < hEnd and prompt.Enabled and prompt.Parent and state.running do task.wait(0.06) end
             pcall(function() prompt:InputHoldEnd() end)
             state._inPromptHold = false
@@ -12383,9 +12396,22 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
                     state.statusText = "Collecting " .. (rLabel2 or item.tierLabel or "[Chest]") .. (item.isBuried and "" or (" " .. targetModel.Name))
                 end
             end
-            if item and item.isBuried and lp:GetAttribute("Skill_QiSense_Active") ~= true then
-                pcall(function() R.RequestSkill:FireServer("QiSense", "Toggle") end)
-                task.wait(0.12)
+            if item and item.isBuried then
+                if isFlyingNow() then pcall(ensureFlight, false) end
+                local _, hmB, hrpB = getChar()
+                if hmB and hrpB and item.pos and (hrpB.Position - item.pos).Magnitude > 4.5 then
+                    local tStepB = os.clock()
+                    while state.running and hmB.Parent and hrpB.Parent and (hrpB.Position - item.pos).Magnitude > 4.2 and os.clock() - tStepB < 1.8 and not stopCh() do
+                        hmB:MoveTo(item.pos)
+                        task.wait(0.06)
+                    end
+                    if hmB.Parent and hrpB.Parent then hmB:MoveTo(hrpB.Position) end
+                end
+                for _qs = 1, 2 do
+                    if lp:GetAttribute("Skill_QiSense_Active") == true then break end
+                    pcall(function() R.RequestSkill:FireServer("QiSense", "Toggle") end)
+                    task.wait(0.35)
+                end
             end
             local pp, wtP = item and item.prompt, os.clock()
             while item and (not pp or not pp.Parent or (item.isBuried and not pp.Enabled)) and os.clock() - wtP < 2.0 and not stopCh() do
@@ -12413,7 +12439,7 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
                 logChest(true, "ok")
                 task.wait(0.20)
             elseif not abortedGone and item then
-                state.chestCooldowns[item.key] = os.clock() + 90
+                state.chestCooldowns[item.key] = os.clock() + (item.isBuried and 600 or 90)
                 logChest(false, (pp and pp.Parent) and "prompt_fail" or "no_prompt")
             end
         end
@@ -15820,7 +15846,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
     "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "alchemyOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
-    "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyGatherAtMaxRank", "autoAlchemyRefine", "autoAlchemyUsePills",
+    "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyRefine", "autoAlchemyUsePills",
     "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyGardenDew", "autoAlchemyBossHunt", "autoAlchemyShelf", "autoAlchemyJadeShop",
 }
 
@@ -15865,6 +15891,7 @@ local function saveUserSettings()
         bossHuntMode = state.bossHuntMode or "Selected",
         bossFilter = state.bossFilter,
         forgeRunePreset = state.forgeRunePreset or "Balanced",
+        alchemyMaxRankWildMode = state.alchemyMaxRankWildMode or "FurnaceT5",
         combatWeaponKind = state.combatWeaponKind or "Sword",
         ghostMarketBuyMode = state.ghostMarketBuyMode or "Essentials",
         bisSetEnabled = state.bisSetEnabled,
@@ -15958,6 +15985,9 @@ local function loadUserSettings()
     end
     if dec.forgeRunePreset == "Balanced" or dec.forgeRunePreset == "Cultivation" or dec.forgeRunePreset == "Combat" then
         state.forgeRunePreset = dec.forgeRunePreset
+    end
+    if dec.alchemyMaxRankWildMode == "Off" or dec.alchemyMaxRankWildMode == "FurnaceT5" or dec.alchemyMaxRankWildMode == "Always" then
+        state.alchemyMaxRankWildMode = dec.alchemyMaxRankWildMode
     end
     if dec.combatWeaponKind == "Sword" or dec.combatWeaponKind == "Dagger" or dec.combatWeaponKind == "Spear" or dec.combatWeaponKind == "Greatsword" then
         state.combatWeaponKind = dec.combatWeaponKind
@@ -18547,8 +18577,17 @@ local function isWildHerbGatherEnabledNow(st)
     if not state.autoAlchemy or not state.autoAlchemyGather then return false end
     st = st or getAlchemyStateCached(false, 45)
     local lv = tonumber(st and st.alchemy and st.alchemy.level) or tonumber(lp:GetAttribute("AlchemyLevel")) or 1
-    if lv >= 14 and state.autoAlchemyGatherAtMaxRank ~= true then
-        return false
+    if lv >= 14 then
+        local mode = state.alchemyMaxRankWildMode or "FurnaceT5"
+        if mode == "Off" then return false end
+        if mode == "FurnaceT5" then
+            local ac = getAlchemyConfig()
+            local maxTier = tonumber(ac and ac.Tuning and ac.Tuning.Furnace and ac.Tuning.Furnace.MaxTier) or 5
+            local curTier = tonumber(st and st.furnace) or 1
+            if curTier >= maxTier and type(st and st.furnaceNext) ~= "table" then
+                return false
+            end
+        end
     end
     return true
 end
@@ -18929,14 +18968,17 @@ local function ensureAlchemyPouchRoom(ac, st, minFree, dryRun)
                 end
             end
             local rec = rId and ac.RecipeById and ac.RecipeById[rId]
-            local isProtected = (rec and (rec.shelf == true or (tonumber(rec.grade) or 0) >= 14))
-                or (type(rId) == "string" and rId:sub(1, 1) == "S")
+            local isLost = (rec == nil)
+            local isProtected = (not isLost) and ((rec.shelf == true or (tonumber(rec.grade) or 0) >= 14)
+                or (type(rId) == "string" and rId:sub(1, 1) == "S"))
             local eff = (rId and type(ac.effect) == "function") and select(2, pcall(ac.effect, rId, qual or 1, traits or "")) or nil
             local mult = (type(eff) == "table" and tonumber(eff.mult)) or 1
             local gr = (rec and tonumber(rec.grade)) or 1
             table.insert(cands, {
                 key = p.key,
                 recipe = tostring(rId or "?"),
+                count = math.max(1, tonumber(p.count) or 1),
+                isLost = isLost,
                 mult = mult,
                 grade = gr,
                 qual = qual or 1,
@@ -18946,7 +18988,11 @@ local function ensureAlchemyPouchRoom(ac, st, minFree, dryRun)
     end
     table.sort(cands, function(a, b)
         if a.protected ~= b.protected then return not a.protected end
+        if a.isLost ~= b.isLost then return a.isLost end
+        local aOne, bOne = (a.count == 1), (b.count == 1)
+        if aOne ~= bOne then return aOne end
         if a.grade ~= b.grade then return a.grade < b.grade end
+        if a.count ~= b.count then return a.count < b.count end
         if a.mult ~= b.mult then return a.mult < b.mult end
         return a.qual < b.qual
     end)
@@ -18956,19 +19002,36 @@ local function ensureAlchemyPouchRoom(ac, st, minFree, dryRun)
         return needDrop, cands[1]
     end
     local dropped = 0
-    for i = 1, math.min(needDrop, #cands) do
+    for i = 1, #cands do
+        if dropped >= needDrop then break end
         local c = cands[i]
         if c.protected then break end
-        local okD = invokeAlchemy("Discard", c.key)
-        if okD then
+        local cleared, usedN, method = false, 0, "use"
+        if c.isLost then
+            method = "discard"
+            cleared = invokeAlchemy("Discard", c.key) == true
+        elseif c.count <= 5 then
+            -- Server blocks Discard on valid recipes ("Only lost recipes can be thrown away"); consume small low-grade stacks via Use to free satchel slots!
+            for _u = 1, c.count do
+                local okU = invokeAlchemy("Use", c.key)
+                if okU then
+                    usedN += 1
+                    task.wait(0.18)
+                else
+                    break
+                end
+            end
+            cleared = (usedN >= c.count)
+        end
+        if cleared then
             dropped += 1
             local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
             if gD then
                 pcall(gD, "ACT", "ALCHEMY_DISCARD", {
-                    recipe = c.recipe, grade = c.grade, mult = c.mult, left = totalKinds - dropped,
+                    method = method, recipe = c.recipe, grade = c.grade, mult = c.mult, count = c.count, left = totalKinds - dropped,
                 })
             end
-            task.wait(0.18)
+            task.wait(0.15)
         end
     end
     if dropped > 0 then
@@ -22818,7 +22881,7 @@ local function returnSoulToBodyImpl(bodyPos)
             local gEx = buildNavExcludes()
             local initD3 = (bPos - hrp.Position).Magnitude
             retStartDist = math.floor(initD3)
-            local retTimeout = math.max(16, math.min(45, math.floor(initD3 / 30) + 12))
+            local retTimeout = math.max(24, math.min(48, math.floor(initD3 / 24) + 16))
             local onNaiheDeck = (math.abs(bPos.X + 25600) < 35 and math.abs(bPos.Z - 600) < 55)
             -- Arm ReturnRadius cleanly if soul never moved past ArmDistance (5 studs)
             if initD3 < 6.0 then
@@ -22828,6 +22891,7 @@ local function returnSoulToBodyImpl(bodyPos)
             end
             local t0 = os.clock()
             local lastP, stillAt, lastRetStuckAt, nearBodySince, underDeckSince = hrp.Position, t0, 0, nil, nil
+            local bestDistRet, progressAt = initD3, t0
             while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - t0 < retTimeout do
                 touchLoopBeat()
                 _, hum, hrp = getChar()
@@ -22899,12 +22963,27 @@ local function returnSoulToBodyImpl(bodyPos)
                     lastP = hrp.Position
                     stillAt = os.clock()
                 end
-                local stuckSecRet = (d3 > 6) and (os.clock() - stillAt) or 0
+                if d3 <= bestDistRet - 3.5 then
+                    bestDistRet = d3
+                    progressAt = os.clock()
+                end
+                local stuckSecRet = (d3 > 6) and math.max(os.clock() - stillAt, os.clock() - progressAt) or 0
                 local stuck = stuckSecRet >= 0.7
                 local ncRet = (state.soulNoclipSnap == true)
                 local blocked = d3 > 5 and sphereCollidable(hrp.Position + Vector3.new(0, 2, 0), dv.Unit * math.min(d3, 36), 1.35, gEx)
                 if ncRet and isFlyingNow() and (blocked or stuck) then
                     state._soulSmartPhaseUntil = os.clock() + 1.1
+                end
+                if d3 <= 12 and stuckSecRet >= 1.3 and ncRet then
+                    local mergePos = Vector3.new(bPos.X, bPos.Y + 1.0, bPos.Z)
+                    state._soulSnapPhaseUntil = os.clock() + 0.45
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    local rotM = hrp.CFrame - hrp.CFrame.Position
+                    hrp.CFrame = CFrame.new(mergePos) * rotM
+                    lastP = mergePos; stillAt = os.clock(); bestDistRet = 1; progressAt = os.clock()
+                    retHops += 1
+                    task.wait(0.12)
+                    continue
                 end
                 if stuckSecRet >= 2.4 and ncRet then
                     local hopDir = dv.Magnitude > 0.5 and Vector3.new(dv.X, 0, dv.Z) or Vector3.new(1, 0, 0)
@@ -22922,6 +23001,8 @@ local function returnSoulToBodyImpl(bodyPos)
                     hrp.CFrame = CFrame.new(hopPos) * rotH
                     lastP = hopPos
                     stillAt = os.clock()
+                    bestDistRet = (bPos - hopPos).Magnitude
+                    progressAt = os.clock()
                     retHops += 1
                     if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "return_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
                     task.wait(0.1)
@@ -22988,8 +23069,21 @@ local function returnSoulToBodyImpl(bodyPos)
     setCombatAirAim(nil)
     if isFlyingNow() then pcall(ensureFlight, false) end
     local usedRemote = false
-    local _, _, remHrp = getChar()
+    local _, remHum, remHrp = getChar()
     local remDist = (remHrp and bPos) and math.floor((remHrp.Position - bPos).Magnitude) or -1
+    if lp:GetAttribute("SoulProjected") == true and remHrp and bPos and remDist <= 18 and state.soulNoclipSnap == true then
+        local mergeFinal = Vector3.new(bPos.X, bPos.Y + 1.0, bPos.Z)
+        state._soulSnapPhaseUntil = os.clock() + 0.5
+        remHrp.AssemblyLinearVelocity = Vector3.zero
+        remHrp.CFrame = CFrame.new(mergeFinal) * (remHrp.CFrame - remHrp.CFrame.Position)
+        local tGrace = os.clock()
+        while state.running and lp:GetAttribute("SoulProjected") == true and os.clock() - tGrace < 2.2 do
+            if remHum and remHum.Parent then remHum:MoveTo(bPos) end
+            task.wait(0.1)
+        end
+        _, _, remHrp = getChar()
+        remDist = (remHrp and bPos) and math.floor((remHrp.Position - bPos).Magnitude) or -1
+    end
     if lp:GetAttribute("SoulProjected") == true and R.SoulRequest then
         usedRemote = true
         pcall(safeInvoke, R.SoulRequest, 4.5, "Return")
@@ -24205,7 +24299,19 @@ local function createGui()
         addU1Toggle("Auto Redeem Update 2 Codes", "autoRedeemCodes")
         addU1Toggle("Auto Alchemy (Master — Solo)", "autoAlchemy", function() state.lastAlchemyCheck = 0; state.lastAlchemyGatherCheck = 0 end)
         addU1Toggle("Auto Gather Wild Herbs / Herb Isle", "autoAlchemyGather", function() state.lastAlchemyGatherCheck = 0 end)
-        addU1Toggle("Wild Gather at Rank 14 (Lotus/Ginseng)", "autoAlchemyGatherAtMaxRank", function() state.lastAlchemyGatherCheck = 0 end)
+        do
+            local wMode = state.alchemyMaxRankWildMode or "FurnaceT5"
+            local wLbl = (wMode == "FurnaceT5") and "Wild Gather at Rank 14: Furnace T5 (Auto-Stop)"
+                or ((wMode == "Always") and "Wild Gather at Rank 14: Always 300" or "Wild Gather at Rank 14: OFF")
+            local wCol = (wMode == "FurnaceT5") and Color3.fromRGB(46, 138, 128)
+                or ((wMode == "Always") and Color3.fromRGB(52, 134, 82) or Color3.fromRGB(62, 60, 74))
+            local bW14 = mkBtn(pg, nxt(), wLbl, 22, wCol, nil, 10)
+            bW14.Activated:Connect(function()
+                state.alchemyMaxRankWildMode = (wMode == "FurnaceT5") and "Always" or ((wMode == "Always") and "Off" or "FurnaceT5")
+                state.lastAlchemyGatherCheck = 0
+                saveUserSettings(); buildUpdate1Tab(false)
+            end)
+        end
         addU1Toggle("Auto Cauldron Refine & Trials (100% Perfect)", "autoAlchemyRefine", function() state.lastAlchemyCheck = 0 end)
         addU1Toggle("Auto Use Best Alchemy Pills (Training)", "autoAlchemyUsePills")
         addU1Toggle("Sect Base Garden (Harvest/Plant/Water)", "autoAlchemyGarden", function() state.lastAlchemyGardenCheck = 0 end)
