@@ -191,8 +191,13 @@ local function pickAlchemyRecipe(ac,st)if not ac or type(st)~="table"or type(st.
 return bRec.id,true,1
 end
 return nil,false,0
-end local needXp=tonumber(st.alchemy.need)or 0 local intoXp=tonumber(st.alchemy.into)or 0 local bReserve=(lv<14 and needXp>0 and intoXp>=needXp*0.72)and(ac.RecipeById and ac.RecipeById["B"..lv])or nil local infuseByGrade={[1]={"IJade","IIce"},[2]={"ILightning","IFire"},[4]={"IMystic"},[6]={"IFortune"},}local prefPhys=(state.endgameStatMode=="Physique")local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}local minGrade=math.max(1,lv-2)
-for g =lv,minGrade,-1 do
+end local needXp=tonumber(st.alchemy.need)or 0 local intoXp=tonumber(st.alchemy.into)or 0 local reservePct=(lv>=10)and 0.45 or 0.72 local bReserve=(lv<14 and needXp>0 and intoXp>=needXp*reservePct)and(ac.RecipeById and ac.RecipeById["B"..lv])or nil local infuseByGrade={[1]={"IJade","IIce"},[2]={"ILightning","IFire"},[4]={"IMystic"},[6]={"IFortune"},}local prefPhys=(state.endgameStatMode=="Physique")
+ local laneOrder=prefPhys and{"P","Q","D"}or{"Q","P","D"}if lv>=10 then local dlCnt=tonumber(st.herbs and st.herbs.DragonLingzhi)or 0 local slCnt=tonumber(st.herbs and st.herbs.SnowLotus)or 0
+if slCnt>dlCnt then
+laneOrder={"P","Q","D"}elseif dlCnt>slCnt then
+laneOrder={"Q","P","D"}end
+end local minGrade=math.max(1,lv-2)for g =lv,minGrade,-1 do
+if lv>=11 and g>=10 and g<lv then continue end
 if st.open and st.open[g]==true then local infList=infuseByGrade[g]if infList then
 for _,infId in ipairs(infList)do local iRec=ac.RecipeById and ac.RecipeById[infId]if iRec and canAffordAlchemyRecipe(st,iRec)and(not bReserve or respectsBreakthroughReserve(st,iRec,bReserve))then
 return iRec.id,false,countCraftableRecipes(st,iRec)end
@@ -343,13 +348,61 @@ end
 state.statusText=prevStatus
 state.lastAlchemyCheck=os.clock()return didWork
 end
-local function pickBestPlantableSeed(ac,st,minGrade)if not ac or type(st)~="table"or type(st.seeds)~="table"then return nil end local floorG=tonumber(minGrade)or 1
- local bestId,bestGrade=nil,-1
-for seedId,cnt in pairs(st.seeds)do
-if(tonumber(cnt)or 0)>0 then local h=ac.HerbById and ac.HerbById[seedId]local g=(h and tonumber(h.grade))or 1
-if g>=floorG and g>bestGrade then
-bestGrade=g
-bestId=seedId
+local function pickBestPlantableSeed(ac,st,minGrade,growingCounts)if not ac or type(st)~="table"or type(st.seeds)~="table"then return nil end local floorG=tonumber(minGrade)or 1
+ local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)local herbs=type(st.herbs)=="table"and st.herbs or{}local growing=growingCounts
+if type(growing)~="table"then
+growing={}local g=type(st.garden)=="table"and st.garden or nil local plots=type(g and g.plots)=="table"and g.plots or{}local unlocked=tonumber(g and g.unlocked)or 0 local nowSrv=workspace:GetServerTimeNow()for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)=="table"and p.open~=false then local hId=p.herb or p.seed or p.crop or p.id
+if hId then local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if not isReady then
+growing[hId]=(growing[hId]or 0)+1
+end
+end
+end
+end
+end local neededSet={}local trialNeed={}local recById=ac.RecipeById
+if type(recById)=="table"then
+for _,pfx in ipairs({"B","Q","P","D"})do local rec=recById[pfx..lv]if type(rec)=="table"and type(rec.cost)=="table"then
+for hId,amt in pairs(rec.cost)do local n=tonumber(amt)or 0
+if n>0 and ac.HerbById and ac.HerbById[hId]and(type(ac.plantable)~="function"or ac.plantable(hId))then
+neededSet[hId]=true
+if pfx=="B"and st.alchemy and st.alchemy.ready==true then
+trialNeed[hId]=n
+end
+end
+end
+end
+end
+end local bestId,bestUrgent,bestNeeded,bestGrade,bestEff,bestCnt=nil,false,false,-1,math.huge,-1
+for seedId,cnt in pairs(st.seeds)do local sCnt=tonumber(cnt)or 0
+if sCnt>0 and(type(ac.plantable)~="function"or ac.plantable(seedId))then local h=ac.HerbById and ac.HerbById[seedId]local g=(h and tonumber(h.grade))or 1
+if g>=floorG then local isNeeded=(neededSet[seedId]==true)local eff=(tonumber(herbs[seedId])or 0)+(tonumber(growing[seedId])or 0)*8 local isUrgent=(trialNeed[seedId]~=nil)and(eff<trialNeed[seedId])local better=false
+if not bestId then
+better=true
+elseif isUrgent~=bestUrgent then
+better=isUrgent
+elseif isNeeded~=bestNeeded then
+better=isNeeded
+elseif isNeeded then
+if eff~=bestEff then
+better=eff<bestEff
+elseif g~=bestGrade then
+better=g>bestGrade
+elseif sCnt~=bestCnt then
+better=sCnt>bestCnt
+else
+better=tostring(seedId)<tostring(bestId)end
+else
+if g~=bestGrade then
+better=g>bestGrade
+elseif eff~=bestEff then
+better=eff<bestEff
+elseif sCnt~=bestCnt then
+better=sCnt>bestCnt
+else
+better=tostring(seedId)<tostring(bestId)end
+end
+if better then
+bestId,bestUrgent,bestNeeded,bestGrade,bestEff,bestCnt=seedId,isUrgent,isNeeded,g,eff,sCnt
+end
 end
 end
 end
@@ -363,8 +416,8 @@ if not ac or type(g)~="table"or g.member~=true then return false end local gCfg=
 return true
 end
 end
-end local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)local unlocked=tonumber(g.unlocked)or 0 local reserveSlots=(lv>=4 and unlocked>=4)and((unlocked>=6)and 2 or 1)or 0 local usefulMinGrade=math.max(1,lv-2)local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local hasHighSeed=pickBestPlantableSeed(ac,st,usefulMinGrade)~=nil
- local hasAnySeed=hasHighSeed or(pickBestPlantableSeed(ac,st,1)~=nil)local growingCnt,emptyCnt=0,0
+end local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)local unlocked=tonumber(g.unlocked)or 0 local reserveSlots=(lv>=10)and unlocked or((lv>=4 and unlocked>=4)and((unlocked>=6)and 2 or 1)or 0)local usefulMinGrade=(lv>=10)and 10 or math.max(1,lv-2)local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()
+ local hasHighSeed=pickBestPlantableSeed(ac,st,usefulMinGrade)~=nil local hasAnySeed=hasHighSeed or(pickBestPlantableSeed(ac,st,1)~=nil)local growingCnt,emptyCnt=0,0
 for idx =1,unlocked do local p=plots[idx]or plots[tostring(idx)]if type(p)~="table"or p.open~=false then local hasCrop=type(p)=="table"and(p.herb~=nil or p.seed~=nil or p.crop~=nil or p.id~=nil)if not hasCrop then
 emptyCnt+=1
 else local rem=tonumber(p.left)or tonumber(p.remaining)local isReady=(p.ready==true)or(rem~=nil and rem<=0)or(tonumber(p.readyAt)~=nil and tonumber(p.readyAt)<=nowSrv)if isReady then return true end
@@ -482,14 +535,16 @@ task.wait(0.25)st=getAlchemyStateCached(true,0)g=st and st.garden or g
 end
 end
 end
-end
-for _pass =1,10 do
-if not state.running then break end local passAct=0 local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}local lvG=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)local reserveSlots=(lvG>=4 and unlocked>=4)and((unlocked>=6)and 2 or 1)or 0 local usefulMinGrade=math.max(1,lvG-2)
- local emptyRemaining=0
-for idx0 =1,unlocked do local p0=plots[idx0]or plots[tostring(idx0)]if type(p0)~="table"or p0.open~=false then local hc0=type(p0)=="table"and(p0.herb~=nil or p0.seed~=nil or p0.crop~=nil or p0.id~=nil)if not hc0 then
+end local plantedMix={}for _pass =1,10 do
+if not state.running then break end local passAct=0 local unlocked=tonumber(g.unlocked)or 0 local plots=type(g.plots)=="table"and g.plots or{}local hasWell=type(g.extras)=="table"and g.extras.Well==true local nowSrv=workspace:GetServerTimeNow()local growingList={}local growingCounts={}local lvG=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)
+ local reserveSlots=(lvG>=10)and unlocked or((lvG>=4 and unlocked>=4)and((unlocked>=6)and 2 or 1)or 0)local usefulMinGrade=(lvG>=10)and 10 or math.max(1,lvG-2)local emptyRemaining=0
+for idx0 =1,unlocked do local p0=plots[idx0]or plots[tostring(idx0)]if type(p0)~="table"or p0.open~=false then local h0=type(p0)=="table"and(p0.herb or p0.seed or p0.crop or p0.id)or nil
+if not h0 then
 emptyRemaining+=1
 else local r0=tonumber(p0.left)or tonumber(p0.remaining)if(p0.ready==true)or(r0~=nil and r0<=0)or(tonumber(p0.readyAt)~=nil and tonumber(p0.readyAt)<=nowSrv)then
 emptyRemaining+=1
+else
+growingCounts[h0]=(growingCounts[h0]or 0)+1
 end
 end
 end
@@ -501,15 +556,18 @@ passAct+=1
 hasCrop=false
 task.wait(0.2)st=getAlchemyStateCached(true,0)or st
 g=st.garden or g
+plots=type(g.plots)=="table"and g.plots or plots
 end
 end
 end
-if not hasCrop then local seedId=pickBestPlantableSeed(ac,st,usefulMinGrade)if not seedId and emptyRemaining>reserveSlots then
-seedId=pickBestPlantableSeed(ac,st,1)end
+if not hasCrop then local seedId=pickBestPlantableSeed(ac,st,usefulMinGrade,growingCounts)if not seedId and emptyRemaining>reserveSlots then
+seedId=pickBestPlantableSeed(ac,st,1,growingCounts)end
 if seedId then local okPl=invokeAlchemy("Plant",idx,seedId)if okPl then
 planted+=1
 passAct+=1
 emptyRemaining=math.max(0,emptyRemaining-1)hasCrop=true
+growingCounts[seedId]=(growingCounts[seedId]or 0)+1
+plantedMix[seedId]=(plantedMix[seedId]or 0)+1
 if type(st.seeds)=="table"then
 st.seeds[seedId]=math.max(0,(tonumber(st.seeds[seedId])or 1)-1)end
 task.wait(0.2)if not hasWell then local okW=invokeAlchemy("Water",idx)if okW then watered+=1;passAct+=1;task.wait(0.15)end
@@ -534,8 +592,9 @@ if not g or g.atBase~=true then break end
 end
 state._alchemySnapAt=0
 state.lastAlchemyGardenCheck=os.clock()if raised+harvested+planted+watered+dewed>0 then local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gD then
-pcall(gD,"ACT","ALCHEMY_GARDEN",{raised=raised,harvested=harvested,planted=planted,watered=watered,dewed=dewed,})end
+if gD then local seedParts={}for kS,nS in pairs(plantedMix)do
+table.insert(seedParts,tostring(kS).."x"..tostring(nS))end
+table.sort(seedParts)pcall(gD,"ACT","ALCHEMY_GARDEN",{raised=raised,harvested=harvested,planted=planted,watered=watered,dewed=dewed,seeds=(#seedParts>0)and table.concat(seedParts,",")or nil,})end
 return true
 end
 return false
@@ -584,7 +643,7 @@ state.statusText=string.format("Sect Base Solo: Alch Lv.%d/14 | Garden Lv.%d (%d
 local function needsAlchemyBossHunt(st,ac)if state.autoAlchemyBossHunt==false then return false,false,nil end
 ac=ac or getAlchemyConfig()st=st or getAlchemyStateCached(false,25)if not ac or type(st)~="table"then return false,false,nil end local lv=math.max(1,tonumber(st.alchemy and st.alchemy.level)or 1)
  local herbs=type(st.herbs)=="table"and st.herbs or{}local dailyG=tonumber(st.daily and st.daily.gathers)or 0 local hardCap=tonumber(ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap)or 300
-if lv>=9 then local ess=tonumber(herbs.Essence)or 0 local needEss=(lv>=13)and 150 or 60 local hasG10Herb=((tonumber(herbs.DragonLingzhi)or 0)>=8 or(tonumber(herbs.SnowLotus)or 0)>=8)if ess<needEss or(lv>=10 and not hasG10Herb)then
+if lv>=9 then local ess=tonumber(herbs.Essence)or 0 local needEss=(lv>=13)and 150 or 60 local seeds=type(st.seeds)=="table"and st.seeds or{}local needG10Seeds=(lv>=10)and((tonumber(seeds.DragonLingzhi)or 0)<30 or(tonumber(seeds.SnowLotus)or 0)<30)local needG14Seeds=(lv>=14)and((tonumber(seeds.DaoFruit)or 0)<20)if ess<needEss or needG10Seeds or needG14Seeds then
 return true,true,"GreatBoss Essence/G10-14 Seeds"end
 end
 if lv>=7 and(tonumber(herbs.BeastCore)or 0)<15 then
