@@ -13715,7 +13715,7 @@ local function ensureCombatBuffs(inCombat, targetHum, force, pathFocus, bossFigh
             fireSkillRemote("AbsoluteZeroDomain", "Toggle")
         end
     end
-    local weakMobSaveQi = (not bossFight) and (not isPathGrind) and inCombat and targetHum ~= nil and targetRatio < 0.05
+    local weakMobSaveQi = (not bossFight) and inCombat and targetHum ~= nil and targetRatio < 0.05
     local hasQiEn = (not state._manaGuardActive) and (qiFracNow >= 0.20)
     if weakMobSaveQi and qiFracNow < 0.70 and os.clock() >= (state._actionBusyUntil or 0) then
         if lp:GetAttribute("Skill_QiStrengthening_Active") == true and not isSkillBusyAttr() and os.clock() >= ((state._skillCdUntil and state._skillCdUntil["QiStrengthening"]) or 0) then
@@ -13972,6 +13972,14 @@ local function stepCombatMeleeAndSkills(now, mHrp, bossBlocking, bossStaggered, 
         local owned = meta and meta.owned or {}
         local artsSnap = state._pathSnap and state._pathSnap.arts or nil
         if pathFocus ~= nil then
+            if state._manaGuardActive == true or isSkillBusyAttr() or now < (state._actionBusyUntil or 0) then return end
+            local statsFP = lp:FindFirstChild("Stats")
+            local qCurP = statsFP and statsFP:FindFirstChild("CurrentQiEnergy")
+            local qMaxP = statsFP and statsFP:FindFirstChild("MaxQiEnergy")
+            local qiFracP = (qCurP and qMaxP and qMaxP.Value > 0) and (qCurP.Value / qMaxP.Value) or 1
+            local mobHumP = mHrp and mHrp.Parent and mHrp.Parent:FindFirstChildOfClass("Humanoid")
+            local weakMobP = (not bossFight) and mobHumP and myHum and (mobHumP.MaxHealth / math.max(1, myHum.MaxHealth)) < 0.05
+            if weakMobP and qiFracP < 0.35 then return end
             for _, sk in ipairs(combatSkills) do
                 local sp = SMART_SKILL_SPEC[sk.id]
                 local isProj = sp and sp.proj or (sk.id == "QiBlast" or sk.id == "QiBallBarrage" or sk.id == "AzureSword")
@@ -15173,7 +15181,16 @@ local function fightMobs(obj, stopCond, questId)
                 end
                 local function tryRangedPoke(hrpNow, mRootNow, nowT, minCd, includeThunder, allowSoulReap)
                     if nowT - atkSt.lastSkill < minCd then return false end
+                    if isSkillBusyAttr() or nowT < (state._actionBusyUntil or 0) then return false end
                     local dist = (hrpNow.Position - mRootNow.Position).Magnitude
+                    local weakTrash = (not bossFight) and mHum and readyHum and (mHum.MaxHealth / math.max(1, readyHum.MaxHealth)) < 0.05
+                    if weakTrash then
+                        if dist < 34 then return false end
+                        local stF = lp:FindFirstChild("Stats")
+                        local qC = stF and stF:FindFirstChild("CurrentQiEnergy")
+                        local qM = stF and stF:FindFirstChild("MaxQiEnergy")
+                        if qC and qM and qM.Value > 0 and (qC.Value / qM.Value) < 0.45 then return false end
+                    end
                     local metaR = refreshSkillMeta(false)
                     local ownedR = metaR and metaR.owned or {}
                     local manaGuarding = (state._manaGuardActive == true)
@@ -21595,7 +21612,10 @@ local function trySoulShortSnap(targetPos, bodyPos, allowNearBody, snapMaxDist)
     if not allowNearBody and bodyPos and (targetPos - bodyPos).Magnitude < 20 then return false end
     local landY = targetPos.Y
     local exS = buildNavExcludes()
-    local fl = rayFloor(targetPos + Vector3.new(0, 10, 0), -28, exS)
+    -- When snapping onto seated body (allowNearBody), start ray just +3.5 above target so overhead bridge decks never hijack landY!
+    local fl = allowNearBody
+        and rayFloor(targetPos + Vector3.new(0, 3.5, 0), -10, exS)
+        or rayFloor(targetPos + Vector3.new(0, 10, 0), -28, exS)
     if fl and fl.Material ~= Enum.Material.Water and landY < fl.Position.Y + 3.0 then
         landY = fl.Position.Y + 3.0
     end
@@ -22787,16 +22807,17 @@ local function returnSoulToBodyImpl(bodyPos)
                 local dv = bPos - hrp.Position
                 local d3 = dv.Magnitude
                 local flatRetD = Vector2.new(dv.X, dv.Z).Magnitude
-                local isUnderDeckNow = (flatRetD < 16 and (bPos.Y - hrp.Position.Y) >= 6.0)
-                if isUnderDeckNow then
+                local yDiffBody = bPos.Y - hrp.Position.Y
+                local isVerticalMismatch = (flatRetD < 16 and math.abs(yDiffBody) >= 5.5)
+                if isVerticalMismatch then
                     underDeckSince = underDeckSince or os.clock()
                 else
                     underDeckSince = nil
                 end
-                if isUnderDeckNow and state.soulNoclipSnap == true and (os.clock() - underDeckSince) >= 1.1 then
+                if isVerticalMismatch and state.soulNoclipSnap == true and (os.clock() - underDeckSince) >= 1.1 then
                     local fromYVal = math.floor(hrp.Position.Y)
-                    local hopPos = Vector3.new(bPos.X, bPos.Y + 3.5, bPos.Z)
-                    state._soulSnapPhaseUntil = os.clock() + 0.35
+                    local hopPos = Vector3.new(bPos.X, (yDiffBody > 0) and (bPos.Y + 3.0) or (bPos.Y + 1.5), bPos.Z)
+                    state._soulSnapPhaseUntil = os.clock() + 0.45
                     hrp.AssemblyLinearVelocity = Vector3.zero
                     local rotH = hrp.CFrame - hrp.CFrame.Position
                     hrp.CFrame = CFrame.new(hopPos) * rotH
@@ -22804,11 +22825,17 @@ local function returnSoulToBodyImpl(bodyPos)
                     stillAt = os.clock()
                     underDeckSince = nil
                     retHops += 1
-                    if gDiag then pcall(gDiag, "SOUL", "SOUL_RESCUE", { mode = "under_deck_hop", fromY = fromYVal, toY = math.floor(hopPos.Y) }) end
+                    if gDiag then
+                        pcall(gDiag, "SOUL", "SOUL_RESCUE", {
+                            mode = (yDiffBody < 0) and "over_body_drop" or "under_deck_hop",
+                            fromY = fromYVal,
+                            toY = math.floor(hopPos.Y),
+                        })
+                    end
                     task.wait(0.12)
                     continue
                 end
-                if not isUnderDeckNow and d3 > 10 and d3 <= 60 then
+                if not isVerticalMismatch and d3 > 10 and d3 <= 60 then
                     local approachP = bPos - dv.Unit * 5.5
                     if trySoulShortSnap(approachP, bPos, true, 60) then
                         task.wait(0.12)
@@ -22857,7 +22884,7 @@ local function returnSoulToBodyImpl(bodyPos)
                     local hopXY = hrp.Position + hopDir * hopDist
                     local flH = rayFloor(Vector3.new(hopXY.X, math.max(hrp.Position.Y, bPos.Y) + 28, hopXY.Z), -60, gEx)
                     local hopY = flH and (flH.Position.Y + 4.0) or (math.max(hrp.Position.Y, bPos.Y) + 12)
-                    if isYellowSpringsPos(hopXY) and hopY < 526 then hopY = 530 end
+                    if isYellowSpringsPos(hopXY) and hopY < 526 and bPos.Y >= 524 then hopY = 530 end
                     local hopPos = Vector3.new(hopXY.X, hopY, hopXY.Z)
                     local fromYVal = math.floor(hrp.Position.Y)
                     state._soulSnapPhaseUntil = os.clock() + 0.35
