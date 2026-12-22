@@ -17297,7 +17297,7 @@ local function pickSafeBossGearSet(bossMaxHp, minSafeRatio)
     local bHp = tonumber(bossMaxHp) or 0
     local ratio = tonumber(minSafeRatio) or 2.5
     if bHp > 0 and myHp > 0 and myHp < bHp * ratio then return "Combat" end
-    local snap = state._forgeSnap
+    local snap = state._forgeSnap or refreshForgeSnap()
     if type(snap) == "table" and type(snap.items) == "table" then
         for _, it in ipairs(snap.items) do
             if type(it) == "table" and not it.broken then
