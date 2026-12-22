@@ -213,6 +213,7 @@ local state = {
     autoRedeemCodes = not (_prevSt and _prevSt.autoRedeemCodes == false),
     autoAlchemy = not (_prevSt and _prevSt.autoAlchemy == false),
     autoAlchemyGather = not (_prevSt and _prevSt.autoAlchemyGather == false),
+    autoAlchemyGatherAtMaxRank = (_prevSt and _prevSt.autoAlchemyGatherAtMaxRank == true) or false,
     autoAlchemyRefine = not (_prevSt and _prevSt.autoAlchemyRefine == false),
     autoAlchemyUsePills = not (_prevSt and _prevSt.autoAlchemyUsePills == false),
     autoAlchemyGarden = not (_prevSt and _prevSt.autoAlchemyGarden == false),
@@ -15785,7 +15786,7 @@ local SETTINGS_BOOL_KEYS = {
     "autoGhostMarket", "ghostMarketAllowDemonic", "autoWinterFortune", "autoSectShop",
     "autoFallenRift", "fallenRiftStayAfterBoss", "autoSoulCultivation", "soulOnlyFocusMode", "miningOnlyMode", "alchemyOnlyMode", "soulNoclipSnap", "soulDualTask", "soulDualTaskPath", "autoVoidTear", "autoRelics", "autoEvolveBloodlines",
     "autoMendWeapon", "autoBossTickets", "autoSoulProj", "autoBossReplays", "replayYanluo", "replayHeartDemon", "replayLimit3", "autoDiagLog",
-    "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyRefine", "autoAlchemyUsePills",
+    "autoRedeemCodes", "autoAlchemy", "autoAlchemyGather", "autoAlchemyGatherAtMaxRank", "autoAlchemyRefine", "autoAlchemyUsePills",
     "autoAlchemyGarden", "autoAlchemyGardenMerit", "autoAlchemyGardenDew", "autoAlchemyBossHunt", "autoAlchemyShelf", "autoAlchemyJadeShop",
 }
 
@@ -18508,9 +18509,19 @@ local function findNearestAlchemyHerb(maxDist)
     return best
 end
 
+local function isWildHerbGatherEnabledNow(st)
+    if not state.autoAlchemy or not state.autoAlchemyGather then return false end
+    st = st or getAlchemyStateCached(false, 45)
+    local lv = tonumber(st and st.alchemy and st.alchemy.level) or tonumber(lp:GetAttribute("AlchemyLevel")) or 1
+    if lv >= 14 and state.autoAlchemyGatherAtMaxRank ~= true then
+        return false
+    end
+    return true
+end
+
 local function gatherNearbyAlchemyHerbs(inSectBase, forceGather)
     if not R.AlchemyRequest then return false end
-    if not forceGather and (not state.autoAlchemy or not state.autoAlchemyGather) then return false end
+    if not isWildHerbGatherEnabledNow(nil) then return false end
     if not inSectBase and (isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true) then return false end
     local now = os.clock()
     if not forceGather and not inSectBase and now - (state.lastAlchemyGatherCheck or 0) < 12 then
@@ -19832,12 +19843,13 @@ local function runAlchemyFocusStep()
         end
     end
 
-    -- 2. Immediately gather ANY spawned wild herb (within 420 studs)
+    -- 2. Immediately gather ANY spawned wild herb (within 420 studs) when wild gathering is enabled
     local st0 = getAlchemyStateCached(false, 20)
     local ac = getAlchemyConfig()
     local dailyG = tonumber(st0 and st0.daily and st0.daily.gathers) or 0
     local hardCap = tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap) or 300
-    if dailyG < hardCap and findNearestAlchemyHerb(420) ~= nil then
+    local wildOn = isWildHerbGatherEnabledNow(st0)
+    if wildOn and dailyG < hardCap and findNearestAlchemyHerb(420) ~= nil then
         if gatherNearbyAlchemyHerbs(false, true) then
             task.wait(0.15)
             return
@@ -19876,7 +19888,7 @@ local function runAlchemyFocusStep()
         state.statusText = "Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."
         pcall(travelTo, Vector3.new(-1100, 134, 780), function()
             return not state.running or not state.autoQuest or not state.alchemyOnlyMode
-                or (dailyG < hardCap and findNearestAlchemyHerb(380) ~= nil)
+                or (wildOn and dailyG < hardCap and findNearestAlchemyHerb(380) ~= nil)
         end)
         return
     end
@@ -19907,7 +19919,7 @@ local function isAlchemyDailyCappedIdle()
     local ac = getAlchemyConfig()
     local dailyG = tonumber(stA and stA.daily and stA.daily.gathers) or 0
     local hardCap = tonumber(ac and ac.Tuning and ac.Tuning.Gather and ac.Tuning.Gather.HardCap) or 300
-    if dailyG < hardCap then return false end
+    if isWildHerbGatherEnabledNow(stA) and dailyG < hardCap then return false end
     if state.autoAlchemyGarden and hasPendingGardenWork(nil, false) then return false end
     if hasReadyAlchemyCauldronWork(true) then return false end
     return true
@@ -20048,7 +20060,7 @@ local function hasUrgentUpdate1Work()
         return true
     end
     if state.autoAlchemy and not state.miningOnlyMode and lp:GetAttribute("InFallenRift") ~= true then
-        if state.autoAlchemyGather and findNearestAlchemyHerb(185) ~= nil then
+        if isWildHerbGatherEnabledNow(nil) and findNearestAlchemyHerb(185) ~= nil then
             local stA = getAlchemyStateCached(false, 45)
             local dG = tonumber(stA and stA.daily and stA.daily.gathers) or 0
             if dG < 150 then return true end
@@ -20067,6 +20079,8 @@ do
     local gEnv = getgenv and getgenv().__TocEnv
     if gEnv then
         gEnv.hasUrgentUpdate1Work = hasUrgentUpdate1Work
+        gEnv.isWildHerbGatherEnabledNow = isWildHerbGatherEnabledNow
+        gEnv.isAlchemyDailyCappedIdle = isAlchemyDailyCappedIdle
         gEnv.pickBestPlantableSeed = pickBestPlantableSeed
         gEnv.pickAlchemyRecipe = pickAlchemyRecipe
         gEnv.gatherSpiritWood = gatherSpiritWood
@@ -24025,7 +24039,10 @@ local function createGui()
                     state.soulOnlyFocusMode = false
                     state.miningOnlyMode = false
                     state.autoAlchemy = true
-                    state.autoAlchemyGather = true
+                    local alchLvCur = tonumber(state._alchemySnap and state._alchemySnap.alchemy and state._alchemySnap.alchemy.level) or tonumber(lp:GetAttribute("AlchemyLevel")) or 1
+                    if alchLvCur < 14 then
+                        state.autoAlchemyGather = true
+                    end
                     state.autoAlchemyRefine = true
                 end
                 state.lastAlchemyCheck = 0
@@ -24128,6 +24145,7 @@ local function createGui()
         addU1Toggle("Auto Redeem Update 2 Codes", "autoRedeemCodes")
         addU1Toggle("Auto Alchemy (Master — Solo)", "autoAlchemy", function() state.lastAlchemyCheck = 0; state.lastAlchemyGatherCheck = 0 end)
         addU1Toggle("Auto Gather Wild Herbs / Herb Isle", "autoAlchemyGather", function() state.lastAlchemyGatherCheck = 0 end)
+        addU1Toggle("Wild Gather at Rank 14 (Lotus/Ginseng)", "autoAlchemyGatherAtMaxRank", function() state.lastAlchemyGatherCheck = 0 end)
         addU1Toggle("Auto Cauldron Refine & Trials (100% Perfect)", "autoAlchemyRefine", function() state.lastAlchemyCheck = 0 end)
         addU1Toggle("Auto Use Best Alchemy Pills (Training)", "autoAlchemyUsePills")
         addU1Toggle("Sect Base Garden (Harvest/Plant/Water)", "autoAlchemyGarden", function() state.lastAlchemyGardenCheck = 0 end)
