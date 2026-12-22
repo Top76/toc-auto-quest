@@ -1,12 +1,25 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
-local CAVE_ENTRANCE_POS,R,SAFEZONE_SHRINE_POS,SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots=E.CAVE_ENTRANCE_POS,E.R,E.SAFEZONE_SHRINE_POS,E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots
-local autoSaveNearestShrine,autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget,collectMapChests=E.autoSaveNearestShrine,E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget,E.collectMapChests
+local CAVE_ENTRANCE_POS,R,SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeAptitude,autoOptimizeBloodline,autoOptimizeRoots,autoSaveNearestShrine=E.CAVE_ENTRANCE_POS,E.R,E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeAptitude,E.autoOptimizeBloodline,E.autoOptimizeRoots,E.autoSaveNearestShrine
+local autoUpgradeMeridians,baseCombatHealth,buildNavExcludes,canEntryBreakthrough,castSkillFast,checkMerchantForManuals,claimAllRewards,classifyTitleTarget,clearFlightAttrs,collectMapChests=E.autoUpgradeMeridians,E.baseCombatHealth,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkillFast,E.checkMerchantForManuals,E.claimAllRewards,E.classifyTitleTarget,E.clearFlightAttrs,E.collectMapChests
 local collectReadyBosses,combatResourcesReady,ensureCaveState,ensureCombatBuffs,ensureFlight,ensureFloatingSwordForm,equipBestManual,equipBestRoots,fireSwordManifestVolley,getBreakthroughInfoCached=E.collectReadyBosses,E.combatResourcesReady,E.ensureCaveState,E.ensureCombatBuffs,E.ensureFlight,E.ensureFloatingSwordForm,E.equipBestManual,E.equipBestRoots,E.fireSwordManifestVolley,E.getBreakthroughInfoCached
 local getChar,getCombatGroundExclude,getDangerMobs,getFlightSkillId,getMobPos,getSectGateVeils,hasReadyMapChest,isBossMob,isBossSelected,isCavePos=E.getChar,E.getCombatGroundExclude,E.getDangerMobs,E.getFlightSkillId,E.getMobPos,E.getSectGateVeils,E.hasReadyMapChest,E.isBossMob,E.isBossSelected,E.isCavePos
 local isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInWaterForDash,isSectBasePos,isSkillBusyAttr,isWardBreakerFor=E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInWaterForDash,E.isSectBasePos,E.isSkillBusyAttr,E.isWardBreakerFor
 local isYellowSpringsPos,leaveStation,lp,pickClearApproachPos,pickFastestStatToFarm,rayFloor,refreshSkillMeta,resolveMobFallback,safeCombatGroundPos,safeRequestStreamAround=E.isYellowSpringsPos,E.leaveStation,E.lp,E.pickClearApproachPos,E.pickFastestStatToFarm,E.rayFloor,E.refreshSkillMeta,E.resolveMobFallback,E.safeCombatGroundPos,E.safeRequestStreamAround
-local setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,stopCombatBuffs,toVec3,touchLoopBeat,trainAtStation=E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.toVec3,E.touchLoopBeat,E.trainAtStation
-local travelTo,tryBreakthrough,tryShrineFastTravel,trySmartRespawnReturn=E.travelTo,E.tryBreakthrough,E.tryShrineFastTravel,E.trySmartRespawnReturn
+local setCombatAirAim,setCombatBlock,setFlightWKey,sphereCollidable,state,stepCombatMeleeAndSkills,toVec3,touchLoopBeat,trainAtStation,travelTo=E.setCombatAirAim,E.setCombatBlock,E.setFlightWKey,E.sphereCollidable,E.state,E.stepCombatMeleeAndSkills,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.travelTo
+local tryBreakthrough,tryShrineFastTravel,trySmartRespawnReturn=E.tryBreakthrough,E.tryShrineFastTravel,E.trySmartRespawnReturn
+local function stopCombatBuffs()state.activeFightMob=nil
+setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if state._manaGuardActive then local durM=math.floor((os.clock()-(state._manaGuardAt or os.clock()))*10)/10
+state._manaGuardActive=false local qiEnS=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("CurrentQiEnergy")local maxQiS=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local qiPctS=(qiEnS and maxQiS and maxQiS.Value>0)and math.floor(100*qiEnS.Value/maxQiS.Value)or 100 local gDM=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+if gDM then pcall(gDM,"SKILL","MANA_GUARD",{on=false,qiPct=qiPctS,sec=durM,reason="combat_end",status="Mana Guard OFF (combat ended)"})end
+end
+if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
+state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("SoulflameDomain","Toggle")end)end
+if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
+state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("AbsoluteZeroDomain","Toggle")end)end
+if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)state._fsWasActive=false
+state._fsEndedAt=os.clock()state.lastSkillUse["FloatingSword"]=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
+end
+local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
 local function evadeLethalBossIfNeeded(curMob,opts)if not state.running or state.evadingDanger or isInTrialOrBreakthrough()then return false end
 if lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end local _,hm,hrp=getChar()if not hrp or not hm or hm.Health<=0 then return false end
 if isFallenRiftPos(hrp.Position)or isSectBasePos(hrp.Position)then return false end local now=os.clock()
@@ -488,8 +501,13 @@ if isFlyingNow()or isSkillBusyAttr()or nowT<(state._actionBusyUntil or 0)then re
 and nowT-(state.lastSkillUse["GoldenBell"]or 0)>12.4 then
 setCombatBlock(false)state.lastSkillUse["GoldenBell"]=nowT
 task.spawn(function()pcall(function()R.RequestSkill:FireServer("GoldenBell","Start")end)task.wait(0.65)pcall(function()R.RequestSkill:FireServer("GoldenBell","Stop")end)end)end
-end local function tryRangedPoke(hrpNow,mRootNow,nowT,minCd,includeThunder,allowSoulReap)if nowT-atkSt.lastSkill<minCd then return false end local dist=(hrpNow.Position-mRootNow.Position).Magnitude
- local metaR=refreshSkillMeta(false)local ownedR=metaR and metaR.owned or{}local manaGuarding=(state._manaGuardActive==true)local kiteCoreOnly=aerialKite and(ownedR.RiftSlash==true or ownedR.HeavenlyThunder==true)for _,sk in ipairs(RANGED_SKILLS)do local isKiteCore=(sk.id=="RiftSlash"or sk.id=="HeavenlyThunder")local infoR=metaR and metaR.byId and metaR.byId[sk.id]
+end local function tryRangedPoke(hrpNow,mRootNow,nowT,minCd,includeThunder,allowSoulReap)if nowT-atkSt.lastSkill<minCd then return false end
+if isSkillBusyAttr()or nowT<(state._actionBusyUntil or 0)then return false end local dist=(hrpNow.Position-mRootNow.Position).Magnitude
+ local weakTrash=(not bossFight)and mHum and readyHum and(mHum.MaxHealth/math.max(1,readyHum.MaxHealth))<0.05
+if weakTrash then
+if dist<34 then return false end local stF=lp:FindFirstChild("Stats")
+ local qC=stF and stF:FindFirstChild("CurrentQiEnergy")local qM=stF and stF:FindFirstChild("MaxQiEnergy")if qC and qM and qM.Value>0 and(qC.Value/qM.Value)<0.45 then return false end
+end local metaR=refreshSkillMeta(false)local ownedR=metaR and metaR.owned or{}local manaGuarding=(state._manaGuardActive==true)local kiteCoreOnly=aerialKite and(ownedR.RiftSlash==true or ownedR.HeavenlyThunder==true)for _,sk in ipairs(RANGED_SKILLS)do local isKiteCore=(sk.id=="RiftSlash"or sk.id=="HeavenlyThunder")local infoR=metaR and metaR.byId and metaR.byId[sk.id]
  local effCd=math.max(tonumber(sk.cd)or 0,(infoR and tonumber(infoR.cooldown)or 0)+0.15)local allowedInGuard=(not manaGuarding)or(aerialKite and isKiteCore)if ownedR[sk.id]and(not kiteCoreOnly or isKiteCore)and allowedInGuard
 and(includeThunder or sk.id~="HeavenlyThunder")and(not sk.trashOnly or allowSoulReap==true)and dist<=(sk.range or 92)and nowT>=((state._skillCdUntil and state._skillCdUntil[sk.id])or 0)and nowT-(state.lastSkillUse[sk.id]or 0)>effCd then local tInst=nil
 if sk.id=="SoulReap"then local standIn=mRootNow.Parent and mRootNow.Parent:FindFirstChild("ServerStandIn")tInst=(standIn and standIn:IsA("ObjectValue")and standIn.Value and standIn.Value.Parent and standIn.Value)or mRootNow
@@ -742,43 +760,4 @@ if not(obj.keepBuffs==true and findMatchingMob(mobSet,wantCave,obj.matchFn,obj.i
 stopCombatBuffs()if not state.evadingDanger and isFlyingNow()then ensureFlight(false)end
 end
 end
-local function runBeastAwakeningTrial()local gEB=getgenv and getgenv().__TocEnv local findMySoulBodyPos=(gEB and gEB.findMySoulBodyPos)or function()return nil end local trySoulShortSnap=(gEB and gEB.trySoulShortSnap)or function()return false end
-state.statusText="Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."state._lastBeastStats={touches=0,hits=0}local bEnd=os.clock()+126 local navExB=buildNavExcludes()local dodgeSide=1 local lastWindAt=0 local tExitBody=os.clock()while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()-tExitBody<1.35 do
-touchLoopBeat()local _,hm0,hrp0=getChar()local bp0=findMySoulBodyPos()if hm0 and hrp0 and bp0 then local away=Vector3.new(hrp0.Position.X-bp0.X,0,hrp0.Position.Z-bp0.Z)if away.Magnitude<28 then local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hm0.WalkSpeed=math.max(hm0.WalkSpeed,48)hm0:MoveTo(Vector3.new(bp0.X+dirA.X*36,bp0.Y,bp0.Z+dirA.Z*36))else
-break
-end
-end
-task.wait(0.05)end
-while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()<bEnd do
-touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp then task.wait(0.1)continue end local b=state._activeSoulBeast
-if b then
-state._lastBeastStats={touches=tonumber(b.touches)or 0,hits=tonumber(b.hits)or 0}end local bPos=(b and typeof(b.pos)=="Vector3")and b.pos or nil
-if not bPos then local locF=workspace:FindFirstChild("SoulTrialsLocal")local bs=locF and locF:FindFirstChild("BeastSpirit")if bs and bs:IsA("BasePart")then bPos=bs.Position end
-end local bodyP=findMySoulBodyPos()if bodyP and(hrp.Position-bodyP).Magnitude<20 then local away=Vector3.new(hrp.Position.X-bodyP.X,0,hrp.Position.Z-bodyP.Z)local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(Vector3.new(bodyP.X+dirA.X*34,hrp.Position.Y,bodyP.Z+dirA.Z*34))task.wait(0.05)continue
-end
-if bPos then local nowB=os.clock()local dodging=(b and nowB<(b.chargeUntil or 0))local toB=bPos-hrp.Position local distB=toB.Magnitude local flatB=Vector3.new(toB.X,0,toB.Z)local dirB=flatB.Magnitude>0.2 and flatB.Unit or Vector3.new(1,0,0)local goalP=bPos
-if dodging then
-if nowB-lastWindAt>1.2 then dodgeSide=-dodgeSide;lastWindAt=nowB end local perp=Vector3.new(-dirB.Z*dodgeSide,0,dirB.X*dodgeSide)goalP=hrp.Position+perp*26+Vector3.new(0,distB<24 and 18 or 2,0)state.statusText=string.format("Beast Awakening: Dodging Charge (%d/5 touched)...",b and b.touches or 0)else
-state.statusText=string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...",b and b.touches or 0)end
-if bodyP then
-if(goalP-bodyP).Magnitude<22 then local outB=Vector3.new(goalP.X-bodyP.X,0,goalP.Z-bodyP.Z)outB=outB.Magnitude>0.2 and outB.Unit or Vector3.new(1,0,0)goalP=Vector3.new(bodyP.X+outB.X*26,goalP.Y,bodyP.Z+outB.Z*26)else local seg=Vector3.new(goalP.X-hrp.Position.X,0,goalP.Z-hrp.Position.Z)local segLen=seg.Magnitude
-if segLen>2 then local uSeg=seg/segLen local rel=Vector3.new(bodyP.X-hrp.Position.X,0,bodyP.Z-hrp.Position.Z)local proj=math.clamp(rel:Dot(uSeg),0,segLen)local closest=Vector3.new(hrp.Position.X,0,hrp.Position.Z)+uSeg*proj local bodyFlat=Vector3.new(bodyP.X,0,bodyP.Z)if(closest-bodyFlat).Magnitude<14 then local side=Vector3.new(-uSeg.Z,0,uSeg.X)if side:Dot(closest-bodyFlat)<0 then side=-side end
-goalP=Vector3.new(bodyP.X+side.X*22,goalP.Y,bodyP.Z+side.Z*22)end
-end
-end
-end
-if not dodging and(not bodyP or((hrp.Position-bodyP).Magnitude>=20 and(goalP-bodyP).Magnitude>=22))and trySoulShortSnap(goalP,bodyP,false,60)then
-task.wait(0.08)continue
-end local dv=goalP-hrp.Position local needFlyB=state.autoFlight and(dodging and distB<24 or dv.Magnitude>34 or math.abs(dv.Y)>8 or sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(dv.Magnitude,24),1.2,navExB)~=nil)if needFlyB then
-if not isFlyingNow()then pcall(ensureFlight,true)end
-if isFlyingNow()then
-setCombatAirAim(dv.Magnitude>0.3 and dv.Unit or nil)stepCombatAirSteer(hrp,hum,goalP,3.5,navExB,46)else
-hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
-else
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
-hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
-end
-task.wait(0.05)end
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
-end
-E.evadeLethalBossIfNeeded,E.fightMobs,E.huntOpBossDrops,E.recoverForBoss,E.runBeastAwakeningTrial,E.stepCombatAirSteer=evadeLethalBossIfNeeded,fightMobs,huntOpBossDrops,recoverForBoss,runBeastAwakeningTrial,stepCombatAirSteer
+E.evadeLethalBossIfNeeded,E.fightMobs,E.huntOpBossDrops,E.recoverForBoss,E.stepCombatAirSteer=evadeLethalBossIfNeeded,fightMobs,huntOpBossDrops,recoverForBoss,stepCombatAirSteer

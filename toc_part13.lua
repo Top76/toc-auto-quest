@@ -817,7 +817,8 @@ end
 end local maxD=snapMaxDist or 60 local dist=(targetPos-hrp.Position).Magnitude
 if dist>maxD or dist<2.0 then return false end
 if not allowNearBody and bodyPos and(targetPos-bodyPos).Magnitude<20 then return false end local landY=targetPos.Y
- local exS=buildNavExcludes()local fl=rayFloor(targetPos+Vector3.new(0,10,0),-28,exS)if fl and fl.Material~=Enum.Material.Water and landY<fl.Position.Y+3.0 then
+ local exS=buildNavExcludes()local fl=allowNearBody
+and rayFloor(targetPos+Vector3.new(0,3.5,0),-10,exS)or rayFloor(targetPos+Vector3.new(0,10,0),-28,exS)if fl and fl.Material~=Enum.Material.Water and landY<fl.Position.Y+3.0 then
 landY=fl.Position.Y+3.0
 end local destP=Vector3.new(targetPos.X,landY,targetPos.Z)local fromP=hrp.Position
 for _,vPos in ipairs(getSectGateVeils())do local hD=Vector2.new(destP.X-vPos.X,destP.Z-vPos.Z).Magnitude

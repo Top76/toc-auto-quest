@@ -1,11 +1,11 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local CAVE_GALLERY_POS,R,Remotes,autoClaimSectFree,autoCombineMapFragments,autoEquipBestRelics,autoEquipBestTitle,autoOptimizeBloodline,autoRefineMaxedManuals,autoSaveNearestShrine=E.CAVE_GALLERY_POS,E.R,E.Remotes,E.autoClaimSectFree,E.autoCombineMapFragments,E.autoEquipBestRelics,E.autoEquipBestTitle,E.autoOptimizeBloodline,E.autoRefineMaxedManuals,E.autoSaveNearestShrine
-local autoUpgradeMeridians,claimAllRewards,clearFlightAttrs,diagLog,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findQiAreaPart=E.autoUpgradeMeridians,E.claimAllRewards,E.clearFlightAttrs,E.diagLog,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findQiAreaPart
-local getChar,getDangerMobs,getMobPos,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isActivelyTraining,isCavePos=E.getChar,E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isActivelyTraining,E.isCavePos
-local isCurrentlyInTargetZone,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation=E.isCurrentlyInTargetZone,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation
-local lp,needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,setCombatAirAim,shouldFarmStonesForManual=E.lp,E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.shouldFarmStonesForManual
-local state,syncAutoPausePills,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local autoUpgradeMeridians,claimAllRewards,diagLog,ensureCaveState,ensureFlight,ensurePillBuff,equipBestManual,equipBestRoots,findQiAreaPart,getChar=E.autoUpgradeMeridians,E.claimAllRewards,E.diagLog,E.ensureCaveState,E.ensureFlight,E.ensurePillBuff,E.equipBestManual,E.equipBestRoots,E.findQiAreaPart,E.getChar
+local getDangerMobs,getMobPos,getUnlockedStations,hasAffordableManualUpgrade,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isActivelyTraining,isCavePos,isCurrentlyInTargetZone=E.getDangerMobs,E.getMobPos,E.getUnlockedStations,E.hasAffordableManualUpgrade,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isActivelyTraining,E.isCavePos,E.isCurrentlyInTargetZone
+local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation,lp=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation,E.lp
+local needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,shouldFarmStonesForManual,state,syncAutoPausePills=E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.shouldFarmStonesForManual,E.state,E.syncAutoPausePills
+local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function resolveMobFallback(obj,wantCave)local pos=toVec3(obj.targetPosition)if not pos and obj.markerTargetPath then local inst=resolvePath(obj.markerTargetPath)if inst then
 pos=inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position
 end
@@ -666,7 +666,7 @@ if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("SoulflameDomain","Toggle")end
 if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
 state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)fireSkillRemote("AbsoluteZeroDomain","Toggle")end
-end local weakMobSaveQi=(not bossFight)and(not isPathGrind)and inCombat and targetHum~=nil and targetRatio<0.05 local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if weakMobSaveQi and qiFracNow<0.70 and os.clock()>=(state._actionBusyUntil or 0)then
+end local weakMobSaveQi=(not bossFight)and inCombat and targetHum~=nil and targetRatio<0.05 local hasQiEn=(not state._manaGuardActive)and(qiFracNow>=0.20)if weakMobSaveQi and qiFracNow<0.70 and os.clock()>=(state._actionBusyUntil or 0)then
 if lp:GetAttribute("Skill_QiStrengthening_Active")==true and not isSkillBusyAttr()and os.clock()>=((state._skillCdUntil and state._skillCdUntil["QiStrengthening"])or 0)then
 state._actionBusyUntil=math.max(state._actionBusyUntil or 0,os.clock()+0.32)fireSkillRemote("QiStrengthening","ToggleForm")end
 if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
@@ -793,6 +793,9 @@ end
 end local skillInterval=bossStaggered and 0.22 or(swordUnarmed and 0.35 or(weaveHeavy and 1.15 or 0.48))if now-st.lastSkill>=skillInterval then
 st.lastSkill=now local _,myHum,myHrp=getChar()local dist3D=(myHrp and mHrp)and(mHrp.Position-myHrp.Position).Magnitude or 10 local flying=isFlyingNow()local meta=refreshSkillMeta(false)local owned=meta and meta.owned or{}local artsSnap=state._pathSnap and state._pathSnap.arts or nil
 if pathFocus~=nil then
+if state._manaGuardActive==true or isSkillBusyAttr()or now<(state._actionBusyUntil or 0)then return end local statsFP=lp:FindFirstChild("Stats")
+ local qCurP=statsFP and statsFP:FindFirstChild("CurrentQiEnergy")local qMaxP=statsFP and statsFP:FindFirstChild("MaxQiEnergy")local qiFracP=(qCurP and qMaxP and qMaxP.Value>0)and(qCurP.Value/qMaxP.Value)or 1 local mobHumP=mHrp and mHrp.Parent and mHrp.Parent:FindFirstChildOfClass("Humanoid")local weakMobP=(not bossFight)and mobHumP and myHum and(mobHumP.MaxHealth/math.max(1,myHum.MaxHealth))<0.05
+if weakMobP and qiFracP<0.35 then return end
 for _,sk in ipairs(combatSkills)do local sp=SMART_SKILL_SPEC[sk.id]local isProj=sp and sp.proj or(sk.id=="QiBlast"or sk.id=="QiBallBarrage"or sk.id=="AzureSword")local maxR=sp and sp.range or 100 local awInfo=artsSnap and artsSnap[sk.id]local realCd=(sk.id=="DragonVeinRush"and awInfo and awInfo.awakened)and 2.1 or sk.cd
 if owned[sk.id]and dist3D<=maxR and(not bossBlocking or not isProj)and now-(state.lastSkillUse[sk.id]or 0)>realCd then
 if castSkillFast(sk.id,mHrp.Position)then break end
@@ -880,19 +883,5 @@ end
 end
 end
 end
-local function stopCombatBuffs()state.activeFightMob=nil
-setCombatAirAim(nil)clearFlightAttrs()setCombatBlock(false)if state._manaGuardActive then local durM=math.floor((os.clock()-(state._manaGuardAt or os.clock()))*10)/10
-state._manaGuardActive=false local qiEnS=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("CurrentQiEnergy")local maxQiS=lp:FindFirstChild("Stats")and lp.Stats:FindFirstChild("MaxQiEnergy")local qiPctS=(qiEnS and maxQiS and maxQiS.Value>0)and math.floor(100*qiEnS.Value/maxQiS.Value)or 100 local gDM=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-if gDM then pcall(gDM,"SKILL","MANA_GUARD",{on=false,qiPct=qiPctS,sec=durM,reason="combat_end",status="Mana Guard OFF (combat ended)"})end
-end
-if lp:GetAttribute("Skill_SoulflameDomain_Active")==true and not isSkillBusyAttr()then
-state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("SoulflameDomain","Toggle")end)end
-if lp:GetAttribute("Skill_AbsoluteZeroDomain_Active")==true and not isSkillBusyAttr()then
-state.lastDomainToggleAt=math.max(state.lastDomainToggleAt or 0,os.clock()-0.6)pcall(function()R.RequestSkill:FireServer("AbsoluteZeroDomain","Toggle")end)end
-if lp:GetAttribute("Skill_FloatingSword_Active")==true or lp:GetAttribute("SwordManifest")==true then local _,_,hrpStop=getChar()local posStop=hrpStop and hrpStop.Position or Vector3.zero local dirStop=hrpStop and hrpStop.CFrame.LookVector or Vector3.new(0,0,-1)state._fsWasActive=false
-state._fsEndedAt=os.clock()state.lastSkillUse["FloatingSword"]=os.clock()pcall(function()R.RequestSkill:FireServer("FloatingSword","Cast",{aimOrigin=posStop,aimDirection=dirStop,targetPosition=posStop+dirStop*10,targetInstance=nil,})end)end
-end
-local SAFEZONE_SHRINE_POS=Vector3.new(1269,96,-16)
-E.SAFEZONE_SHRINE_POS,E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.isSkillBusyAttr=SAFEZONE_SHRINE_POS,castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,isSkillBusyAttr
-E.maybeSaveTrainShrine,E.periodicTrainMaint,E.refreshSkillMeta,E.resolveMobFallback,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.stopCombatBuffs,E.trainAtStation=maybeSaveTrainShrine,periodicTrainMaint,refreshSkillMeta,resolveMobFallback,setCombatBlock,stepCombatMeleeAndSkills,stopCombatBuffs,trainAtStation
-E.trainWithTool=trainWithTool
+E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.isSkillBusyAttr,E.maybeSaveTrainShrine=castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,isSkillBusyAttr,maybeSaveTrainShrine
+E.periodicTrainMaint,E.refreshSkillMeta,E.resolveMobFallback,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.trainAtStation,E.trainWithTool=periodicTrainMaint,refreshSkillMeta,resolveMobFallback,setCombatBlock,stepCombatMeleeAndSkills,trainAtStation,trainWithTool

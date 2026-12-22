@@ -1,10 +1,49 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
-local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_BY_ID,R,autoEquipBestRelics,autoUpgradeMeridians,canEntryBreakthrough,castSkill,diagLog,ensureCaveState=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.autoEquipBestRelics,E.autoUpgradeMeridians,E.canEntryBreakthrough,E.castSkill,E.diagLog,E.ensureCaveState
-local ensureFlight,ensureYellowSpringsState,fightMobs,gatherHerbs,getBreakthroughInfoCached,getChar,getMobPos,getQuestStateCached,getUnlockedStations,hasReadyMapChest=E.ensureFlight,E.ensureYellowSpringsState,E.fightMobs,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getMobPos,E.getQuestStateCached,E.getUnlockedStations,E.hasReadyMapChest
-local hasReadyOpBossHunt,isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,resolvePath,safeInvoke=E.hasReadyOpBossHunt,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.resolvePath,E.safeInvoke
-local safeRequestStreamAround,setCombatBlock,state,talkToNpc,toVec3,touchLoopBeat,trainAtStation,trainWithTool,travelTo,triggerPrompt=E.safeRequestStreamAround,E.setCombatBlock,E.state,E.talkToNpc,E.toVec3,E.touchLoopBeat,E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt
-local tryBreakthrough=E.tryBreakthrough
+local BOSS_DROP_DEFS,CHEST_TIER_DEFS,PILL_BY_ID,R,autoEquipBestRelics,autoUpgradeMeridians,buildNavExcludes,canEntryBreakthrough,castSkill,diagLog=E.BOSS_DROP_DEFS,E.CHEST_TIER_DEFS,E.PILL_BY_ID,E.R,E.autoEquipBestRelics,E.autoUpgradeMeridians,E.buildNavExcludes,E.canEntryBreakthrough,E.castSkill,E.diagLog
+local ensureCaveState,ensureFlight,ensureYellowSpringsState,fightMobs,gatherHerbs,getBreakthroughInfoCached,getChar,getMobPos,getQuestStateCached,getUnlockedStations=E.ensureCaveState,E.ensureFlight,E.ensureYellowSpringsState,E.fightMobs,E.gatherHerbs,E.getBreakthroughInfoCached,E.getChar,E.getMobPos,E.getQuestStateCached,E.getUnlockedStations
+local hasReadyMapChest,hasReadyOpBossHunt,isCavePos,isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,isYellowSpringsPos,leaveStation,lp,resolvePath=E.hasReadyMapChest,E.hasReadyOpBossHunt,E.isCavePos,E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.isYellowSpringsPos,E.leaveStation,E.lp,E.resolvePath
+local safeInvoke,safeRequestStreamAround,setCombatAirAim,setCombatBlock,sphereCollidable,state,stepCombatAirSteer,talkToNpc,toVec3,touchLoopBeat=E.safeInvoke,E.safeRequestStreamAround,E.setCombatAirAim,E.setCombatBlock,E.sphereCollidable,E.state,E.stepCombatAirSteer,E.talkToNpc,E.toVec3,E.touchLoopBeat
+local trainAtStation,trainWithTool,travelTo,triggerPrompt,tryBreakthrough=E.trainAtStation,E.trainWithTool,E.travelTo,E.triggerPrompt,E.tryBreakthrough
+local function runBeastAwakeningTrial()local gEB=getgenv and getgenv().__TocEnv local findMySoulBodyPos=(gEB and gEB.findMySoulBodyPos)or function()return nil end local trySoulShortSnap=(gEB and gEB.trySoulShortSnap)or function()return false end
+state.statusText="Soul Breakthrough: Taming Bloodline Beast (Stage 5->6)..."state._lastBeastStats={touches=0,hits=0}local bEnd=os.clock()+126 local navExB=buildNavExcludes()local dodgeSide=1 local lastWindAt=0 local tExitBody=os.clock()while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()-tExitBody<1.35 do
+touchLoopBeat()local _,hm0,hrp0=getChar()local bp0=findMySoulBodyPos()if hm0 and hrp0 and bp0 then local away=Vector3.new(hrp0.Position.X-bp0.X,0,hrp0.Position.Z-bp0.Z)if away.Magnitude<28 then local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hm0.WalkSpeed=math.max(hm0.WalkSpeed,48)hm0:MoveTo(Vector3.new(bp0.X+dirA.X*36,bp0.Y,bp0.Z+dirA.Z*36))else
+break
+end
+end
+task.wait(0.05)end
+while state.running and(tostring(lp:GetAttribute("SoulTrial")or "")=="BeastAwakening"or(state._activeSoulTrial and state._activeSoulTrial.id=="BeastAwakening"))and os.clock()<bEnd do
+touchLoopBeat()local _,hum,hrp=getChar()if not hum or not hrp then task.wait(0.1)continue end local b=state._activeSoulBeast
+if b then
+state._lastBeastStats={touches=tonumber(b.touches)or 0,hits=tonumber(b.hits)or 0}end local bPos=(b and typeof(b.pos)=="Vector3")and b.pos or nil
+if not bPos then local locF=workspace:FindFirstChild("SoulTrialsLocal")local bs=locF and locF:FindFirstChild("BeastSpirit")if bs and bs:IsA("BasePart")then bPos=bs.Position end
+end local bodyP=findMySoulBodyPos()if bodyP and(hrp.Position-bodyP).Magnitude<20 then local away=Vector3.new(hrp.Position.X-bodyP.X,0,hrp.Position.Z-bodyP.Z)local dirA=away.Magnitude>0.2 and away.Unit or Vector3.new(1,0,0)hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(Vector3.new(bodyP.X+dirA.X*34,hrp.Position.Y,bodyP.Z+dirA.Z*34))task.wait(0.05)continue
+end
+if bPos then local nowB=os.clock()local dodging=(b and nowB<(b.chargeUntil or 0))local toB=bPos-hrp.Position local distB=toB.Magnitude local flatB=Vector3.new(toB.X,0,toB.Z)local dirB=flatB.Magnitude>0.2 and flatB.Unit or Vector3.new(1,0,0)local goalP=bPos
+if dodging then
+if nowB-lastWindAt>1.2 then dodgeSide=-dodgeSide;lastWindAt=nowB end local perp=Vector3.new(-dirB.Z*dodgeSide,0,dirB.X*dodgeSide)goalP=hrp.Position+perp*26+Vector3.new(0,distB<24 and 18 or 2,0)state.statusText=string.format("Beast Awakening: Dodging Charge (%d/5 touched)...",b and b.touches or 0)else
+state.statusText=string.format("Beast Awakening: Chasing Spirit (%d/5 touched)...",b and b.touches or 0)end
+if bodyP then
+if(goalP-bodyP).Magnitude<22 then local outB=Vector3.new(goalP.X-bodyP.X,0,goalP.Z-bodyP.Z)outB=outB.Magnitude>0.2 and outB.Unit or Vector3.new(1,0,0)goalP=Vector3.new(bodyP.X+outB.X*26,goalP.Y,bodyP.Z+outB.Z*26)else local seg=Vector3.new(goalP.X-hrp.Position.X,0,goalP.Z-hrp.Position.Z)local segLen=seg.Magnitude
+if segLen>2 then local uSeg=seg/segLen local rel=Vector3.new(bodyP.X-hrp.Position.X,0,bodyP.Z-hrp.Position.Z)local proj=math.clamp(rel:Dot(uSeg),0,segLen)local closest=Vector3.new(hrp.Position.X,0,hrp.Position.Z)+uSeg*proj local bodyFlat=Vector3.new(bodyP.X,0,bodyP.Z)if(closest-bodyFlat).Magnitude<14 then local side=Vector3.new(-uSeg.Z,0,uSeg.X)if side:Dot(closest-bodyFlat)<0 then side=-side end
+goalP=Vector3.new(bodyP.X+side.X*22,goalP.Y,bodyP.Z+side.Z*22)end
+end
+end
+end
+if not dodging and(not bodyP or((hrp.Position-bodyP).Magnitude>=20 and(goalP-bodyP).Magnitude>=22))and trySoulShortSnap(goalP,bodyP,false,60)then
+task.wait(0.08)continue
+end local dv=goalP-hrp.Position local needFlyB=state.autoFlight and(dodging and distB<24 or dv.Magnitude>34 or math.abs(dv.Y)>8 or sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(dv.Magnitude,24),1.2,navExB)~=nil)if needFlyB then
+if not isFlyingNow()then pcall(ensureFlight,true)end
+if isFlyingNow()then
+setCombatAirAim(dv.Magnitude>0.3 and dv.Unit or nil)stepCombatAirSteer(hrp,hum,goalP,3.5,navExB,46)else
+hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
+else
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+hum.WalkSpeed=math.max(hum.WalkSpeed,48)hum:MoveTo(goalP)end
+end
+task.wait(0.05)end
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end
+end
 local function isObjComplete(obj)if obj.complete==true then return true end local target=tonumber(obj.target)or 1
  local cur=tonumber(obj.current)or 0
 return cur>=target
@@ -751,94 +790,8 @@ end
 end
 end
 return "Combat"end
-local function equipBestGearSet(setKey,force)if lp:GetAttribute("SoulProjected")==true then return false end
-if(not force and not state.autoSwapGearSet)or not R.ForgeRequest or isInTrialOrBreakthrough()then return false end local setDef=BIS_GEAR_SETS[setKey]if not setDef then return false end local now=os.clock()if not force and state._activeGearSet==setKey and(now-(state._lastGearSwapAt or 0))<12 then
-return false
-end local snap=state._forgeSnap
-if not snap or(now-(state._forgeSnapAt or 0))>25 then
-snap=refreshForgeSnap()state._forgeSnapAt=now
-end
-if not snap or type(snap.items)~="table"or #snap.items==0 then return false end local gradeMap=getForgeGradeMap(nil)
- local changed=false
-for _,slotName in ipairs(BIS_SLOTS)do
-if slotName=="Weapon"and state._pathWeaponLock then
-else local bestIt,bestSc=nil,-1
-for _,it in ipairs(snap.items)do
-if type(it)=="table"and it.slot==slotName and not it.broken then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestIt=it end
-end
-end
-if bestIt and bestIt.uid and not bestIt.equipped then
-if unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Equip",bestIt.uid))then
-changed=true
-end
-end
-end
-end
-state._activeGearSet=setKey
-state._lastGearSwapAt=os.clock()if changed then
-refreshForgeSnap()state._forgeSnapAt=os.clock()end
-return changed
-end
-local function buildProtectedGearSet(items,gradeMap)local protected={}local bestByKind={}for _,it in ipairs(items or{})do
-if type(it)=="table"and it.uid then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)if it.equipped then protected[it.uid]=true end
-if g>=6 and(tonumber(it.refine)or 0)>=4 then protected[it.uid]=true end
-if it.slot=="Weapon"and it.kind then local sc=g*1000+q*100+(tonumber(it.refine)or 0)*10
-if not bestByKind[it.kind]or sc>bestByKind[it.kind].sc then
-bestByKind[it.kind]={uid=it.uid,sc=sc}end
-end
-end
-end
-for _,info in pairs(bestByKind)do protected[info.uid] =true end
-for _,setKey in ipairs(BIS_SET_ORDER)do
-for _,slotName in ipairs(BIS_SLOTS)do local bestUid,bestSc=nil,-1
-for _,it in ipairs(items or{})do
-if type(it)=="table"and it.uid and it.slot==slotName then local sc=scoreItemForSet(it,setKey,gradeMap)if sc>bestSc then bestSc=sc;bestUid=it.uid end
-end
-end
-if bestUid then protected[bestUid]=true end local satOk,satIt=hasSatisfiedBiSSlot(items,setKey,slotName,6,gradeMap,5)if satOk and satIt and satIt.uid then protected[satIt.uid]=true end
-end
-end
-return protected
-end
-local function salvageRedundantGear(snap,gradeMap)if not state.autoSalvageTrash or not snap or snap.atAnvil~=true or type(snap.items)~="table"then return 0 end local protected=buildProtectedGearSet(snap.items,gradeMap)
- local salvaged=0 local bagCount=#snap.items
-for _,it in ipairs(snap.items)do
-if not state.running then break end
-if type(it)=="table"and it.uid and not protected[it.uid]then local g=gradeMap[it.grade]or tonumber(it.grade)or 0 local q=getQualityRank(it.quality)if q<5 or bagCount>=32 or g<6 then local okS=unpackRemoteOk(safeInvoke(R.ForgeRequest,5.5,"Salvage",it.uid))if okS then
-salvaged+=1
-bagCount-=1
-task.wait(0.18)end
-end
-end
-end
-return salvaged
-end
-local function isSetAlreadyAtCap(setKey,slotName,bestMap)local tot={}for _,it in pairs(bestMap)do
-if type(it)=="table"and type(it.stats)=="table"then
-for k,v in pairs(it.stats)do tot[k] =(tot[k]or 0)+(tonumber(v)or 0)end
-end
-end
-if setKey=="Fortune"then return(tot.Fortune or 0)>=2.60 end
-if setKey=="Soul"then return(tot.SoulEssence or 0)>=1.00 end
-if setKey=="Qi"then
-if slotName=="Helm"then return(tot.QiGain or 0)>=1.00 and(tot.ManualExp or 0)>=0.50 end
-return(tot.QiGain or 0)>=1.00
-end
-if setKey=="Body"then return(tot.PhysiqueGain or 0)>=1.00 end
-if setKey=="Combat"then
-return(tot.Damage or 0)>=1.20 and(tot.Health or 0)>=1.20 and(tot.Guard or 0)>=0.35
-end
-return false
-end
-local function isItemRelevantForSet(it,setKey)if type(it)~="table"then return false end local setDef=BIS_GEAR_SETS[setKey]
- local wantR=setDef and setDef[it.slot]if not wantR then return false end
-if setKey=="Combat"then return true end
-if it.rune==wantR then return true end
-if wantR=="SoulEssence"then return false end
-return type(it.stats)=="table"and(tonumber(it.stats[wantR])or 0)>0
-end
 E.BIS_CORE_SETS,E.BIS_GEAR_SETS,E.BIS_REFINE_SLOTS_COMBAT,E.BIS_SET_ORDER,E.BIS_SLOTS,E.RUNE_BY_PRESET_SLOT,E.SMITHY_ANVIL_POS,E.SMITHY_FURNACE_POS=BIS_CORE_SETS,BIS_GEAR_SETS,BIS_REFINE_SLOTS_COMBAT,BIS_SET_ORDER,BIS_SLOTS,RUNE_BY_PRESET_SLOT,SMITHY_ANVIL_POS,SMITHY_FURNACE_POS
-E.autoUpgradePathsAndLaws,E.buildProtectedGearSet,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureBossFilterDefaults,E.ensureSmithyState,E.equipBestGearSet,E.findSmithyPrompt=autoUpgradePathsAndLaws,buildProtectedGearSet,checkAndMendGear,ensureBestPickaxe,ensureBossFilterDefaults,ensureSmithyState,equipBestGearSet,findSmithyPrompt
-E.getBiSProgressSummary,E.getForgeGradeMap,E.getQualityRank,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasSatisfiedBiSSlot,E.isInSmithyNow=getBiSProgressSummary,getForgeGradeMap,getQualityRank,getQuestById,getUpdate1Snapshot,grindPathAndLaw,hasSatisfiedBiSSlot,isInSmithyNow
-E.isItemRelevantForSet,E.isSetAlreadyAtCap,E.loadUserSettings,E.pickForgeSnap,E.pickSafeBossGearSet,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap=isItemRelevantForSet,isSetAlreadyAtCap,loadUserSettings,pickForgeSnap,pickSafeBossGearSet,playForgeWorkSession,processQuest,refreshForgeSnap
-E.runAutoMining,E.salvageRedundantGear,E.saveUserSettings,E.scoreItemForSet,E.tryUseBossSummonTickets,E.unpackRemoteOk=runAutoMining,salvageRedundantGear,saveUserSettings,scoreItemForSet,tryUseBossSummonTickets,unpackRemoteOk
+E.autoUpgradePathsAndLaws,E.checkAndMendGear,E.ensureBestPickaxe,E.ensureBossFilterDefaults,E.ensureSmithyState,E.findSmithyPrompt,E.getBiSProgressSummary,E.getForgeGradeMap=autoUpgradePathsAndLaws,checkAndMendGear,ensureBestPickaxe,ensureBossFilterDefaults,ensureSmithyState,findSmithyPrompt,getBiSProgressSummary,getForgeGradeMap
+E.getQualityRank,E.getQuestById,E.getUpdate1Snapshot,E.grindPathAndLaw,E.hasSatisfiedBiSSlot,E.isInSmithyNow,E.loadUserSettings,E.pickForgeSnap=getQualityRank,getQuestById,getUpdate1Snapshot,grindPathAndLaw,hasSatisfiedBiSSlot,isInSmithyNow,loadUserSettings,pickForgeSnap
+E.pickSafeBossGearSet,E.playForgeWorkSession,E.processQuest,E.refreshForgeSnap,E.runAutoMining,E.runBeastAwakeningTrial,E.saveUserSettings,E.scoreItemForSet=pickSafeBossGearSet,playForgeWorkSession,processQuest,refreshForgeSnap,runAutoMining,runBeastAwakeningTrial,saveUserSettings,scoreItemForSet
+E.tryUseBossSummonTickets,E.unpackRemoteOk=tryUseBossSummonTickets,unpackRemoteOk

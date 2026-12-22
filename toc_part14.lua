@@ -505,20 +505,21 @@ retStartDist=math.floor(initD3)local retTimeout=math.max(16,math.min(45,math.flo
 hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(onNaiheDeck and(bPos+Vector3.new(0,0,-9.5))or(bPos+Vector3.new(9,0,0)))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince,underDeckSince=hrp.Position,t0,0,nil,nil
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
-bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local flatRetD=Vector2.new(dv.X,dv.Z).Magnitude local isUnderDeckNow=(flatRetD<16 and(bPos.Y-hrp.Position.Y)>=6.0)if isUnderDeckNow then
+bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local flatRetD=Vector2.new(dv.X,dv.Z).Magnitude local yDiffBody=bPos.Y-hrp.Position.Y local isVerticalMismatch=(flatRetD<16 and math.abs(yDiffBody)>=5.5)if isVerticalMismatch then
 underDeckSince=underDeckSince or os.clock()else
 underDeckSince=nil
 end
-if isUnderDeckNow and state.soulNoclipSnap==true and(os.clock()-underDeckSince)>=1.1 then local fromYVal=math.floor(hrp.Position.Y)local hopPos=Vector3.new(bPos.X,bPos.Y+3.5,bPos.Z)state._soulSnapPhaseUntil=os.clock()+0.35
+if isVerticalMismatch and state.soulNoclipSnap==true and(os.clock()-underDeckSince)>=1.1 then local fromYVal=math.floor(hrp.Position.Y)local hopPos=Vector3.new(bPos.X,(yDiffBody>0)and(bPos.Y+3.0)or(bPos.Y+1.5),bPos.Z)state._soulSnapPhaseUntil=os.clock()+0.45
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
 stillAt=os.clock()underDeckSince=nil
 retHops+=1
-if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="under_deck_hop",fromY=fromYVal,toY=math.floor(hopPos.Y)})end
+if gDiag then
+pcall(gDiag,"SOUL","SOUL_RESCUE",{mode=(yDiffBody<0)and "over_body_drop"or "under_deck_hop",fromY=fromYVal,toY=math.floor(hopPos.Y),})end
 task.wait(0.12)continue
 end
-if not isUnderDeckNow and d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
+if not isVerticalMismatch and d3>10 and d3<=60 then local approachP=bPos-dv.Unit*5.5
 if trySoulShortSnap(approachP,bPos,true,60)then
 task.wait(0.12)continue
 end
@@ -538,7 +539,7 @@ stillAt=os.clock()end local stuckSecRet=(d3>6)and(os.clock()-stillAt)or 0 local 
 state._soulSmartPhaseUntil=os.clock()+1.1
 end
 if stuckSecRet>=2.4 and ncRet then local hopDir=dv.Magnitude>0.5 and Vector3.new(dv.X,0,dv.Z)or Vector3.new(1,0,0)hopDir=hopDir.Magnitude>0.2 and hopDir.Unit or Vector3.new(1,0,0)local hopDist=math.min(26,math.max(12,d3-6))local hopXY=hrp.Position+hopDir*hopDist local flH=rayFloor(Vector3.new(hopXY.X,math.max(hrp.Position.Y,bPos.Y)+28,hopXY.Z),-60,gEx)local hopY=flH and(flH.Position.Y+4.0)or(math.max(hrp.Position.Y,bPos.Y)+12)
-if isYellowSpringsPos(hopXY)and hopY<526 then hopY=530 end local hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)local fromYVal=math.floor(hrp.Position.Y)state._soulSnapPhaseUntil=os.clock()+0.35
+if isYellowSpringsPos(hopXY)and hopY<526 and bPos.Y>=524 then hopY=530 end local hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)local fromYVal=math.floor(hrp.Position.Y)state._soulSnapPhaseUntil=os.clock()+0.35
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
