@@ -779,7 +779,12 @@ local function safeInvoke(remote, timeout, ...)
     end
     if not done then
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-        if gD and state.running then pcall(gD, "SYS", "REMOTE_TIMEOUT", { r = remote.Name, to = tonumber(timeout) or 5.5 }) end
+        local nowT = os.clock()
+        state._rToLog = state._rToLog or {}
+        if gD and state.running and nowT - (state._rToLog[remote.Name] or 0) >= 2.0 then
+            state._rToLog[remote.Name] = nowT
+            pcall(gD, "SYS", "REMOTE_TIMEOUT", { r = remote.Name, to = tonumber(timeout) or 5.5 })
+        end
         return false, state.running and "timeout" or "stopped"
     end
     if not ok then
@@ -790,7 +795,12 @@ local function safeInvoke(remote, timeout, ...)
     local invSec = os.clock() - tInv0
     if invSec >= 1.8 then
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
-        if gD then pcall(gD, "PERF", "REMOTE_SLOW", { r = remote.Name, remote = remote.Name, sec = math.floor(invSec * 100) / 100, status = string.format("%s took %.2fs", remote.Name, invSec) }) end
+        local nowS = os.clock()
+        state._rSlowLog = state._rSlowLog or {}
+        if gD and nowS - (state._rSlowLog[remote.Name] or 0) >= 2.0 then
+            state._rSlowLog[remote.Name] = nowS
+            pcall(gD, "PERF", "REMOTE_SLOW", { r = remote.Name, remote = remote.Name, sec = math.floor(invSec * 100) / 100, status = string.format("%s took %.2fs", remote.Name, invSec) })
+        end
     end
     return true, table.unpack(res, 2, res.n)
 end
@@ -7272,9 +7282,12 @@ local function triggerPrompt(prompt, offset, fastRush, verifyFn)
             task.wait(0.04)
         end
         if prompt.Enabled and prompt.Parent then
+            local _, hmD, hrpD = getChar()
+            if hmD and hrpD then pcall(function() hmD:MoveTo(hrpD.Position) end) end
             state._inPromptHold = true
             pcall(function() prompt:InputHoldBegin() end)
-            task.wait(holdDur + 0.15)
+            local hEnd = os.clock() + holdDur + 0.42
+            while os.clock() < hEnd and prompt.Enabled and prompt.Parent and state.running do task.wait(0.06) end
             pcall(function() prompt:InputHoldEnd() end)
             state._inPromptHold = false
         end
@@ -12353,12 +12366,16 @@ local function collectMapChests(allowDuringRecovery, allowCaveExit)
             if item and pp and pp.Parent and pp.Enabled and not stopCh() then
                 for _ = 1, 2 do
                     if not pp.Parent or not pp.Enabled then gotIt = true; break end
-                    triggerPrompt(pp, Vector3.new(0, 2.5, -2.8), true)
-                    task.wait(0.35)
-                    if not targetModel or not targetModel.Parent or not pp.Parent or not pp.Enabled
-                        or (not item.isBuried and targetModel:GetAttribute("OpenedAt") ~= nil) then
-                        gotIt = true; break
+                    triggerPrompt(pp, item.isBuried and Vector3.new(0, 1.0, 0) or Vector3.new(0, 2.5, -2.8), true)
+                    local wDone = os.clock() + (item.isBuried and 1.6 or 0.4)
+                    while os.clock() < wDone do
+                        if not targetModel or not targetModel.Parent or not pp.Parent
+                            or (not item.isBuried and (not pp.Enabled or targetModel:GetAttribute("OpenedAt") ~= nil)) then
+                            gotIt = true; break
+                        end
+                        task.wait(0.08)
                     end
+                    if gotIt then break end
                 end
             end
             if gotIt then
@@ -16933,7 +16950,14 @@ end
 
 local function refreshForgeSnap()
     if not R.ForgeRequest then return nil end
-    local okF, t1, _, t2 = unpackRemoteOk(safeInvoke(R.ForgeRequest, 5.5, "GetState"))
+    local nowF = os.clock()
+    if (state._forgeBackoffUntil or 0) > nowF then return state._forgeSnap end
+    local okCall, r1, r2, r3 = safeInvoke(R.ForgeRequest, 5.5, "GetState")
+    if not okCall then
+        state._forgeBackoffUntil = os.clock() + 15
+        return state._forgeSnap
+    end
+    local okF, t1, _, t2 = unpackRemoteOk(okCall, r1, r2, r3)
     local fullF = pickForgeSnap(t1, t2)
     if okF and fullF then
         state._forgeSnap = fullF
@@ -16943,7 +16967,10 @@ local function refreshForgeSnap()
 end
 
 local function checkAndMendGear()
-    if not state.autoMendWeapon or not R.ForgeRequest or isInTrialOrBreakthrough() then return false end
+    if not state.autoMendWeapon or not R.ForgeRequest or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true then return false end
+    local nowM = os.clock()
+    if not state._wearUrgent and nowM - (state._lastMendCheckAt or 0) < 35 then return false end
+    state._lastMendCheckAt = nowM
     local snap = refreshForgeSnap()
     local mendList = {}
     if snap and type(snap.items) == "table" then
@@ -20814,6 +20841,12 @@ local function runFallenRiftCycle(allowWhenPaused)
         end
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if gD then pcall(gD, "COMBAT", "RIFT_ENTER", { ok = true }) end
+        local wAnc = os.clock()
+        while state.running and os.clock() - wAnc < 6.0 do
+            local _, _, hR = getChar()
+            if hR and not hR.Anchored and not isTravelScreenLoading() then break end
+            touchLoopBeat(); task.wait(0.12)
+        end
     end
 
     local didWork = false
