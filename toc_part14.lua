@@ -501,8 +501,8 @@ if isYellowSpringsPos(bPos)~=isYellowSpringsPos(hrp.Position)and ensureYellowSpr
 pcall(ensureYellowSpringsState,isYellowSpringsPos(bPos))_,hum,hrp=getChar()end
 end
 if hum and hrp then local gEx=buildNavExcludes()local initD3=(bPos-hrp.Position).Magnitude
-retStartDist=math.floor(initD3)local retTimeout=math.max(16,math.min(45,math.floor(initD3/30)+12))local onNaiheDeck=(math.abs(bPos.X+25600)<35 and math.abs(bPos.Z-600)<55)if initD3<6.0 then
-hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(onNaiheDeck and(bPos+Vector3.new(0,0,-9.5))or(bPos+Vector3.new(9,0,0)))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince,underDeckSince=hrp.Position,t0,0,nil,nil
+retStartDist=math.floor(initD3)local retTimeout=math.max(24,math.min(48,math.floor(initD3/24)+16))local onNaiheDeck=(math.abs(bPos.X+25600)<35 and math.abs(bPos.Z-600)<55)if initD3<6.0 then
+hum.WalkSpeed=math.max(hum.WalkSpeed,40)hum:MoveTo(onNaiheDeck and(bPos+Vector3.new(0,0,-9.5))or(bPos+Vector3.new(9,0,0)))task.wait(0.45)end local t0=os.clock()local lastP,stillAt,lastRetStuckAt,nearBodySince,underDeckSince=hrp.Position,t0,0,nil,nil local bestDistRet,progressAt=initD3,t0
 while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-t0<retTimeout do
 touchLoopBeat()_,hum,hrp=getChar()if not hum or not hrp then break end
 bPos=findMySoulBodyPos()or bPos local dv=bPos-hrp.Position local d3=dv.Magnitude local flatRetD=Vector2.new(dv.X,dv.Z).Magnitude local yDiffBody=bPos.Y-hrp.Position.Y local isVerticalMismatch=(flatRetD<16 and math.abs(yDiffBody)>=5.5)if isVerticalMismatch then
@@ -535,15 +535,25 @@ else
 nearBodySince=nil
 end local vGap=math.abs(dv.Y)if(hrp.Position-lastP).Magnitude>=2.2 then
 lastP=hrp.Position
-stillAt=os.clock()end local stuckSecRet=(d3>6)and(os.clock()-stillAt)or 0 local stuck=stuckSecRet>=0.7 local ncRet=(state.soulNoclipSnap==true)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if ncRet and isFlyingNow()and(blocked or stuck)then
+stillAt=os.clock()end
+if d3<=bestDistRet-3.5 then
+bestDistRet=d3
+progressAt=os.clock()end local stuckSecRet=(d3>6)and math.max(os.clock()-stillAt,os.clock()-progressAt)or 0 local stuck=stuckSecRet>=0.7 local ncRet=(state.soulNoclipSnap==true)local blocked=d3>5 and sphereCollidable(hrp.Position+Vector3.new(0,2,0),dv.Unit*math.min(d3,36),1.35,gEx)if ncRet and isFlyingNow()and(blocked or stuck)then
 state._soulSmartPhaseUntil=os.clock()+1.1
+end
+if d3<=12 and stuckSecRet>=1.3 and ncRet then local mergePos=Vector3.new(bPos.X,bPos.Y+1.0,bPos.Z)state._soulSnapPhaseUntil=os.clock()+0.45
+hrp.AssemblyLinearVelocity=Vector3.zero local rotM=hrp.CFrame-hrp.CFrame.Position
+hrp.CFrame=CFrame.new(mergePos)*rotM
+lastP=mergePos;stillAt=os.clock();bestDistRet=1;progressAt=os.clock()retHops+=1
+task.wait(0.12)continue
 end
 if stuckSecRet>=2.4 and ncRet then local hopDir=dv.Magnitude>0.5 and Vector3.new(dv.X,0,dv.Z)or Vector3.new(1,0,0)hopDir=hopDir.Magnitude>0.2 and hopDir.Unit or Vector3.new(1,0,0)local hopDist=math.min(26,math.max(12,d3-6))local hopXY=hrp.Position+hopDir*hopDist local flH=rayFloor(Vector3.new(hopXY.X,math.max(hrp.Position.Y,bPos.Y)+28,hopXY.Z),-60,gEx)local hopY=flH and(flH.Position.Y+4.0)or(math.max(hrp.Position.Y,bPos.Y)+12)
 if isYellowSpringsPos(hopXY)and hopY<526 and bPos.Y>=524 then hopY=530 end local hopPos=Vector3.new(hopXY.X,hopY,hopXY.Z)local fromYVal=math.floor(hrp.Position.Y)state._soulSnapPhaseUntil=os.clock()+0.35
 hrp.AssemblyLinearVelocity=Vector3.zero local rotH=hrp.CFrame-hrp.CFrame.Position
 hrp.CFrame=CFrame.new(hopPos)*rotH
 lastP=hopPos
-stillAt=os.clock()retHops+=1
+stillAt=os.clock()bestDistRet=(bPos-hopPos).Magnitude
+progressAt=os.clock()retHops+=1
 if gDiag then pcall(gDiag,"SOUL","SOUL_RESCUE",{mode="return_hop",fromY=fromYVal,toY=math.floor(hopPos.Y)})end
 task.wait(0.1)continue
 end
@@ -572,7 +582,14 @@ task.wait(0.1)end
 end
 end
 end
-setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,_,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
+setCombatAirAim(nil)if isFlyingNow()then pcall(ensureFlight,false)end local usedRemote=false local _,remHum,remHrp=getChar()local remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
+if lp:GetAttribute("SoulProjected")==true and remHrp and bPos and remDist<=18 and state.soulNoclipSnap==true then local mergeFinal=Vector3.new(bPos.X,bPos.Y+1.0,bPos.Z)state._soulSnapPhaseUntil=os.clock()+0.5
+remHrp.AssemblyLinearVelocity=Vector3.zero
+remHrp.CFrame=CFrame.new(mergeFinal)*(remHrp.CFrame-remHrp.CFrame.Position)local tGrace=os.clock()while state.running and lp:GetAttribute("SoulProjected")==true and os.clock()-tGrace<2.2 do
+if remHum and remHum.Parent then remHum:MoveTo(bPos)end
+task.wait(0.1)end
+_,_,remHrp=getChar()remDist=(remHrp and bPos)and math.floor((remHrp.Position-bPos).Magnitude)or-1
+end
 if lp:GetAttribute("SoulProjected")==true and R.SoulRequest then
 usedRemote=true
 pcall(safeInvoke,R.SoulRequest,4.5,"Return")task.wait(0.25)end

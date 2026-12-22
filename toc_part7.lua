@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,ReplicatedStorage=game:GetService("HttpService"),game:GetService("ReplicatedStorage")
 local CHEST_TIER_DEFS,MAX_SURFACE_RADIUS,R,Remotes,SEA_Y,WORLD_CENTER,autoEquipBestTitle,buildNavExcludes,diagEnsureState,diagFlush=E.CHEST_TIER_DEFS,E.MAX_SURFACE_RADIUS,E.R,E.Remotes,E.SEA_Y,E.WORLD_CENTER,E.autoEquipBestTitle,E.buildNavExcludes,E.diagEnsureState,E.diagFlush
-local diagGetPaths,diagLog,diagLoopPercentiles,ensureCaveState,finishDialogue,getChar,getDangerMobs,getMobPos,isCavePos,isInCaveNow=E.diagGetPaths,E.diagLog,E.diagLoopPercentiles,E.ensureCaveState,E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.isCavePos,E.isInCaveNow
-local isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,rayCollidable,rayFloor,resolvePath,safeInvoke,state,toVec3=E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.rayCollidable,E.rayFloor,E.resolvePath,E.safeInvoke,E.state,E.toVec3
-local touchLoopBeat,travelTo,triggerPrompt=E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local diagGetPaths,diagLog,diagLoopPercentiles,ensureCaveState,ensureFlight,finishDialogue,getChar,getDangerMobs,getMobPos,isCavePos=E.diagGetPaths,E.diagLog,E.diagLoopPercentiles,E.ensureCaveState,E.ensureFlight,E.finishDialogue,E.getChar,E.getDangerMobs,E.getMobPos,E.isCavePos
+local isFlyingNow,isInCaveNow,isInTrialOrBreakthrough,leaveStation,lp,pickClearApproachPos,rayCollidable,rayFloor,resolvePath,safeInvoke=E.isFlyingNow,E.isInCaveNow,E.isInTrialOrBreakthrough,E.leaveStation,E.lp,E.pickClearApproachPos,E.rayCollidable,E.rayFloor,E.resolvePath,E.safeInvoke
+local state,toVec3,touchLoopBeat,travelTo,triggerPrompt=E.state,E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
 local function isReqUnlocked(curR,curS,curV,reqR,reqS,reqV)reqR=tonumber(reqR)or 0
 if curR>reqR then return true end
 if curR<reqR then return false end
@@ -780,8 +780,15 @@ item=nil
 else
 state.statusText="Collecting "..(rLabel2 or item.tierLabel or "[Chest]")..(item.isBuried and ""or(" "..targetModel.Name))end
 end
-if item and item.isBuried and lp:GetAttribute("Skill_QiSense_Active")~=true then
-pcall(function()R.RequestSkill:FireServer("QiSense","Toggle")end)task.wait(0.12)end local pp,wtP=item and item.prompt,os.clock()while item and(not pp or not pp.Parent or(item.isBuried and not pp.Enabled))and os.clock()-wtP<2.0 and not stopCh()do
+if item and item.isBuried then
+if isFlyingNow()then pcall(ensureFlight,false)end local _,hmB,hrpB=getChar()if hmB and hrpB and item.pos and(hrpB.Position-item.pos).Magnitude>4.5 then local tStepB=os.clock()while state.running and hmB.Parent and hrpB.Parent and(hrpB.Position-item.pos).Magnitude>4.2 and os.clock()-tStepB<1.8 and not stopCh()do
+hmB:MoveTo(item.pos)task.wait(0.06)end
+if hmB.Parent and hrpB.Parent then hmB:MoveTo(hrpB.Position)end
+end
+for _qs =1,2 do
+if lp:GetAttribute("Skill_QiSense_Active")==true then break end
+pcall(function()R.RequestSkill:FireServer("QiSense","Toggle")end)task.wait(0.35)end
+end local pp,wtP=item and item.prompt,os.clock()while item and(not pp or not pp.Parent or(item.isBuried and not pp.Enabled))and os.clock()-wtP<2.0 and not stopCh()do
 if targetModel then pp=targetModel:FindFirstChildWhichIsA("ProximityPrompt",true)end
 task.wait(0.1)end local gotIt=false
 if item and pp and pp.Parent and pp.Enabled and not stopCh()then
@@ -799,21 +806,12 @@ end
 if gotIt then
 openedAny=true
 logChest(true,"ok")task.wait(0.20)elseif not abortedGone and item then
-state.chestCooldowns[item.key]=os.clock()+90
-logChest(false,(pp and pp.Parent)and "prompt_fail"or "no_prompt")end
+state.chestCooldowns[item.key]=os.clock()+(item.isBuried and 600 or 90)logChest(false,(pp and pp.Parent)and "prompt_fail"or "no_prompt")end
 end
 end
 state.lastChestCheck=os.clock()state._chestSpawnDirty=false
 return openedAny
 end
-local function isWardBreakerFor(wardedMob,wardPos,cand)if not cand or cand==wardedMob then return false end
-if cand:GetAttribute("MobInvulnerable")==true or cand:GetAttribute("RootedInWard")==true then return false end local spName=tostring(cand:GetAttribute("MobSpawnName")or "")
- local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if tostring(wardedMob:GetAttribute("MobId")or "")=="FallenImmortalAscendant"then
-return mId=="AscendantBoundHeart"end
-if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
-return cand:GetAttribute("WorldInheritanceGuard")~=nil and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=135
-end
-return spName:sub(1,11)=="AltarPuppet"or((mId=="CorpsePuppet"or mId=="IronCorpse")and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=65)end
 E.ALCHEMY_GREAT_BOSS_SET,E.BOSS_DROP_DEFS,E.collectMapChests,E.collectReadyBosses,E.diagBuildSummary,E.farmStonesForManual,E.findQiAreaPart,E.getDropNeedSnapshot=ALCHEMY_GREAT_BOSS_SET,BOSS_DROP_DEFS,collectMapChests,collectReadyBosses,diagBuildSummary,farmStonesForManual,findQiAreaPart,getDropNeedSnapshot
 E.getUnlockedStations,E.hasReadyMapChest,E.hasReadyOpBossHunt,E.hasTrainingTool,E.isAlchemyAutoBossHuntActive,E.isBossMob,E.isBossSelected,E.isChestAllowed=getUnlockedStations,hasReadyMapChest,hasReadyOpBossHunt,hasTrainingTool,isAlchemyAutoBossHuntActive,isBossMob,isBossSelected,isChestAllowed
-E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.isWardBreakerFor,E.pickFastestStatToFarm,E.resolveZoneStandPos,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc=isCurrentlyInTargetZone,isOpenSkyStandable,isWardBreakerFor,pickFastestStatToFarm,resolveZoneStandPos,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc
+E.isCurrentlyInTargetZone,E.isOpenSkyStandable,E.pickFastestStatToFarm,E.resolveZoneStandPos,E.scanLiveMapChests,E.shouldFarmStonesForManual,E.talkToNpc=isCurrentlyInTargetZone,isOpenSkyStandable,pickFastestStatToFarm,resolveZoneStandPos,scanLiveMapChests,shouldFarmStonesForManual,talkToNpc

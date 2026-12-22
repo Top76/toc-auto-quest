@@ -50,8 +50,8 @@ return cur>=target
 end
 local SETTINGS_BOOL_KEYS={"autoQuest","autoPills","autoPausePills","autoBreakthrough","autoManuals","autoUpgrade","autoSaveShrine","autoRespawnReturn","autoFastTravel","autoFlight","autoScanAvoid","autoJumpTravel","autoNoclip","autoBossHunt","bossIncludeCave","autoFortuneBossGear","autoChests","autoBlockParry","autoCaveFlight","pillFallbackAuto","chestCollectAll","chestIncludeGuarded",
 "autoBlessing","autoSectFree","autoCombineMaps","autoRefineManuals","skipLowChestsAtEndgame","autoPathLaw","autoPathTurbo","autoMining","autoBuyJadePick","autoForge","autoForgeMinigame","autoBiSForge","autoJadeRefine","autoGatherForgeMats","autoSwapGearSet","autoSalvageTrash","autoBuyMerchantForgeMats","autoBuySupplies","autoGhostMarket","ghostMarketAllowDemonic","autoWinterFortune","autoSectShop",
-"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","miningOnlyMode","alchemyOnlyMode","soulNoclipSnap","soulDualTask","soulDualTaskPath","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog",
-"autoRedeemCodes","autoAlchemy","autoAlchemyGather","autoAlchemyGatherAtMaxRank","autoAlchemyRefine","autoAlchemyUsePills","autoAlchemyGarden","autoAlchemyGardenMerit","autoAlchemyGardenDew","autoAlchemyBossHunt","autoAlchemyShelf","autoAlchemyJadeShop",}
+"autoFallenRift","fallenRiftStayAfterBoss","autoSoulCultivation","soulOnlyFocusMode","miningOnlyMode","alchemyOnlyMode","soulNoclipSnap","soulDualTask","soulDualTaskPath","autoVoidTear","autoRelics","autoEvolveBloodlines","autoMendWeapon","autoBossTickets","autoSoulProj","autoBossReplays","replayYanluo","replayHeartDemon","replayLimit3","autoDiagLog","autoRedeemCodes","autoAlchemy","autoAlchemyGather","autoAlchemyRefine","autoAlchemyUsePills",
+"autoAlchemyGarden","autoAlchemyGardenMerit","autoAlchemyGardenDew","autoAlchemyBossHunt","autoAlchemyShelf","autoAlchemyJadeShop",}
 local function ensureBossFilterDefaults()state.bossFilter=type(state.bossFilter)=="table"and state.bossFilter or{}for _,def in ipairs(BOSS_DROP_DEFS)do
 if state.bossFilter[def.mob]==nil then
 state.bossFilter[def.mob]=(def.defaultOn==true)end
@@ -69,7 +69,7 @@ return "dex-explorer/bridge-files/toc_settings.json"end
 return "toc_settings.json"end
 local function saveUserSettings()if not writefile then return end
 ensureBossFilterDefaults()state.autoNoclip=(state.noclipMode=="Always")local payload={noclipMode=state.noclipMode,qiPillChoice=state.qiPillChoice,bodyPillChoice=state.bodyPillChoice,endgameStatMode=state.endgameStatMode,endgameQiStation=state.endgameQiStation,endgameBodyStation=state.endgameBodyStation,chestFilter=state.chestFilter,chestCfgVer=state.chestCfgVer or 2,bossHuntMode=state.bossHuntMode or "Selected",bossFilter=state.bossFilter,
-forgeRunePreset=state.forgeRunePreset or "Balanced",combatWeaponKind=state.combatWeaponKind or "Sword",ghostMarketBuyMode=state.ghostMarketBuyMode or "Essentials",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
+forgeRunePreset=state.forgeRunePreset or "Balanced",alchemyMaxRankWildMode=state.alchemyMaxRankWildMode or "FurnaceT5",combatWeaponKind=state.combatWeaponKind or "Sword",ghostMarketBuyMode=state.ghostMarketBuyMode or "Essentials",bisSetEnabled=state.bisSetEnabled,replayDate=state.replayDate,replayCounts=state.replayCounts,}for _,k in ipairs(SETTINGS_BOOL_KEYS)do
 payload[k]=state[k]==true
 end local okE,encoded=pcall(function()return HttpService:JSONEncode(payload)end)if okE and encoded then
 pcall(writefile,getSettingsFilePath(),encoded)end
@@ -129,6 +129,9 @@ end
 end
 if dec.forgeRunePreset=="Balanced"or dec.forgeRunePreset=="Cultivation"or dec.forgeRunePreset=="Combat"then
 state.forgeRunePreset=dec.forgeRunePreset
+end
+if dec.alchemyMaxRankWildMode=="Off"or dec.alchemyMaxRankWildMode=="FurnaceT5"or dec.alchemyMaxRankWildMode=="Always"then
+state.alchemyMaxRankWildMode=dec.alchemyMaxRankWildMode
 end
 if dec.combatWeaponKind=="Sword"or dec.combatWeaponKind=="Dagger"or dec.combatWeaponKind=="Spear"or dec.combatWeaponKind=="Greatsword"then
 state.combatWeaponKind=dec.combatWeaponKind

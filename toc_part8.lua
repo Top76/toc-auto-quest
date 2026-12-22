@@ -6,6 +6,14 @@ local getDangerMobs,getMobPos,getUnlockedStations,hasAffordableManualUpgrade,has
 local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isLegitAnchor,isOpenSkyStandable,isYellowSpringsPos,leaveStation,lp=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isLegitAnchor,E.isOpenSkyStandable,E.isYellowSpringsPos,E.leaveStation,E.lp
 local needsHeavensBlessing,rayFloor,rescueIfUnderground,resolvePath,resolveZoneStandPos,safeInvoke,safeRequestStreamAround,shouldFarmStonesForManual,state,syncAutoPausePills=E.needsHeavensBlessing,E.rayFloor,E.rescueIfUnderground,E.resolvePath,E.resolveZoneStandPos,E.safeInvoke,E.safeRequestStreamAround,E.shouldFarmStonesForManual,E.state,E.syncAutoPausePills
 local toVec3,touchLoopBeat,travelTo,triggerPrompt=E.toVec3,E.touchLoopBeat,E.travelTo,E.triggerPrompt
+local function isWardBreakerFor(wardedMob,wardPos,cand)if not cand or cand==wardedMob then return false end
+if cand:GetAttribute("MobInvulnerable")==true or cand:GetAttribute("RootedInWard")==true then return false end local spName=tostring(cand:GetAttribute("MobSpawnName")or "")
+ local mId=tostring(cand:GetAttribute("MobId")or "")local cp=getMobPos(cand)if tostring(wardedMob:GetAttribute("MobId")or "")=="FallenImmortalAscendant"then
+return mId=="AscendantBoundHeart"end
+if wardedMob:GetAttribute("WorldInheritanceGuard")~=nil or cand:GetAttribute("WorldInheritanceGuard")~=nil then
+return cand:GetAttribute("WorldInheritanceGuard")~=nil and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=135
+end
+return spName:sub(1,11)=="AltarPuppet"or((mId=="CorpsePuppet"or mId=="IronCorpse")and cp~=nil and wardPos~=nil and(cp-wardPos).Magnitude<=65)end
 local function resolveMobFallback(obj,wantCave)local pos=toVec3(obj.targetPosition)if not pos and obj.markerTargetPath then local inst=resolvePath(obj.markerTargetPath)if inst then
 pos=inst:IsA("BasePart")and inst.Position or inst:GetPivot().Position
 end
@@ -883,5 +891,5 @@ end
 end
 end
 end
-E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.isSkillBusyAttr,E.maybeSaveTrainShrine=castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,isSkillBusyAttr,maybeSaveTrainShrine
-E.periodicTrainMaint,E.refreshSkillMeta,E.resolveMobFallback,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.trainAtStation,E.trainWithTool=periodicTrainMaint,refreshSkillMeta,resolveMobFallback,setCombatBlock,stepCombatMeleeAndSkills,trainAtStation,trainWithTool
+E.castSkill,E.castSkillFast,E.ensureCombatBuffs,E.ensureFloatingSwordForm,E.fireSwordManifestVolley,E.gatherHerbs,E.isSkillBusyAttr,E.isWardBreakerFor=castSkill,castSkillFast,ensureCombatBuffs,ensureFloatingSwordForm,fireSwordManifestVolley,gatherHerbs,isSkillBusyAttr,isWardBreakerFor
+E.maybeSaveTrainShrine,E.periodicTrainMaint,E.refreshSkillMeta,E.resolveMobFallback,E.setCombatBlock,E.stepCombatMeleeAndSkills,E.trainAtStation,E.trainWithTool=maybeSaveTrainShrine,periodicTrainMaint,refreshSkillMeta,resolveMobFallback,setCombatBlock,stepCombatMeleeAndSkills,trainAtStation,trainWithTool

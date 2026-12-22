@@ -51,8 +51,12 @@ return best
 end
 local function isWildHerbGatherEnabledNow(st)if not state.autoAlchemy or not state.autoAlchemyGather then return false end
 st=st or getAlchemyStateCached(false,45)local lv=tonumber(st and st.alchemy and st.alchemy.level)or tonumber(lp:GetAttribute("AlchemyLevel"))or 1
-if lv>=14 and state.autoAlchemyGatherAtMaxRank~=true then
+if lv>=14 then local mode=state.alchemyMaxRankWildMode or "FurnaceT5"if mode=="Off"then return false end
+if mode=="FurnaceT5"then local ac=getAlchemyConfig()local maxTier=tonumber(ac and ac.Tuning and ac.Tuning.Furnace and ac.Tuning.Furnace.MaxTier)or 5 local curTier=tonumber(st and st.furnace)or 1
+if curTier>=maxTier and type(st and st.furnaceNext)~="table"then
 return false
+end
+end
 end
 return true
 end
@@ -234,20 +238,33 @@ if(not rId or not qual)and type(ac.parseKey)=="function"then local okK,pr,pq,pt=
 rId=rId or pr
 qual=qual or tonumber(pq)traits=traits or pt
 end
-end local rec=rId and ac.RecipeById and ac.RecipeById[rId]local isProtected=(rec and(rec.shelf==true or(tonumber(rec.grade)or 0)>=14))or(type(rId)=="string"and rId:sub(1,1)=="S")local eff=(rId and type(ac.effect)=="function")and select(2,pcall(ac.effect,rId,qual or 1,traits or ""))or nil local mult=(type(eff)=="table"and tonumber(eff.mult))or 1 local gr=(rec and tonumber(rec.grade))or 1
-table.insert(cands,{key=p.key,recipe=tostring(rId or "?"),mult=mult,grade=gr,qual=qual or 1,protected=isProtected==true,})end
+end local rec=rId and ac.RecipeById and ac.RecipeById[rId]local isLost=(rec==nil)local isProtected=(not isLost)and((rec.shelf==true or(tonumber(rec.grade)or 0)>=14)or(type(rId)=="string"and rId:sub(1,1)=="S"))local eff=(rId and type(ac.effect)=="function")and select(2,pcall(ac.effect,rId,qual or 1,traits or ""))or nil local mult=(type(eff)=="table"and tonumber(eff.mult))or 1 local gr=(rec and tonumber(rec.grade))or 1
+table.insert(cands,{key=p.key,recipe=tostring(rId or "?"),count=math.max(1,tonumber(p.count)or 1),isLost=isLost,mult=mult,grade=gr,qual=qual or 1,protected=isProtected==true,})end
 end
 table.sort(cands,function(a,b)if a.protected~=b.protected then return not a.protected end
+if a.isLost~=b.isLost then return a.isLost end local aOne,bOne=(a.count==1),(b.count==1)if aOne~=bOne then return aOne end
 if a.grade~=b.grade then return a.grade<b.grade end
+if a.count~=b.count then return a.count<b.count end
 if a.mult~=b.mult then return a.mult<b.mult end
 return a.qual<b.qual
 end)local targetFree=maxStacks-(minFree or 4)-2 local needDrop=math.max(0,totalKinds-targetFree)if dryRun then
 return needDrop,cands[1]end local dropped=0
-for i =1,math.min(needDrop,#cands)do local c=cands[i]if c.protected then break end local okD=invokeAlchemy("Discard",c.key)if okD then
+for i =1,#cands do
+if dropped>=needDrop then break end local c=cands[i]if c.protected then break end local cleared,usedN,method=false,0,"use"if c.isLost then
+method="discard"cleared=invokeAlchemy("Discard",c.key)==true
+elseif c.count<=5 then
+for _u =1,c.count do local okU=invokeAlchemy("Use",c.key)if okU then
+usedN+=1
+task.wait(0.18)else
+break
+end
+end
+cleared=(usedN>=c.count)end
+if cleared then
 dropped+=1 local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
-pcall(gD,"ACT","ALCHEMY_DISCARD",{recipe=c.recipe,grade=c.grade,mult=c.mult,left=totalKinds-dropped,})end
-task.wait(0.18)end
+pcall(gD,"ACT","ALCHEMY_DISCARD",{method=method,recipe=c.recipe,grade=c.grade,mult=c.mult,count=c.count,left=totalKinds-dropped,})end
+task.wait(0.15)end
 end
 if dropped>0 then
 state._alchemySnapAt=0

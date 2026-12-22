@@ -70,13 +70,18 @@ c:Disconnect()logPF("disabled",hrp and(hrp.Position-pPos).Magnitude or 999)retur
 end local prevStation=lp:GetAttribute("CurrentTrainingStation")local prevType=lp:GetAttribute("TrainingType")local prevShrineOpen=lp:GetAttribute("ShrinePanelOpen")local pg=lp:FindFirstChild("PlayerGui")local dlg=pg and pg:FindFirstChild("Dialogue")local holdDur=tonumber(prompt.HoldDuration)or 0 local isDigPrompt=(prompt.Name=="Dig"or tostring(prompt.ActionText):lower()=="dig")local function isNowTriggered()
 if verifyFn and verifyFn()then return true end
 return(lp:GetAttribute("CurrentTrainingStation")~=prevStation)or(lp:GetAttribute("TrainingType")~=prevType)or(lp:GetAttribute("ShrinePanelOpen")~=prevShrineOpen)or(dlg and dlg.Enabled==true)end
-if isDigPrompt and holdDur>0 then
+if isDigPrompt and holdDur>0 then local _,hmPre,hrpPre=getChar()if hmPre and hrpPre and(hrpPre.Position-pPos).Magnitude>4.5 then local tWalkD=os.clock()while state.running and hmPre.Parent and hrpPre.Parent and(hrpPre.Position-pPos).Magnitude>4.3 and os.clock()-tWalkD<1.2 do
+hmPre:MoveTo(pPos)task.wait(0.05)end
+if hmPre.Parent and hrpPre.Parent then hmPre:MoveTo(hrpPre.Position)end
+end
+if lp:GetAttribute("Skill_QiSense_Active")~=true then
+pcall(function()R.RequestSkill:FireServer("QiSense","Toggle")end)task.wait(0.25)end
 if fastRush and Vector3.new(pPos.X-hrp.Position.X,0,pPos.Z-hrp.Position.Z).Magnitude>0.2 then
-workspace.CurrentCamera.CFrame=CFrame.lookAt(hrp.Position+Vector3.new(0,3,-5),pPos)end local twS=os.clock()while not shown and os.clock()-twS<0.45 and prompt.Enabled and prompt.Parent do
+workspace.CurrentCamera.CFrame=CFrame.lookAt(hrp.Position+Vector3.new(0,3,-5),pPos)end local twS=os.clock()while not shown and os.clock()-twS<0.55 and prompt.Enabled and prompt.Parent do
 task.wait(0.04)end
 if prompt.Enabled and prompt.Parent then local _,hmD,hrpD=getChar()if hmD and hrpD then pcall(function()hmD:MoveTo(hrpD.Position)end)end
 state._inPromptHold=true
-pcall(function()prompt:InputHoldBegin()end)local hEnd=os.clock()+holdDur+0.42
+pcall(function()prompt:InputHoldBegin()end)local hEnd=os.clock()+holdDur+0.55
 while os.clock()<hEnd and prompt.Enabled and prompt.Parent and state.running do task.wait(0.06)end
 pcall(function()prompt:InputHoldEnd()end)state._inPromptHold=false
 end
