@@ -18796,10 +18796,12 @@ local function pickAlchemyRecipe(ac, st)
         -- Save herbs for Breakthrough Trial instead of burning them on lower/infuse crafts
         return nil, false, 0
     end
-    -- 2. Breakthrough Herb Reserve: once mastery >= 72%, protect B<lv>'s 6+6 Yin/Yang herbs so Trial fires instantly at 100%!
+    -- 2. Breakthrough Herb Reserve: protect B<lv>'s 6+6 Yin/Yang herbs so Trial fires instantly at 100%!
+    -- At Rank 10-13 (need=200, 1 craft=100 XP), activate reserve from 45% (1 craft away from Breakthrough).
     local needXp = tonumber(st.alchemy.need) or 0
     local intoXp = tonumber(st.alchemy.into) or 0
-    local bReserve = (lv < 14 and needXp > 0 and intoXp >= needXp * 0.72) and (ac.RecipeById and ac.RecipeById["B" .. lv]) or nil
+    local reservePct = (lv >= 10) and 0.45 or 0.72
+    local bReserve = (lv < 14 and needXp > 0 and intoXp >= needXp * reservePct) and (ac.RecipeById and ac.RecipeById["B" .. lv]) or nil
 
     -- 3. Current-grade Infuse recipes (6 herbs, ZERO Dew -> +33% faster mastery XP at Grades 1, 2, 4, 6!)
     local infuseByGrade = {
@@ -18808,11 +18810,22 @@ local function pickAlchemyRecipe(ac, st)
         [4] = { "IMystic" },
         [6] = { "IFortune" },
     }
-    -- Preferred stat order for regular pill recipes (current rank -> recent ranks)
+    -- Preferred stat order for regular pill recipes; at Rank 10+, balance DragonLingzhi (Q) vs SnowLotus (P) stock!
     local prefPhys = (state.endgameStatMode == "Physique")
     local laneOrder = prefPhys and { "P", "Q", "D" } or { "Q", "P", "D" }
+    if lv >= 10 then
+        local dlCnt = tonumber(st.herbs and st.herbs.DragonLingzhi) or 0
+        local slCnt = tonumber(st.herbs and st.herbs.SnowLotus) or 0
+        if slCnt > dlCnt then
+            laneOrder = { "P", "Q", "D" }
+        elseif dlCnt > slCnt then
+            laneOrder = { "Q", "P", "D" }
+        end
+    end
     local minGrade = math.max(1, lv - 2)
     for g = lv, minGrade, -1 do
+        -- Never burn precious Garden-only Grade 10+ herbs on a lower-rank Grade 10+ recipe (25%/10% XP waste)!
+        if lv >= 11 and g >= 10 and g < lv then continue end
         if st.open and st.open[g] == true then
             -- Prefer same-grade Infuse first (6 herbs, 0 Dew) when we have plenty of base pills!
             local infList = infuseByGrade[g]
@@ -19139,17 +19152,100 @@ local function runAlchemyCauldronCycle(forceVisit)
     return didWork
 end
 
-local function pickBestPlantableSeed(ac, st, minGrade)
+local function pickBestPlantableSeed(ac, st, minGrade, growingCounts)
     if not ac or type(st) ~= "table" or type(st.seeds) ~= "table" then return nil end
     local floorG = tonumber(minGrade) or 1
-    local bestId, bestGrade = nil, -1
+    local lv = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
+    local herbs = type(st.herbs) == "table" and st.herbs or {}
+
+    -- Count currently growing (non-ready) crops per herb ID unless caller tracks live pass counts
+    local growing = growingCounts
+    if type(growing) ~= "table" then
+        growing = {}
+        local g = type(st.garden) == "table" and st.garden or nil
+        local plots = type(g and g.plots) == "table" and g.plots or {}
+        local unlocked = tonumber(g and g.unlocked) or 0
+        local nowSrv = workspace:GetServerTimeNow()
+        for idx = 1, unlocked do
+            local p = plots[idx] or plots[tostring(idx)]
+            if type(p) == "table" and p.open ~= false then
+                local hId = p.herb or p.seed or p.crop or p.id
+                if hId then
+                    local rem = tonumber(p.left) or tonumber(p.remaining)
+                    local isReady = (p.ready == true)
+                        or (rem ~= nil and rem <= 0)
+                        or (tonumber(p.readyAt) ~= nil and tonumber(p.readyAt) <= nowSrv)
+                    if not isReady then
+                        growing[hId] = (growing[hId] or 0) + 1
+                    end
+                end
+            end
+        end
+    end
+
+    -- Identify plantable herbs required by current-rank recipes (balances DragonLingzhi/SnowLotus/DaoFruit & Yin/Yang pairs!)
+    local neededSet = {}
+    local trialNeed = {}
+    local recById = ac.RecipeById
+    if type(recById) == "table" then
+        for _, pfx in ipairs({ "B", "Q", "P", "D" }) do
+            local rec = recById[pfx .. lv]
+            if type(rec) == "table" and type(rec.cost) == "table" then
+                for hId, amt in pairs(rec.cost) do
+                    local n = tonumber(amt) or 0
+                    if n > 0 and ac.HerbById and ac.HerbById[hId] and (type(ac.plantable) ~= "function" or ac.plantable(hId)) then
+                        neededSet[hId] = true
+                        if pfx == "B" and st.alchemy and st.alchemy.ready == true then
+                            trialNeed[hId] = n
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local bestId, bestUrgent, bestNeeded, bestGrade, bestEff, bestCnt = nil, false, false, -1, math.huge, -1
     for seedId, cnt in pairs(st.seeds) do
-        if (tonumber(cnt) or 0) > 0 then
+        local sCnt = tonumber(cnt) or 0
+        if sCnt > 0 and (type(ac.plantable) ~= "function" or ac.plantable(seedId)) then
             local h = ac.HerbById and ac.HerbById[seedId]
             local g = (h and tonumber(h.grade)) or 1
-            if g >= floorG and g > bestGrade then
-                bestGrade = g
-                bestId = seedId
+            if g >= floorG then
+                local isNeeded = (neededSet[seedId] == true)
+                local eff = (tonumber(herbs[seedId]) or 0) + (tonumber(growing[seedId]) or 0) * 8
+                local isUrgent = (trialNeed[seedId] ~= nil) and (eff < trialNeed[seedId])
+                local better = false
+                if not bestId then
+                    better = true
+                elseif isUrgent ~= bestUrgent then
+                    better = isUrgent
+                elseif isNeeded ~= bestNeeded then
+                    better = isNeeded
+                elseif isNeeded then
+                    -- Current-rank required herbs: ALWAYS plant whichever has the lowest combined (bag + growing) supply!
+                    if eff ~= bestEff then
+                        better = eff < bestEff
+                    elseif g ~= bestGrade then
+                        better = g > bestGrade
+                    elseif sCnt ~= bestCnt then
+                        better = sCnt > bestCnt
+                    else
+                        better = tostring(seedId) < tostring(bestId)
+                    end
+                else
+                    if g ~= bestGrade then
+                        better = g > bestGrade
+                    elseif eff ~= bestEff then
+                        better = eff < bestEff
+                    elseif sCnt ~= bestCnt then
+                        better = sCnt > bestCnt
+                    else
+                        better = tostring(seedId) < tostring(bestId)
+                    end
+                end
+                if better then
+                    bestId, bestUrgent, bestNeeded, bestGrade, bestEff, bestCnt = seedId, isUrgent, isNeeded, g, eff, sCnt
+                end
             end
         end
     end
@@ -19179,8 +19275,9 @@ local function hasPendingGardenWork(st, forceCheck)
     end
     local lv = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
     local unlocked = tonumber(g.unlocked) or 0
-    local reserveSlots = (lv >= 4 and unlocked >= 4) and ((unlocked >= 6) and 2 or 1) or 0
-    local usefulMinGrade = math.max(1, lv - 2)
+    -- At Rank 10+, Grade 1-9 herbs spawn freely in the wild; reserve all Garden plots strictly for Grade 10+ exclusive herbs!
+    local reserveSlots = (lv >= 10) and unlocked or ((lv >= 4 and unlocked >= 4) and ((unlocked >= 6) and 2 or 1) or 0)
+    local usefulMinGrade = (lv >= 10) and 10 or math.max(1, lv - 2)
     local plots = type(g.plots) == "table" and g.plots or {}
     local hasWell = type(g.extras) == "table" and g.extras.Well == true
     local nowSrv = workspace:GetServerTimeNow()
@@ -19464,6 +19561,7 @@ local function runAlchemyGardenCycle(forceRun)
     end
 
     -- 2. Multi-pass Harvest -> Plant -> Water -> Dew loop (chains instant Dew harvests in one visit!)
+    local plantedMix = {}
     for _pass = 1, 10 do
         if not state.running then break end
         local passAct = 0
@@ -19472,22 +19570,25 @@ local function runAlchemyGardenCycle(forceRun)
         local hasWell = type(g.extras) == "table" and g.extras.Well == true
         local nowSrv = workspace:GetServerTimeNow()
         local growingList = {}
+        local growingCounts = {}
 
         local lvG = math.max(1, tonumber(st.alchemy and st.alchemy.level) or 1)
-        local reserveSlots = (lvG >= 4 and unlocked >= 4) and ((unlocked >= 6) and 2 or 1) or 0
-        local usefulMinGrade = math.max(1, lvG - 2)
-        -- Pre-count empty plots (after ready harvests, empty slots increase) so we keep Express Slots open for high-grade seeds!
+        local reserveSlots = (lvG >= 10) and unlocked or ((lvG >= 4 and unlocked >= 4) and ((unlocked >= 6) and 2 or 1) or 0)
+        local usefulMinGrade = (lvG >= 10) and 10 or math.max(1, lvG - 2)
+        -- Pre-count empty plots & non-ready growing crops so we keep Express Slots open AND balance Yin/Yang seeds across plots!
         local emptyRemaining = 0
         for idx0 = 1, unlocked do
             local p0 = plots[idx0] or plots[tostring(idx0)]
             if type(p0) ~= "table" or p0.open ~= false then
-                local hc0 = type(p0) == "table" and (p0.herb ~= nil or p0.seed ~= nil or p0.crop ~= nil or p0.id ~= nil)
-                if not hc0 then
+                local h0 = type(p0) == "table" and (p0.herb or p0.seed or p0.crop or p0.id) or nil
+                if not h0 then
                     emptyRemaining += 1
                 else
                     local r0 = tonumber(p0.left) or tonumber(p0.remaining)
                     if (p0.ready == true) or (r0 ~= nil and r0 <= 0) or (tonumber(p0.readyAt) ~= nil and tonumber(p0.readyAt) <= nowSrv) then
                         emptyRemaining += 1
+                    else
+                        growingCounts[h0] = (growingCounts[h0] or 0) + 1
                     end
                 end
             end
@@ -19511,14 +19612,15 @@ local function runAlchemyGardenCycle(forceRun)
                         task.wait(0.2)
                         st = getAlchemyStateCached(true, 0) or st
                         g = st.garden or g
+                        plots = type(g.plots) == "table" and g.plots or plots
                     end
                 end
             end
             if not hasCrop then
-                -- Express Slot rule: high-grade seeds (>= lv-2) always plant immediately; low-grade seeds only if emptyRemaining > reserveSlots!
-                local seedId = pickBestPlantableSeed(ac, st, usefulMinGrade)
+                -- Express Slot rule: high-grade seeds (>= usefulMinGrade) always plant immediately; lower grades only if emptyRemaining > reserveSlots!
+                local seedId = pickBestPlantableSeed(ac, st, usefulMinGrade, growingCounts)
                 if not seedId and emptyRemaining > reserveSlots then
-                    seedId = pickBestPlantableSeed(ac, st, 1)
+                    seedId = pickBestPlantableSeed(ac, st, 1, growingCounts)
                 end
                 if seedId then
                     local okPl = invokeAlchemy("Plant", idx, seedId)
@@ -19527,6 +19629,8 @@ local function runAlchemyGardenCycle(forceRun)
                         passAct += 1
                         emptyRemaining = math.max(0, emptyRemaining - 1)
                         hasCrop = true
+                        growingCounts[seedId] = (growingCounts[seedId] or 0) + 1
+                        plantedMix[seedId] = (plantedMix[seedId] or 0) + 1
                         if type(st.seeds) == "table" then
                             st.seeds[seedId] = math.max(0, (tonumber(st.seeds[seedId]) or 1) - 1)
                         end
@@ -19577,8 +19681,14 @@ local function runAlchemyGardenCycle(forceRun)
     if raised + harvested + planted + watered + dewed > 0 then
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if gD then
+            local seedParts = {}
+            for kS, nS in pairs(plantedMix) do
+                table.insert(seedParts, tostring(kS) .. "x" .. tostring(nS))
+            end
+            table.sort(seedParts)
             pcall(gD, "ACT", "ALCHEMY_GARDEN", {
                 raised = raised, harvested = harvested, planted = planted, watered = watered, dewed = dewed,
+                seeds = (#seedParts > 0) and table.concat(seedParts, ",") or nil,
             })
         end
         return true
@@ -19680,8 +19790,10 @@ local function needsAlchemyBossHunt(st, ac)
     if lv >= 9 then
         local ess = tonumber(herbs.Essence) or 0
         local needEss = (lv >= 13) and 150 or 60
-        local hasG10Herb = ((tonumber(herbs.DragonLingzhi) or 0) >= 8 or (tonumber(herbs.SnowLotus) or 0) >= 8)
-        if ess < needEss or (lv >= 10 and not hasG10Herb) then
+        local seeds = type(st.seeds) == "table" and st.seeds or {}
+        local needG10Seeds = (lv >= 10) and ((tonumber(seeds.DragonLingzhi) or 0) < 30 or (tonumber(seeds.SnowLotus) or 0) < 30)
+        local needG14Seeds = (lv >= 14) and ((tonumber(seeds.DaoFruit) or 0) < 20)
+        if ess < needEss or needG10Seeds or needG14Seeds then
             return true, true, "GreatBoss Essence/G10-14 Seeds"
         end
     end
@@ -19955,6 +20067,8 @@ do
     local gEnv = getgenv and getgenv().__TocEnv
     if gEnv then
         gEnv.hasUrgentUpdate1Work = hasUrgentUpdate1Work
+        gEnv.pickBestPlantableSeed = pickBestPlantableSeed
+        gEnv.pickAlchemyRecipe = pickAlchemyRecipe
         gEnv.gatherSpiritWood = gatherSpiritWood
         gEnv.ensurePathWeaponReady = ensurePathWeaponReady
         gEnv.equipBestGearSet = equipBestGearSet
