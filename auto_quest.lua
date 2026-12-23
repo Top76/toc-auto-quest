@@ -18735,6 +18735,7 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
         return true
     end
 
+    local perfCnt, goodCnt, missCnt, fireSc, maxRttMs = 0, 0, 0, nil, 0
     local result = nil
     local okSession = false
     local errMsg = nil
@@ -18749,16 +18750,22 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
             local fSec = tonumber(pendingFire.seconds) or (ac.Tuning and ac.Tuning.Fire and ac.Tuning.Fire.Seconds) or 6
             local presses, simScore = solveAlchemyFirePresses(ac, pendingFire.seed or 0, effGrade, widen, fSec)
             state.statusText = string.format("Alchemy: Controlling Fire (%s | %.0f%%)...", tostring(sess.recipe), simScore * 100)
-            if not highPrecWaitUntil(os.clock() + fSec + 0.16) then
+            local fireStartAt = os.clock()
+            if not highPrecWaitUntil(fireStartAt + fSec + 0.30) then
                 errMsg = "FireAborted"
                 break
             end
             local tFCall = os.clock()
             local okF, fMsg, fData = invokeAlchemy("Fire", sessionId, presses)
-            lastCallAt = math.max(tFCall, os.clock() - 0.45)
+            local tFAfter = os.clock()
+            maxRttMs = math.max(maxRttMs, math.floor((tFAfter - tFCall) * 1000))
+            lastCallAt = tFAfter
             if not okF or type(fData) ~= "table" then
                 errMsg = tostring(fMsg or "FireFail")
                 break
+            end
+            if tonumber(fData.score) then
+                fireSc = math.floor(tonumber(fData.score) * 1000) / 1000
             end
             pendingFire = nil
             if fData.index then curIndex = tonumber(fData.index) or curIndex end
@@ -18769,22 +18776,28 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
                 break
             end
         else
-            local jitter = (math.random() * 2 - 1) * math.min(0.004, perfHalf * 0.1)
-            local sendTime = math.max(0.05, closeTime + jitter)
+            local sendTime = math.max(0.05, closeTime)
             state.statusText = string.format("Alchemy: Refining %s (Pulse %d)...", tostring(sess.recipe), curIndex)
-            -- Anchor pulse deadline to lastCallAt so server receives pulse at exact sendTime regardless of RTT!
-            local targetAt = math.max(os.clock() + 0.05, lastCallAt + nextDelay + sendTime)
+            -- Anchor pulse deadline after server return (matches CauldronView ringStart = os.clock() + between)
+            -- so brief RTT spikes never cause early-arrival (>0.08s Slack) downgrades from Perfect to Good.
+            local targetAt = math.max(os.clock() + 0.04, lastCallAt + nextDelay + sendTime)
             if not highPrecWaitUntil(targetAt) then
                 errMsg = "PulseAborted"
                 break
             end
             local tPCall = os.clock()
             local okP, pMsg, pData = invokeAlchemy("Pulse", sessionId, curIndex, sendTime)
-            lastCallAt = math.max(tPCall, os.clock() - 0.45)
+            local tPAfter = os.clock()
+            maxRttMs = math.max(maxRttMs, math.floor((tPAfter - tPCall) * 1000))
+            lastCallAt = tPAfter
             if not okP or type(pData) ~= "table" then
                 errMsg = tostring(pMsg or "PulseFail")
                 break
             end
+            local vd = tostring(pData.verdict or "")
+            if vd == "Perfect" then perfCnt += 1
+            elseif vd == "Good" then goodCnt += 1
+            elseif vd == "Miss" then missCnt += 1 end
             if pData.index then curIndex = tonumber(pData.index) or (curIndex + 1) end
             nextDelay = tonumber(pData.between) or baseBetween
             if pData.done then
@@ -18802,7 +18815,7 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
         pcall(invokeAlchemy, "Abandon")
     end
     state._alchemySnapAt = 0
-    return okSession, result, errMsg
+    return okSession, result, errMsg, { perf = perfCnt, good = goodCnt, miss = missCnt, fireSc = fireSc, maxRttMs = maxRttMs }
 end
 
 local function canAffordAlchemyRecipe(st, rec)
@@ -18969,8 +18982,11 @@ local function ensureAlchemyPouchRoom(ac, st, minFree, dryRun)
             end
             local rec = rId and ac.RecipeById and ac.RecipeById[rId]
             local isLost = (rec == nil)
-            local isProtected = (not isLost) and ((rec.shelf == true or (tonumber(rec.grade) or 0) >= 14)
-                or (type(rId) == "string" and rId:sub(1, 1) == "S"))
+            local isProtected = (not isLost) and (
+                rec.shelf == true
+                or (type(rId) == "string" and rId:sub(1, 1) == "S")
+                or ((tonumber(rec.grade) or 0) >= 14 and (qual or 1) >= 9)
+            )
             local eff = (rId and type(ac.effect) == "function") and select(2, pcall(ac.effect, rId, qual or 1, traits or "")) or nil
             local mult = (type(eff) == "table" and tonumber(eff.mult)) or 1
             local gr = (rec and tonumber(rec.grade)) or 1
@@ -18989,6 +19005,8 @@ local function ensureAlchemyPouchRoom(ac, st, minFree, dryRun)
     table.sort(cands, function(a, b)
         if a.protected ~= b.protected then return not a.protected end
         if a.isLost ~= b.isLost then return a.isLost end
+        local aG14, bG14 = (a.grade >= 14), (b.grade >= 14)
+        if aG14 ~= bG14 then return not aG14 end
         local aOne, bOne = (a.count == 1), (b.count == 1)
         if aOne ~= bOne then return aOne end
         if a.grade ~= b.grade then return a.grade < b.grade end
@@ -19216,7 +19234,8 @@ local function runAlchemyCauldronCycle(forceVisit)
         if not recId then break end
         local rT0 = os.clock()
         local okB, bMsg, sess = invokeAlchemy("Begin", recId)
-        local beginAnchor = math.max(rT0, os.clock() - 0.45)
+        local beginAnchor = os.clock()
+        local beginRttMs = math.floor((beginAnchor - rT0) * 1000)
         if not okB or type(sess) ~= "table" then
             local msgLow = tostring(bMsg or ""):lower()
             if msgLow:find("satchel", 1, true) or msgLow:find("full", 1, true) or msgLow:find("80", 1, true) then
@@ -19228,7 +19247,7 @@ local function runAlchemyCauldronCycle(forceVisit)
             end
             break
         end
-        local okPlay, res, pErr = playAlchemyRefineSession(ac, sess, function()
+        local okPlay, res, pErr, pStats = playAlchemyRefineSession(ac, sess, function()
             return not state.autoQuest or (not isSectBaseServer() and lp:GetAttribute("InFallenRift") == true)
         end, beginAnchor)
         if okPlay then didWork = true end
@@ -19240,6 +19259,11 @@ local function runAlchemyCauldronCycle(forceVisit)
                 purity = type(res) == "table" and res.purity or nil,
                 quality = type(res) == "table" and res.quality or nil,
                 won = type(res) == "table" and type(res.trial) == "table" and res.trial.won or nil,
+                perf = pStats and pStats.perf or nil,
+                good = pStats and pStats.good or nil,
+                miss = pStats and pStats.miss or nil,
+                fireSc = pStats and pStats.fireSc or nil,
+                maxRttMs = math.max(beginRttMs, (pStats and pStats.maxRttMs) or 0),
                 sec = math.floor((os.clock() - rT0) * 100) / 100,
                 err = pErr,
             })
