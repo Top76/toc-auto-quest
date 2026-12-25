@@ -3477,6 +3477,30 @@ local function stepFlightControl(cur, root, hm, activeTarget, landDest, isFinalL
     return Vector3.new(flyDir.X, pitchY, flyDir.Z).Unit
 end
 
+local function syncReplayDay()
+    local today = os.date("!%Y-%m-%d")
+    if state.replayDate ~= today then
+        state.replayDate = today
+        state.replayCounts = {}
+        state.replayCooldowns = {}
+    end
+    state.replayCounts = type(state.replayCounts) == "table" and state.replayCounts or {}
+    state.replayCooldowns = type(state.replayCooldowns) == "table" and state.replayCooldowns or {}
+end
+
+local function getReplayCount(bossKey)
+    syncReplayDay()
+    return tonumber(state.replayCounts[bossKey]) or 0
+end
+
+local function getPromptPos(pr)
+    if not pr or not pr.Parent then return nil end
+    if pr.Parent:IsA("BasePart") then return pr.Parent.Position end
+    if pr.Parent:IsA("Attachment") then return pr.Parent.WorldPosition end
+    if pr.Parent:IsA("Model") then return pr.Parent:GetPivot().Position end
+    return nil
+end
+
 local function maybeAutoCaveFlightFloatingSword()
     if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword == false then return end
     if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough() then return end
@@ -4952,22 +4976,6 @@ do
     end
 end
 
-local function syncReplayDay()
-    local today = os.date("!%Y-%m-%d")
-    if state.replayDate ~= today then
-        state.replayDate = today
-        state.replayCounts = {}
-        state.replayCooldowns = {}
-    end
-    state.replayCounts = type(state.replayCounts) == "table" and state.replayCounts or {}
-    state.replayCooldowns = type(state.replayCooldowns) == "table" and state.replayCooldowns or {}
-end
-
-local function getReplayCount(bossKey)
-    syncReplayDay()
-    return tonumber(state.replayCounts[bossKey]) or 0
-end
-
 local function isBossReplayReady(bossKey, ignoreMaster)
     if not ignoreMaster and not state.autoBossReplays then return false end
     if state.bossRecovery or isInTrialOrBreakthrough() then return false end
@@ -4991,14 +4999,6 @@ local function isBossReplayReady(bossKey, ignoreMaster)
         return tNpcs ~= nil and math.max(qR, pR) >= 10
     end
     return false
-end
-
-local function getPromptPos(pr)
-    if not pr or not pr.Parent then return nil end
-    if pr.Parent:IsA("BasePart") then return pr.Parent.Position end
-    if pr.Parent:IsA("Attachment") then return pr.Parent.WorldPosition end
-    if pr.Parent:IsA("Model") then return pr.Parent:GetPivot().Position end
-    return nil
 end
 
 local function invokeShrineActionAt(shrineId, shrinePos, prompt, action, arg, stopCond)
@@ -5077,10 +5077,15 @@ end
 
 local function tryVoidTearFastTravel(dest, stopCond)
     if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
+    if stopCond and stopCond() then return false end
     if lp:GetAttribute("SoulProjected") == true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough() or lp:GetAttribute("InFallenRift") == true or isInSectBaseNow() then return false end
     if dest and (isFallenRiftPos(dest) or isSectBasePos(dest)) then return false end
     local _, _, _rHrp = getChar()
     if _rHrp and (isFallenRiftPos(_rHrp.Position) or isSectBasePos(_rHrp.Position)) then return false end
+    local vtFs = state._vtFailSpot
+    if vtFs and os.clock() < (vtFs.untilAt or 0) and _rHrp and (_rHrp.Position - vtFs.pos).Magnitude <= 35 then
+        return false
+    end
     local destInYS = isYellowSpringsPos(dest)
     if isInCaveNow() or (isCavePos(dest) and not destInYS) then return false end
     local vtRem = R.VoidTear or Remotes:FindFirstChild("VoidTear")
@@ -5179,13 +5184,18 @@ local function tryVoidTearFastTravel(dest, stopCond)
             end
         end)
     end
+    if stopCond and stopCond() then
+        if vtFxConn then pcall(function() vtFxConn:Disconnect() end) end
+        state.statusText = prevStatus
+        return false
+    end
     local okCall, okSrv = safeInvoke(vtRem, 5.0, "Open", bestId)
     if not okCall or not okSrv then
         if vtFxConn then pcall(function() vtFxConn:Disconnect() end) end
         state.statusText = prevStatus
         return false
     end
-    -- Walk directly onto the exact VoidTear portal center (never sprint past it!)
+    -- Portal is already open (cooldown spent); commit to stepping in (~0.35s) instead of aborting on stopCond!
     local t0 = os.clock()
     local jumped = false
     local oscStep = 0
@@ -5194,7 +5204,6 @@ local function tryVoidTearFastTravel(dest, stopCond)
         local elV = os.clock() - t0
         local maxV = ((portalPos ~= nil and lastFlatD <= 6.5) or not ProximityPromptService.Enabled) and 5.4 or 3.8
         if elV >= maxV then break end
-        if stopCond and stopCond() then break end
         touchLoopBeat()
         local _, hmN, hrpN = getChar()
         if not hrpN or not hmN then
@@ -5239,6 +5248,13 @@ local function tryVoidTearFastTravel(dest, stopCond)
     end
     if vtFxConn then pcall(function() vtFxConn:Disconnect() end) end
     state.statusText = prevStatus
+    if jumped then
+        state._vtFailSpot = nil
+    else
+        local prevF = state._vtFailSpot
+        local cntF = (prevF and (startPos - prevF.pos).Magnitude <= 35 and (os.clock() - (prevF.at or 0)) <= 45) and ((prevF.cnt or 0) + 1) or 1
+        state._vtFailSpot = { pos = startPos, cnt = cntF, at = os.clock(), untilAt = (cntF >= 2) and (os.clock() + 60) or 0 }
+    end
     diagLog("MOVE", jumped and "WARP_OK" or "WARP_MISS", {
         warp = "VoidTear", destId = tostring(bestId),
         sec = math.floor((os.clock() - t0) * 100) / 100,
@@ -5798,6 +5814,7 @@ local function travelTo(dest, stopCond, _skipCaveCheck, _skipFastTravel, opts)
         if isFlightBusyOrResidual(hum, hrp) then ensureFlight(false) end
         return true
     end
+    if stopCond and stopCond() then return false end
     if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger and lp:GetAttribute("SoulProjected") ~= true then
         local vtFn = tryVoidTearFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)
         local ftFn = tryShrineFastTravel or (getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)
@@ -18703,7 +18720,7 @@ local function solveAlchemyFirePresses(ac, seed, grade, widen, seconds)
     return presses, score
 end
 
-local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
+local function playAlchemyRefineSession(ac, sess, stopCond, beginAt, beginRttSec)
     if type(sess) ~= "table" or not sess.session then
         return false, nil, "No session"
     end
@@ -18719,7 +18736,9 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
     local curIndex = tonumber(sess.index) or 1
     local pendingFire = type(sess.fire) == "table" and sess.fire or nil
     local widen = tonumber(sess.widen) or 1
-    local lastCallAt = tonumber(beginAt) or os.clock()
+    local ewmaRtt = math.clamp(tonumber(beginRttSec) or 0.08, 0.02, 0.22)
+    -- Estimate server timestamp at return midpoint (capped at 75ms) so neither normal RTT nor 280ms spikes miss!
+    local lastCallAt = (tonumber(beginAt) or os.clock()) - math.min(ewmaRtt * 0.5, 0.075)
 
     local function highPrecWaitUntil(targetClock)
         while os.clock() < targetClock do
@@ -18736,6 +18755,7 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
     end
 
     local perfCnt, goodCnt, missCnt, fireSc, maxRttMs = 0, 0, 0, nil, 0
+    local missLog = {}
     local result = nil
     local okSession = false
     local errMsg = nil
@@ -18758,8 +18778,10 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
             local tFCall = os.clock()
             local okF, fMsg, fData = invokeAlchemy("Fire", sessionId, presses)
             local tFAfter = os.clock()
-            maxRttMs = math.max(maxRttMs, math.floor((tFAfter - tFCall) * 1000))
-            lastCallAt = tFAfter
+            local fRtt = math.max(0, tFAfter - tFCall)
+            maxRttMs = math.max(maxRttMs, math.floor(fRtt * 1000))
+            ewmaRtt = ewmaRtt * 0.65 + math.clamp(fRtt, 0.02, 0.25) * 0.35
+            lastCallAt = tFAfter - math.min(fRtt * 0.5, 0.075)
             if not okF or type(fData) ~= "table" then
                 errMsg = tostring(fMsg or "FireFail")
                 break
@@ -18778,9 +18800,10 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
         else
             local sendTime = math.max(0.05, closeTime)
             state.statusText = string.format("Alchemy: Refining %s (Pulse %d)...", tostring(sess.recipe), curIndex)
-            -- Anchor pulse deadline after server return (matches CauldronView ringStart = os.clock() + between)
-            -- so brief RTT spikes never cause early-arrival (>0.08s Slack) downgrades from Perfect to Good.
-            local targetAt = math.max(os.clock() + 0.04, lastCallAt + nextDelay + sendTime)
+            -- Compensate one-way uplink RTT (target server arrival = closeTime + ~18ms):
+            -- never arrives early (>80ms Slack) and saves ~60-75ms late headroom against 250-300ms ping spikes!
+            local leadComp = math.max(0, math.min(ewmaRtt * 0.5, 0.075) - 0.018)
+            local targetAt = math.max(os.clock() + 0.04, lastCallAt + nextDelay + sendTime - leadComp)
             if not highPrecWaitUntil(targetAt) then
                 errMsg = "PulseAborted"
                 break
@@ -18788,16 +18811,24 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
             local tPCall = os.clock()
             local okP, pMsg, pData = invokeAlchemy("Pulse", sessionId, curIndex, sendTime)
             local tPAfter = os.clock()
-            maxRttMs = math.max(maxRttMs, math.floor((tPAfter - tPCall) * 1000))
-            lastCallAt = tPAfter
+            local pRtt = math.max(0, tPAfter - tPCall)
+            maxRttMs = math.max(maxRttMs, math.floor(pRtt * 1000))
+            ewmaRtt = ewmaRtt * 0.65 + math.clamp(pRtt, 0.02, 0.25) * 0.35
+            lastCallAt = tPAfter - math.min(pRtt * 0.5, 0.075)
             if not okP or type(pData) ~= "table" then
                 errMsg = tostring(pMsg or "PulseFail")
                 break
             end
             local vd = tostring(pData.verdict or "")
-            if vd == "Perfect" then perfCnt += 1
-            elseif vd == "Good" then goodCnt += 1
-            elseif vd == "Miss" then missCnt += 1 end
+            if vd == "Perfect" then
+                perfCnt += 1
+            elseif vd == "Good" then
+                goodCnt += 1
+                table.insert(missLog, string.format("G#%d(%dms)", curIndex, math.floor(pRtt * 1000)))
+            elseif vd == "Miss" then
+                missCnt += 1
+                table.insert(missLog, string.format("M#%d(%dms)", curIndex, math.floor(pRtt * 1000)))
+            end
             if pData.index then curIndex = tonumber(pData.index) or (curIndex + 1) end
             nextDelay = tonumber(pData.between) or baseBetween
             if pData.done then
@@ -18815,7 +18846,14 @@ local function playAlchemyRefineSession(ac, sess, stopCond, beginAt)
         pcall(invokeAlchemy, "Abandon")
     end
     state._alchemySnapAt = 0
-    return okSession, result, errMsg, { perf = perfCnt, good = goodCnt, miss = missCnt, fireSc = fireSc, maxRttMs = maxRttMs }
+    return okSession, result, errMsg, {
+        perf = perfCnt,
+        good = goodCnt,
+        miss = missCnt,
+        fireSc = fireSc,
+        maxRttMs = maxRttMs,
+        missInfo = (#missLog > 0) and table.concat(missLog, ",") or nil,
+    }
 end
 
 local function canAffordAlchemyRecipe(st, rec)
@@ -19249,7 +19287,7 @@ local function runAlchemyCauldronCycle(forceVisit)
         end
         local okPlay, res, pErr, pStats = playAlchemyRefineSession(ac, sess, function()
             return not state.autoQuest or (not isSectBaseServer() and lp:GetAttribute("InFallenRift") == true)
-        end, beginAnchor)
+        end, beginAnchor, beginAnchor - rT0)
         if okPlay then didWork = true end
         local gD = getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
         if gD then
@@ -19262,6 +19300,7 @@ local function runAlchemyCauldronCycle(forceVisit)
                 perf = pStats and pStats.perf or nil,
                 good = pStats and pStats.good or nil,
                 miss = pStats and pStats.miss or nil,
+                missInfo = pStats and pStats.missInfo or nil,
                 fireSc = pStats and pStats.fireSc or nil,
                 maxRttMs = math.max(beginRttMs, (pStats and pStats.maxRttMs) or 0),
                 sec = math.floor((os.clock() - rT0) * 100) / 100,
@@ -20011,8 +20050,13 @@ local function runAlchemyFocusStep()
     if curPos and (inVilSafe or tooFarFromCauldron) then
         state.statusText = "Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."
         pcall(travelTo, Vector3.new(-1100, 134, 780), function()
-            return not state.running or not state.autoQuest or not state.alchemyOnlyMode
-                or (wildOn and dailyG < hardCap and findNearestAlchemyHerb(380) ~= nil)
+            if not state.running or not state.autoQuest or not state.alchemyOnlyMode then return true end
+            if not wildOn or dailyG >= hardCap then return false end
+            local _, _, rCur = getChar()
+            if rCur and (rCur.Position - Vector3.new(-1100, 143.1, 610)).Magnitude <= 460 then
+                return findNearestAlchemyHerb(380) ~= nil
+            end
+            return false
         end)
         return
     end
