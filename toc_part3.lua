@@ -1,9 +1,9 @@
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ProximityPromptService,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,Remotes,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos,isFallenRiftPos=E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos,E.isFallenRiftPos
-local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos
-local lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local unstickAnchor=E.unstickAnchor
+local R,Remotes,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,getPromptPos,getReplayCount,isActivelyTraining=E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.getPromptPos,E.getReplayCount,E.isActivelyTraining
+local isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
+local isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills=E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills
+local syncReplayDay,toVec3,touchLoopBeat,unstickAnchor=E.syncReplayDay,E.toVec3,E.touchLoopBeat,E.unstickAnchor
 local function maybeAutoCaveFlightFloatingSword()if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword==false then return end
 if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough()then return end local now=os.clock()if state.rushMountUntil~=nil then return end
 if lp:GetAttribute("CurrentTrainingStation")~=nil then return end
@@ -725,12 +725,6 @@ gEnvD.diagRecordSkillReject=diagRecordSkillReject
 gEnvD.diagRecordRouteLeg=diagRecordRouteLeg
 end
 end
-local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
-state.replayDate=today
-state.replayCounts={}state.replayCooldowns={}end
-state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
-local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
-end
 local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
 if state.bossRecovery or isInTrialOrBreakthrough()then return false end
 syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
@@ -749,12 +743,6 @@ if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=work
 return tNpcs~=nil and math.max(qR,pR)>=10
 end
 return false
-end
-local function getPromptPos(pr)if not pr or not pr.Parent then return nil end
-if pr.Parent:IsA("BasePart")then return pr.Parent.Position end
-if pr.Parent:IsA("Attachment")then return pr.Parent.WorldPosition end
-if pr.Parent:IsA("Model")then return pr.Parent:GetPivot().Position end
-return nil
 end
 local function invokeShrineActionAt(shrineId,shrinePos,prompt,action,arg,stopCond)local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false,"NoShrineAction"end local _,_,hrp=getChar()if not hrp then return false,"NoChar"end local gEnv=getgenv and getgenv().__TocEnv
  local ttFn=gEnv and gEnv.travelTo local tpFn=gEnv and gEnv.triggerPrompt local usePos=prompt and getPromptPos(prompt)or shrinePos
@@ -795,8 +783,12 @@ closeShrinePanel()end
 return okCall and(okSrv==true),msg
 end
 local function tryVoidTearFastTravel(dest,stopCond)if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
+if stopCond and stopCond()then return false end
 if lp:GetAttribute("SoulProjected")==true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
-if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_rHrp=getChar()if _rHrp and(isFallenRiftPos(_rHrp.Position)or isSectBasePos(_rHrp.Position))then return false end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
+if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_rHrp=getChar()if _rHrp and(isFallenRiftPos(_rHrp.Position)or isSectBasePos(_rHrp.Position))then return false end local vtFs=state._vtFailSpot
+if vtFs and os.clock()<(vtFs.untilAt or 0)and _rHrp and(_rHrp.Position-vtFs.pos).Magnitude<=35 then
+return false
+end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
 return false
@@ -854,14 +846,18 @@ if(p-startPos).Magnitude<45 then
 portalPos=p local lv=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)if lv.Magnitude>0.1 then portalFwd=lv.Unit end
 end
 end
-end)end local okCall,okSrv=safeInvoke(vtRem,5.0,"Open",bestId)if not okCall or not okSrv then
+end)end
+if stopCond and stopCond()then
+if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
+state.statusText=prevStatus
+return false
+end local okCall,okSrv=safeInvoke(vtRem,5.0,"Open",bestId)if not okCall or not okSrv then
 if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
 return false
 end local t0=os.clock()local jumped=false local oscStep=0 local lastFlatD=999
 while state.running and state.autoQuest do local elV=os.clock()-t0 local maxV=((portalPos~=nil and lastFlatD<=6.5)or not ProximityPromptService.Enabled)and 5.4 or 3.8
 if elV>=maxV then break end
-if stopCond and stopCond()then break end
 touchLoopBeat()local _,hmN,hrpN=getChar()if not hrpN or not hmN then
 if not ProximityPromptService.Enabled and elV<5.4 then
 task.wait(0.08)continue
@@ -889,6 +885,10 @@ oscStep=oscStep+1 local sign=((math.floor(oscStep/4)%2)==0)and 1 or-1 local nudg
 task.wait(0.08)end
 if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
+if jumped then
+state._vtFailSpot=nil
+else local prevF=state._vtFailSpot local cntF=(prevF and(startPos-prevF.pos).Magnitude<=35 and(os.clock()-(prevF.at or 0))<=45)and((prevF.cnt or 0)+1)or 1
+state._vtFailSpot={pos=startPos,cnt=cntF,at=os.clock(),untilAt=(cntF>=2)and(os.clock()+60)or 0}end
 diagLog("MOVE",jumped and "WARP_OK"or "WARP_MISS",{warp="VoidTear",destId=tostring(bestId),sec=math.floor((os.clock()-t0)*100)/100,portalFound=portalPos~=nil,flatD=math.floor(lastFlatD*10)/10,reason=jumped and "ok"or(portalPos and "not_triggered"or "no_portal"),})return jumped
 end
 local function findEscapePoint(pos,goalPos,wallExclude,groundExclude,inCave,wantAir,char)local bestPt,bestScore=nil,-math.huge local goalFlat=goalPos and Vector3.new(goalPos.X-pos.X,0,goalPos.Z-pos.Z)local goalDir=(goalFlat and goalFlat.Magnitude>0.5)and goalFlat.Unit or Vector3.new(1,0,0)local yOffs=wantAir and{0,12,24,-8}or(inCave and{0,6,-4}or{0,8,-4})
@@ -928,5 +928,5 @@ return bestPt
 end
 E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagClear,E.diagEnsureState,E.diagFlush,E.diagGetPaths,E.diagLog=SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,closeShrinePanel,diagClear,diagEnsureState,diagFlush,diagGetPaths,diagLog
 E.diagLoopPercentiles,E.diagRecordMainLoopMs,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit=diagLoopPercentiles,diagRecordMainLoopMs,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit
-E.findEscapePoint,E.findSectBaseExitVeilPos,E.getPromptPos,E.getReplayCount,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady=findEscapePoint,findSectBaseExitVeilPos,getPromptPos,getReplayCount,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady
-E.isInsideSectGateVeil,E.maybeAutoCaveFlightFloatingSword,E.syncReplayDay,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=isInsideSectGateVeil,maybeAutoCaveFlightFloatingSword,syncReplayDay,trySmartRespawnReturn,tryVoidTearFastTravel
+E.findEscapePoint,E.findSectBaseExitVeilPos,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady,E.isInsideSectGateVeil,E.maybeAutoCaveFlightFloatingSword=findEscapePoint,findSectBaseExitVeilPos,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady,isInsideSectGateVeil,maybeAutoCaveFlightFloatingSword
+E.trySmartRespawnReturn,E.tryVoidTearFastTravel=trySmartRespawnReturn,tryVoidTearFastTravel

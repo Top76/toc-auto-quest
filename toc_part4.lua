@@ -223,6 +223,7 @@ if(p0-dest).Magnitude<=5 then
 if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
 return true
 end
+if stopCond and stopCond()then return false end
 if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger and lp:GetAttribute("SoulProjected")~=true then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
 char,hum,hrp=getChar()if not hrp then return false end
 p0=hrp.Position

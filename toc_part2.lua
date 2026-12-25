@@ -809,6 +809,19 @@ else
 pitchY=math.clamp(errY/math.max(activeFlatDist,12),-0.62,0.62)end
 return Vector3.new(flyDir.X,pitchY,flyDir.Z).Unit
 end
+local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
+state.replayDate=today
+state.replayCounts={}state.replayCooldowns={}end
+state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
+local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
+end
+local function getPromptPos(pr)if not pr or not pr.Parent then return nil end
+if pr.Parent:IsA("BasePart")then return pr.Parent.Position end
+if pr.Parent:IsA("Attachment")then return pr.Parent.WorldPosition end
+if pr.Parent:IsA("Model")then return pr.Parent:GetPivot().Position end
+return nil
+end
 E.GROTTO_NODES,E.baseCombatHealth,E.classifyTitleTarget,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath,E.getCombatGroundExclude,E.getDangerMobs=GROTTO_NODES,baseCombatHealth,classifyTitleTarget,combatResourcesReady,computeCaveWaypoints,computeGridPath,getCombatGroundExclude,getDangerMobs
-E.getMobPos,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.pickClearApproachPos=getMobPos,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,pickClearApproachPos
-E.recordStuckPocket,E.rescueIfUnderground,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=recordStuckPocket,rescueIfUnderground,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl
+E.getMobPos,E.getPromptPos,E.getReplayCount,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision=getMobPos,getPromptPos,getReplayCount,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision
+E.isTrappedInGeometry,E.pickClearApproachPos,E.recordStuckPocket,E.rescueIfUnderground,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=isTrappedInGeometry,pickClearApproachPos,recordStuckPocket,rescueIfUnderground,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl
+E.syncReplayDay=syncReplayDay

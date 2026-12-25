@@ -2,7 +2,7 @@
 local __r
 -- ===== part 1: toc_auto_quest.lua =====
 __r = (function(...)
-if getgenv then getgenv().__TocBuildVer="79fa0e3"end
+if getgenv then getgenv().__TocBuildVer="1754545"end
 local _prevSt=getgenv().__TocAutoQuestState
 local _curLp=game:GetService("Players").LocalPlayer
 local _curIbt=_curLp and _curLp:GetAttribute("InBreakthroughTrial")if _prevSt and _prevSt.activeTrial and _curIbt~=nil and _curIbt~=false and _curIbt~=""and _prevSt.activeTrial.trialId==tostring(_curIbt)then
@@ -1589,19 +1589,32 @@ else
 pitchY=math.clamp(errY/math.max(activeFlatDist,12),-0.62,0.62)end
 return Vector3.new(flyDir.X,pitchY,flyDir.Z).Unit
 end
+local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
+state.replayDate=today
+state.replayCounts={}state.replayCooldowns={}end
+state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
+local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
+end
+local function getPromptPos(pr)if not pr or not pr.Parent then return nil end
+if pr.Parent:IsA("BasePart")then return pr.Parent.Position end
+if pr.Parent:IsA("Attachment")then return pr.Parent.WorldPosition end
+if pr.Parent:IsA("Model")then return pr.Parent:GetPivot().Position end
+return nil
+end
 E.GROTTO_NODES,E.baseCombatHealth,E.classifyTitleTarget,E.combatResourcesReady,E.computeCaveWaypoints,E.computeGridPath,E.getCombatGroundExclude,E.getDangerMobs=GROTTO_NODES,baseCombatHealth,classifyTitleTarget,combatResourcesReady,computeCaveWaypoints,computeGridPath,getCombatGroundExclude,getDangerMobs
-E.getMobPos,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision,E.isTrappedInGeometry,E.pickClearApproachPos=getMobPos,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision,isTrappedInGeometry,pickClearApproachPos
-E.recordStuckPocket,E.rescueIfUnderground,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=recordStuckPocket,rescueIfUnderground,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl
+E.getMobPos,E.getPromptPos,E.getReplayCount,E.isFlightSegmentClear,E.isInWaterForDash,E.isNearStuckPocket,E.isRouteSegmentClear,E.isSafeToRestoreCollision=getMobPos,getPromptPos,getReplayCount,isFlightSegmentClear,isInWaterForDash,isNearStuckPocket,isRouteSegmentClear,isSafeToRestoreCollision
+E.isTrappedInGeometry,E.pickClearApproachPos,E.recordStuckPocket,E.rescueIfUnderground,E.safeCombatGroundPos,E.scanBestDirection,E.setCombatAirAim,E.stepFlightControl=isTrappedInGeometry,pickClearApproachPos,recordStuckPocket,rescueIfUnderground,safeCombatGroundPos,scanBestDirection,setCombatAirAim,stepFlightControl
+E.syncReplayDay=syncReplayDay
 
 end)()
 -- ===== part 3: toc_part3.lua =====
 __r = (function(...)
 local E=assert(getgenv().__TocEnv,"Missing __TocEnv")
 local HttpService,Players,ProximityPromptService,ReplicatedStorage,RunService=game:GetService("HttpService"),game:GetService("Players"),game:GetService("ProximityPromptService"),game:GetService("ReplicatedStorage"),game:GetService("RunService")
-local R,Remotes,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,isActivelyTraining,isCavePos,isFallenRiftPos=E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.isActivelyTraining,E.isCavePos,E.isFallenRiftPos
-local isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision,isSectBasePos,isYellowSpringsPos=E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision,E.isSectBasePos,E.isYellowSpringsPos
-local lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills,toVec3,touchLoopBeat=E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills,E.toVec3,E.touchLoopBeat
-local unstickAnchor=E.unstickAnchor
+local R,Remotes,buildNavExcludes,clearFlightAttrs,ensureFlight,getChar,getDangerMobs,getPromptPos,getReplayCount,isActivelyTraining=E.R,E.Remotes,E.buildNavExcludes,E.clearFlightAttrs,E.ensureFlight,E.getChar,E.getDangerMobs,E.getPromptPos,E.getReplayCount,E.isActivelyTraining
+local isCavePos,isFallenRiftPos,isFlightBusyOrResidual,isFlyingNow,isInCaveNow,isInSectBaseNow,isInTrialOrBreakthrough,isInsideSectHall,isNearStuckPocket,isSafeToRestoreCollision=E.isCavePos,E.isFallenRiftPos,E.isFlightBusyOrResidual,E.isFlyingNow,E.isInCaveNow,E.isInSectBaseNow,E.isInTrialOrBreakthrough,E.isInsideSectHall,E.isNearStuckPocket,E.isSafeToRestoreCollision
+local isSectBasePos,isYellowSpringsPos,lp,rayCeiling,rayCollidable,rayFloor,safeInvoke,setCombatAirAim,state,syncAutoPausePills=E.isSectBasePos,E.isYellowSpringsPos,E.lp,E.rayCeiling,E.rayCollidable,E.rayFloor,E.safeInvoke,E.setCombatAirAim,E.state,E.syncAutoPausePills
+local syncReplayDay,toVec3,touchLoopBeat,unstickAnchor=E.syncReplayDay,E.toVec3,E.touchLoopBeat,E.unstickAnchor
 local function maybeAutoCaveFlightFloatingSword()if not state.running or not state.autoQuest or not state.autoCaveFlight or state.autoCaveFlightSword==false then return end
 if state.evadingDanger or state.bossRecovery or isInTrialOrBreakthrough()then return end local now=os.clock()if state.rushMountUntil~=nil then return end
 if lp:GetAttribute("CurrentTrainingStation")~=nil then return end
@@ -2323,12 +2336,6 @@ gEnvD.diagRecordSkillReject=diagRecordSkillReject
 gEnvD.diagRecordRouteLeg=diagRecordRouteLeg
 end
 end
-local function syncReplayDay()local today=os.date("!%Y-%m-%d")if state.replayDate~=today then
-state.replayDate=today
-state.replayCounts={}state.replayCooldowns={}end
-state.replayCounts=type(state.replayCounts)=="table"and state.replayCounts or{}state.replayCooldowns=type(state.replayCooldowns)=="table"and state.replayCooldowns or{}end
-local function getReplayCount(bossKey)syncReplayDay()return tonumber(state.replayCounts[bossKey])or 0
-end
 local function isBossReplayReady(bossKey,ignoreMaster)if not ignoreMaster and not state.autoBossReplays then return false end
 if state.bossRecovery or isInTrialOrBreakthrough()then return false end
 syncReplayDay()if state.replayLimit3~=false and getReplayCount(bossKey)>=3 then
@@ -2347,12 +2354,6 @@ if lp:GetAttribute("InHeartDemonArena")~=nil then return false end local w1=work
 return tNpcs~=nil and math.max(qR,pR)>=10
 end
 return false
-end
-local function getPromptPos(pr)if not pr or not pr.Parent then return nil end
-if pr.Parent:IsA("BasePart")then return pr.Parent.Position end
-if pr.Parent:IsA("Attachment")then return pr.Parent.WorldPosition end
-if pr.Parent:IsA("Model")then return pr.Parent:GetPivot().Position end
-return nil
 end
 local function invokeShrineActionAt(shrineId,shrinePos,prompt,action,arg,stopCond)local actR=R.ShrineAction or Remotes:FindFirstChild("ShrineAction")if not actR then return false,"NoShrineAction"end local _,_,hrp=getChar()if not hrp then return false,"NoChar"end local gEnv=getgenv and getgenv().__TocEnv
  local ttFn=gEnv and gEnv.travelTo local tpFn=gEnv and gEnv.triggerPrompt local usePos=prompt and getPromptPos(prompt)or shrinePos
@@ -2393,8 +2394,12 @@ closeShrinePanel()end
 return okCall and(okSrv==true),msg
 end
 local function tryVoidTearFastTravel(dest,stopCond)if not state.autoVoidTear or not state.running or not state.autoQuest then return false end
+if stopCond and stopCond()then return false end
 if lp:GetAttribute("SoulProjected")==true or state.evadingDanger or state.respawnTeleporting or isInTrialOrBreakthrough()or lp:GetAttribute("InFallenRift")==true or isInSectBaseNow()then return false end
-if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_rHrp=getChar()if _rHrp and(isFallenRiftPos(_rHrp.Position)or isSectBasePos(_rHrp.Position))then return false end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
+if dest and(isFallenRiftPos(dest)or isSectBasePos(dest))then return false end local _,_,_rHrp=getChar()if _rHrp and(isFallenRiftPos(_rHrp.Position)or isSectBasePos(_rHrp.Position))then return false end local vtFs=state._vtFailSpot
+if vtFs and os.clock()<(vtFs.untilAt or 0)and _rHrp and(_rHrp.Position-vtFs.pos).Magnitude<=35 then
+return false
+end local destInYS=isYellowSpringsPos(dest)if isInCaveNow()or(isCavePos(dest)and not destInYS)then return false end local vtRem=R.VoidTear or Remotes:FindFirstChild("VoidTear")if not vtRem then return false end
 if lp:GetAttribute("InCombat")==true or lp:GetAttribute("DangerKind")~=nil
 or(state.dangerAlert and os.clock()<state.dangerAlert.untilAt)then
 return false
@@ -2452,14 +2457,18 @@ if(p-startPos).Magnitude<45 then
 portalPos=p local lv=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)if lv.Magnitude>0.1 then portalFwd=lv.Unit end
 end
 end
-end)end local okCall,okSrv=safeInvoke(vtRem,5.0,"Open",bestId)if not okCall or not okSrv then
+end)end
+if stopCond and stopCond()then
+if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
+state.statusText=prevStatus
+return false
+end local okCall,okSrv=safeInvoke(vtRem,5.0,"Open",bestId)if not okCall or not okSrv then
 if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
 return false
 end local t0=os.clock()local jumped=false local oscStep=0 local lastFlatD=999
 while state.running and state.autoQuest do local elV=os.clock()-t0 local maxV=((portalPos~=nil and lastFlatD<=6.5)or not ProximityPromptService.Enabled)and 5.4 or 3.8
 if elV>=maxV then break end
-if stopCond and stopCond()then break end
 touchLoopBeat()local _,hmN,hrpN=getChar()if not hrpN or not hmN then
 if not ProximityPromptService.Enabled and elV<5.4 then
 task.wait(0.08)continue
@@ -2487,6 +2496,10 @@ oscStep=oscStep+1 local sign=((math.floor(oscStep/4)%2)==0)and 1 or-1 local nudg
 task.wait(0.08)end
 if vtFxConn then pcall(function()vtFxConn:Disconnect()end)end
 state.statusText=prevStatus
+if jumped then
+state._vtFailSpot=nil
+else local prevF=state._vtFailSpot local cntF=(prevF and(startPos-prevF.pos).Magnitude<=35 and(os.clock()-(prevF.at or 0))<=45)and((prevF.cnt or 0)+1)or 1
+state._vtFailSpot={pos=startPos,cnt=cntF,at=os.clock(),untilAt=(cntF>=2)and(os.clock()+60)or 0}end
 diagLog("MOVE",jumped and "WARP_OK"or "WARP_MISS",{warp="VoidTear",destId=tostring(bestId),sec=math.floor((os.clock()-t0)*100)/100,portalFound=portalPos~=nil,flatD=math.floor(lastFlatD*10)/10,reason=jumped and "ok"or(portalPos and "not_triggered"or "no_portal"),})return jumped
 end
 local function findEscapePoint(pos,goalPos,wallExclude,groundExclude,inCave,wantAir,char)local bestPt,bestScore=nil,-math.huge local goalFlat=goalPos and Vector3.new(goalPos.X-pos.X,0,goalPos.Z-pos.Z)local goalDir=(goalFlat and goalFlat.Magnitude>0.5)and goalFlat.Unit or Vector3.new(1,0,0)local yOffs=wantAir and{0,12,24,-8}or(inCave and{0,6,-4}or{0,8,-4})
@@ -2526,8 +2539,8 @@ return bestPt
 end
 E.SHRINE_FALLBACK_POS,E.adjustTargetAvoidSectGates,E.closeShrinePanel,E.diagClear,E.diagEnsureState,E.diagFlush,E.diagGetPaths,E.diagLog=SHRINE_FALLBACK_POS,adjustTargetAvoidSectGates,closeShrinePanel,diagClear,diagEnsureState,diagFlush,diagGetPaths,diagLog
 E.diagLoopPercentiles,E.diagRecordMainLoopMs,E.diagRecordRouteLeg,E.diagRecordSkillCast,E.diagRecordSkillReject,E.diagSafeStr,E.diagSampleWatchdog,E.ensureSectBaseExit=diagLoopPercentiles,diagRecordMainLoopMs,diagRecordRouteLeg,diagRecordSkillCast,diagRecordSkillReject,diagSafeStr,diagSampleWatchdog,ensureSectBaseExit
-E.findEscapePoint,E.findSectBaseExitVeilPos,E.getPromptPos,E.getReplayCount,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady=findEscapePoint,findSectBaseExitVeilPos,getPromptPos,getReplayCount,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady
-E.isInsideSectGateVeil,E.maybeAutoCaveFlightFloatingSword,E.syncReplayDay,E.trySmartRespawnReturn,E.tryVoidTearFastTravel=isInsideSectGateVeil,maybeAutoCaveFlightFloatingSword,syncReplayDay,trySmartRespawnReturn,tryVoidTearFastTravel
+E.findEscapePoint,E.findSectBaseExitVeilPos,E.getSectGateVeils,E.getShrineCatalog,E.invokeShrineActionAt,E.isBossReplayReady,E.isInsideSectGateVeil,E.maybeAutoCaveFlightFloatingSword=findEscapePoint,findSectBaseExitVeilPos,getSectGateVeils,getShrineCatalog,invokeShrineActionAt,isBossReplayReady,isInsideSectGateVeil,maybeAutoCaveFlightFloatingSword
+E.trySmartRespawnReturn,E.tryVoidTearFastTravel=trySmartRespawnReturn,tryVoidTearFastTravel
 
 end)()
 -- ===== part 4: toc_part4.lua =====
@@ -2757,6 +2770,7 @@ if(p0-dest).Magnitude<=5 then
 if isFlightBusyOrResidual(hum,hrp)then ensureFlight(false)end
 return true
 end
+if stopCond and stopCond()then return false end
 if not inRiftTravel and not _skipFastTravel and not _skipCaveCheck and not state.evadingDanger and lp:GetAttribute("SoulProjected")~=true then local vtFn=tryVoidTearFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryVoidTearFastTravel)local ftFn=tryShrineFastTravel or(getgenv().__TocEnv and getgenv().__TocEnv.tryShrineFastTravel)if vtFn and vtFn(dest,stopCond)then
 char,hum,hrp=getChar()if not hrp then return false end
 p0=hrp.Position
@@ -9421,23 +9435,24 @@ end
 ac.fireStep(sim,held)end local score=type(ac.fireScore)=="function"and ac.fireScore(sim)or 0
 return presses,score
 end
-local function playAlchemyRefineSession(ac,sess,stopCond,beginAt)if type(sess)~="table"or not sess.session then
+local function playAlchemyRefineSession(ac,sess,stopCond,beginAt,beginRttSec)if type(sess)~="table"or not sess.session then
 return false,nil,"No session"end local rec=ac.RecipeById and ac.RecipeById[sess.recipe]
  local rawGrade=(rec and rec.grade)or 1 local effGrade=(rec and rec.trial)and math.min(rawGrade+1,#(ac.Grades or{}))or rawGrade local winClose,winPerf=ac.window(effGrade)local closeTime=tonumber(sess.close)or tonumber(winClose)or 0.95 local perfHalf=tonumber(sess.perfect)or tonumber(winPerf)or 0.05 local baseBetween=tonumber(sess.between)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Between)or 0.55
- local nextDelay=tonumber(sess.ringIn)or tonumber(sess.lead)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Lead)or 1.2 local sessionId=sess.session local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local lastCallAt=tonumber(beginAt)or os.clock()local function highPrecWaitUntil(targetClock)while os.clock()<targetClock do
+ local nextDelay=tonumber(sess.ringIn)or tonumber(sess.lead)or(ac.Tuning and ac.Tuning.Refine and ac.Tuning.Refine.Lead)or 1.2 local sessionId=sess.session local curIndex=tonumber(sess.index)or 1 local pendingFire=type(sess.fire)=="table"and sess.fire or nil local widen=tonumber(sess.widen)or 1 local ewmaRtt=math.clamp(tonumber(beginRttSec)or 0.08,0.02,0.22)local lastCallAt=(tonumber(beginAt)or os.clock())-math.min(ewmaRtt*0.5,0.075)
+ local function highPrecWaitUntil(targetClock)while os.clock()<targetClock do
 if not state.running or(stopCond and stopCond())then return false end local rem=targetClock-os.clock()if rem>0.05 then
 touchLoopBeat()task.wait(math.min(rem-0.025,0.2))else
 task.wait()end
 end
 return true
-end local perfCnt,goodCnt,missCnt,fireSc,maxRttMs=0,0,0,nil,0 local result=nil local okSession=false local errMsg=nil local tStart=os.clock()for _ =1,32 do
+end local perfCnt,goodCnt,missCnt,fireSc,maxRttMs=0,0,0,nil,0 local missLog={}local result=nil local okSession=false local errMsg=nil local tStart=os.clock()for _ =1,32 do
 if not state.running or(stopCond and stopCond())or(os.clock()-tStart>55)then
 errMsg="Aborted"break
 end
 if pendingFire then local fSec=tonumber(pendingFire.seconds)or(ac.Tuning and ac.Tuning.Fire and ac.Tuning.Fire.Seconds)or 6 local presses,simScore=solveAlchemyFirePresses(ac,pendingFire.seed or 0,effGrade,widen,fSec)state.statusText=string.format("Alchemy: Controlling Fire (%s | %.0f%%)...",tostring(sess.recipe),simScore*100)local fireStartAt=os.clock()if not highPrecWaitUntil(fireStartAt+fSec+0.30)then
 errMsg="FireAborted"break
-end local tFCall=os.clock()local okF,fMsg,fData=invokeAlchemy("Fire",sessionId,presses)local tFAfter=os.clock()maxRttMs=math.max(maxRttMs,math.floor((tFAfter-tFCall)*1000))lastCallAt=tFAfter
-if not okF or type(fData)~="table"then
+end local tFCall=os.clock()local okF,fMsg,fData=invokeAlchemy("Fire",sessionId,presses)local tFAfter=os.clock()local fRtt=math.max(0,tFAfter-tFCall)maxRttMs=math.max(maxRttMs,math.floor(fRtt*1000))ewmaRtt=ewmaRtt*0.65+math.clamp(fRtt,0.02,0.25)*0.35
+lastCallAt=tFAfter-math.min(fRtt*0.5,0.075)if not okF or type(fData)~="table"then
 errMsg=tostring(fMsg or "FireFail")break
 end
 if tonumber(fData.score)then
@@ -9451,14 +9466,18 @@ result=fData.result or fData
 okSession=true
 break
 end
-else local sendTime=math.max(0.05,closeTime)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)local targetAt=math.max(os.clock()+0.04,lastCallAt+nextDelay+sendTime)if not highPrecWaitUntil(targetAt)then
+else local sendTime=math.max(0.05,closeTime)state.statusText=string.format("Alchemy: Refining %s (Pulse %d)...",tostring(sess.recipe),curIndex)local leadComp=math.max(0,math.min(ewmaRtt*0.5,0.075)-0.018)local targetAt=math.max(os.clock()+0.04,lastCallAt+nextDelay+sendTime-leadComp)if not highPrecWaitUntil(targetAt)then
 errMsg="PulseAborted"break
-end local tPCall=os.clock()local okP,pMsg,pData=invokeAlchemy("Pulse",sessionId,curIndex,sendTime)local tPAfter=os.clock()maxRttMs=math.max(maxRttMs,math.floor((tPAfter-tPCall)*1000))lastCallAt=tPAfter
-if not okP or type(pData)~="table"then
+end local tPCall=os.clock()local okP,pMsg,pData=invokeAlchemy("Pulse",sessionId,curIndex,sendTime)local tPAfter=os.clock()local pRtt=math.max(0,tPAfter-tPCall)maxRttMs=math.max(maxRttMs,math.floor(pRtt*1000))ewmaRtt=ewmaRtt*0.65+math.clamp(pRtt,0.02,0.25)*0.35
+lastCallAt=tPAfter-math.min(pRtt*0.5,0.075)if not okP or type(pData)~="table"then
 errMsg=tostring(pMsg or "PulseFail")break
-end local vd=tostring(pData.verdict or "")if vd=="Perfect"then perfCnt+=1
-elseif vd=="Good"then goodCnt+=1
-elseif vd=="Miss"then missCnt+=1 end
+end local vd=tostring(pData.verdict or "")if vd=="Perfect"then
+perfCnt+=1
+elseif vd=="Good"then
+goodCnt+=1
+table.insert(missLog,string.format("G#%d(%dms)",curIndex,math.floor(pRtt*1000)))elseif vd=="Miss"then
+missCnt+=1
+table.insert(missLog,string.format("M#%d(%dms)",curIndex,math.floor(pRtt*1000)))end
 if pData.index then curIndex=tonumber(pData.index)or(curIndex+1)end
 nextDelay=tonumber(pData.between)or baseBetween
 if pData.done then
@@ -9474,7 +9493,7 @@ end
 if not okSession then
 pcall(invokeAlchemy,"Abandon")end
 state._alchemySnapAt=0
-return okSession,result,errMsg,{perf=perfCnt,good=goodCnt,miss=missCnt,fireSc=fireSc,maxRttMs=maxRttMs}end
+return okSession,result,errMsg,{perf=perfCnt,good=goodCnt,miss=missCnt,fireSc=fireSc,maxRttMs=maxRttMs,missInfo=(#missLog>0)and table.concat(missLog,",")or nil,}end
 local function canAffordAlchemyRecipe(st,rec)if type(st)~="table"or type(rec)~="table"or rec.shelf then return false end local herbs=type(st.herbs)=="table"and st.herbs or{}if type(rec.cost)=="table"then
 for hId,need in pairs(rec.cost)do
 if(tonumber(herbs[hId])or 0)<(tonumber(need)or 0)then
@@ -9682,9 +9701,9 @@ end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
 pcall(gD,"ACT","ALCHEMY_REFINE",{recipe=recId,trial=isTrial,ok=false,msg=tostring(bMsg or ""):sub(1,60)})end
 break
-end local okPlay,res,pErr,pStats=playAlchemyRefineSession(ac,sess,function()return not state.autoQuest or(not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true)end,beginAnchor)if okPlay then didWork=true end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
+end local okPlay,res,pErr,pStats=playAlchemyRefineSession(ac,sess,function()return not state.autoQuest or(not isSectBaseServer()and lp:GetAttribute("InFallenRift")==true)end,beginAnchor,beginAnchor-rT0)if okPlay then didWork=true end local gD=getgenv and getgenv().__TocEnv and getgenv().__TocEnv.diagLog
 if gD then
-pcall(gD,"ACT",isTrial and "ALCHEMY_TRIAL"or "ALCHEMY_REFINE",{recipe=recId,ok=okPlay,purity=type(res)=="table"and res.purity or nil,quality=type(res)=="table"and res.quality or nil,won=type(res)=="table"and type(res.trial)=="table"and res.trial.won or nil,perf=pStats and pStats.perf or nil,good=pStats and pStats.good or nil,miss=pStats and pStats.miss or nil,fireSc=pStats and pStats.fireSc or nil,
+pcall(gD,"ACT",isTrial and "ALCHEMY_TRIAL"or "ALCHEMY_REFINE",{recipe=recId,ok=okPlay,purity=type(res)=="table"and res.purity or nil,quality=type(res)=="table"and res.quality or nil,won=type(res)=="table"and type(res.trial)=="table"and res.trial.won or nil,perf=pStats and pStats.perf or nil,good=pStats and pStats.good or nil,miss=pStats and pStats.miss or nil,missInfo=pStats and pStats.missInfo or nil,fireSc=pStats and pStats.fireSc or nil,
 maxRttMs=math.max(beginRttMs,(pStats and pStats.maxRttMs)or 0),sec=math.floor((os.clock()-rT0)*100)/100,err=pErr,})end
 task.wait(0.25)st=getAlchemyStateCached(true,0)if not st then break end
 end
@@ -10036,8 +10055,12 @@ task.wait(0.25)return
 end
 end local _,hmA,hrpA=getChar()local curPos=hrpA and hrpA.Position or nil local inVilSafe=curPos~=nil and curPos.X>=-1218 and curPos.X<=-1052 and curPos.Z>=510 and curPos.Z<=685 local tooFarFromCauldron=curPos~=nil and(curPos-Vector3.new(-1100,143.1,610)).Magnitude>375
 if curPos and(inVilSafe or tooFarFromCauldron)then
-state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,Vector3.new(-1100,134,780),function()return not state.running or not state.autoQuest or not state.alchemyOnlyMode
-or(wildOn and dailyG<hardCap and findNearestAlchemyHerb(380)~=nil)end)return
+state.statusText="Alchemy Focus: Moving to Wild Meadow (Outside Safezone)..."pcall(travelTo,Vector3.new(-1100,134,780),function()if not state.running or not state.autoQuest or not state.alchemyOnlyMode then return true end
+if not wildOn or dailyG>=hardCap then return false end local _,_,rCur=getChar()if rCur and(rCur.Position-Vector3.new(-1100,143.1,610)).Magnitude<=460 then
+return findNearestAlchemyHerb(380)~=nil
+end
+return false
+end)return
 end
 if isFlyingNow()then pcall(ensureFlight,false)end
 if not isActivelyTraining()and hmA then local cA=lp.Character local toolA=cA and(cA:FindFirstChild("Qi Gathering")or lp.Backpack:FindFirstChild("Qi Gathering"))if toolA then
